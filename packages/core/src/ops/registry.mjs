@@ -268,7 +268,20 @@ export function status({ dshHome }) {
       enabled: entry.config?.disabled !== true,
       hasSecret: Boolean(entry.config?.headers || entry.config?.env),
     })),
-    plugins: Object.entries(registry.plugins).map(([name, entry]) => ({ name, surfaces: entry.surfaces })),
+    plugins: Object.entries(registry.plugins).map(([name, entry]) => {
+      const installedIn = {}
+      for (const profile of profilesPresent({ dshHome })) {
+        const manifest = readJson(path.join(dshHome, 'profiles', profile.name, 'package.json')) || {}
+        installedIn[profile.name] = Boolean((manifest.dependencies || {})[name])
+      }
+      return {
+        name,
+        surfaces: entry.surfaces,
+        installedIn,
+        installed: Object.values(installedIn).some(Boolean),
+        missingIn: Object.entries(installedIn).filter(([, ok]) => !ok).map(([profile]) => profile),
+      }
+    }),
     skills: Object.entries(registry.skills).map(([name, entry]) => ({ name, surfaces: entry.surfaces })),
   }
 }

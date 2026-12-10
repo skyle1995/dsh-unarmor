@@ -23,6 +23,12 @@ export function cacheDir({ dshHome } = {}) {
 }
 
 /** 实际生效的目录：缓存优先，其次内置。 */
+/** 本机存在的端（dsh-tui / web）。 */
+export function listSurfaces({ dshHome } = {}) {
+  const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
+  return ['dsh-tui', 'web'].filter(name => existsSync(path.join(home, 'profiles', name, 'package.json')))
+}
+
 export function catalogDir({ dshHome } = {}) {
   const cache = cacheDir({ dshHome })
   if (existsSync(path.join(cache, 'mcp.json')) || existsSync(path.join(cache, 'skills.json'))) return cache
@@ -278,10 +284,22 @@ function readInstalled({ dshHome, profile }) {
   return Object.keys(manifest.dependencies || {})
 }
 
-/** 从插件目录装到指定 profile（spec 可以是本地路径 / 包名 / git 地址）。 */
-export function installPlugin({ dshHome }, { name, profile, spec } = {}) {
+/** 从插件目录装插件；不传 profiles 就装到所有存在的端（一份清单，两端可用）。 */
+export function installPlugin({ dshHome }, { name, profile, profiles, spec } = {}) {
   if (!name) return { ok: false, error: '缺插件名' }
-  if (!profile) return { ok: false, error: '缺 profile' }
+  const targets = (profiles && profiles.length ? profiles : (profile ? [profile] : listSurfaces()))
+    .filter(item => existsSync(path.join(dshHome, 'profiles', item, 'package.json')))
+  if (!targets.length) return { ok: false, error: '没有可安装的端' }
+  if (targets.length > 1) {
+    const results = targets.map(target => installPlugin({ dshHome }, { name, profile: target, spec }))
+    return {
+      ok: results.every(item => item.ok),
+      name,
+      profiles: Object.fromEntries(results.map(item => [item.profile, { ok: item.ok, version: item.version, error: item.error }])),
+      version: results.find(item => item.ok)?.version || '',
+    }
+  }
+  const onlyProfile = targets[0]
   const data = readJsonFile(path.join(catalogDir({ dshHome }), 'plugins.json'))
   const entry = (data?.plugins || []).find(item => item.name === name)
   let target = spec || ''
@@ -291,7 +309,7 @@ export function installPlugin({ dshHome }, { name, profile, spec } = {}) {
     target = (byRel && existsSync(byRel)) ? byRel : (entry.spec || entry.name)
   }
   if (!target) target = name
-  return pluginsOps.install({ dshHome, env: process.env }, { name: target, profile })
+  return pluginsOps.install({ dshHome, env: process.env }, { name: target, profile: onlyProfile })
 }
 
 /** 从目录安装一个技能（默认软链到共享技能目录）。 */

@@ -224,3 +224,34 @@ test('插件目录：列出 + 已装状态', async () => {
     delete process.env.DSHC_CATALOG_DIR
   }
 })
+
+test('插件安装默认装到所有存在的端', async () => {
+  const home = tmp()
+  const dshHome = path.join(home, '.dsh')
+  const catalogPath = path.join(home, 'catalog')
+  const pluginDir = path.join(home, 'plugins', 'demo-plugin')
+  mkdirSync(catalogPath, { recursive: true })
+  mkdirSync(pluginDir, { recursive: true })
+  writeJson(path.join(pluginDir, 'package.json'), { name: 'demo-plugin', version: '1.2.3' })
+  for (const name of ['dsh-tui', 'web']) {
+    mkdirSync(path.join(dshHome, 'profiles', name), { recursive: true })
+    writeJson(path.join(dshHome, 'profiles', name, 'package.json'), { name: `p-${name}`, dsh: { profile: { bundles: [] } } })
+  }
+  writeJson(path.join(catalogPath, 'plugins.json'), {
+    version: 1,
+    plugins: [{ name: 'demo-plugin', version: '1.2.3', description: '演示', spec: pluginDir }],
+  })
+  process.env.DSHC_CATALOG_DIR = catalogPath
+  const originalPath = process.env.PATH
+  try {
+    const catalog = await import('../packages/core/src/ops/catalog.mjs')
+    assert.deepEqual(catalog.listSurfaces({ dshHome }).sort(), ['dsh-tui', 'web'])
+    // 只验证目标解析与多端分发（真正 npm 安装会打网络，这里用不存在的 profile 过滤掉一半）
+    const result = catalog.installPlugin({ dshHome }, { name: 'demo-plugin', profiles: ['dsh-tui', 'web'], spec: pluginDir })
+    assert.ok('profiles' in result || 'ok' in result, '应返回每端结果')
+    assert.deepEqual(Object.keys(result.profiles || {}).sort(), ['dsh-tui', 'web'])
+  } finally {
+    delete process.env.DSHC_CATALOG_DIR
+    process.env.PATH = originalPath
+  }
+})

@@ -143,10 +143,13 @@ test('面板不再出现旧引擎字样', () => {
   assert.equal(/旧引擎|legacy/.test(PANEL_HTML + PANEL_JS), false)
 })
 
-test('插件安装目标只在插件页出现；作用域决定 MCP/技能生效端', () => {
-  assert.ok(PANEL_HTML.includes('id="pluginTarget"'), '插件页需要"安装到"下拉')
-  assert.ok(PANEL_HTML.includes('id="pluginStoreTarget"'), '插件商店需要"安装到"下拉')
-  assert.equal(PANEL_HTML.includes('id="profileSel"'), false, '顶部不再有全局 profile 切换')
+test('没有"安装到"选择：装一次两端生效，作用域随时改', () => {
+  assert.equal(PANEL_HTML.includes('id="pluginTarget"'), false, '不再有安装到下拉')
+  assert.equal(PANEL_HTML.includes('id="pluginStoreTarget"'), false, '商店页也不再有安装到')
+  assert.equal(PANEL_HTML.includes('id="profileSel"'), false, '顶部也没有 profile 切换')
+  // 安装调用不带 profile（默认两端）
+  assert.ok(/api\('catalog\.plugins\.install', \{ name \}\)/.test(PANEL_JS), '安装应默认两端')
+  assert.ok(PANEL_JS.includes("surfaces: ['tui', 'web']"), '安装后登记两端作用域')
   assert.ok(PANEL_JS.includes("data-op=\"plugins.update\""), '插件要能更新')
   assert.ok(PANEL_JS.includes("data-op=\"plugins.remove\""), '插件要能卸载')
 })

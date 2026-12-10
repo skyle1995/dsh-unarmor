@@ -2,11 +2,8 @@
 (() => {
   const DAEMON = location.origin
 
-  /** 插件安装目标 profile（只有插件需要按端装；MCP/技能由作用域决定） */
-  function currentProfile() {
-    const el = $('pluginTarget') || $('pluginStoreTarget')
-    return (el && el.value) || 'dsh-tui'
-  }
+  /** 面板不再有"安装到哪一端"：插件默认两端都装，作用域随时可改 */
+  const currentProfile = () => 'dsh-tui'
   /** 给支持 profile 的操作自动带上当前 profile */
   const PROFILE_OPS = /^(posture\.|patches\.(apply|revert)|mcp\.|plugins\.|catalog\.mcp\.)/
   function withProfile(op, args) {
@@ -442,9 +439,23 @@
       await openCredentials(name)
       return
     }
+    if (op === 'catalog.plugins.install') {
+      toast('正在安装 ' + name + '（会装到两个端）…')
+      const response = await api('catalog.plugins.install', { name })
+      const verdict = outcome(response)
+      if (!verdict.ok) return toast('安装失败：' + verdict.message)
+      await api('registry.upsertPlugin', { name, surfaces: ['tui', 'web'] })
+      const per = (response.result && response.result.profiles) || {}
+      const detail = Object.entries(per).map(([profile, item]) => (profile === 'web' ? 'dsh web' : profile) + (item.ok ? ' ✔' : ' ✘')).join(' · ')
+      toast('已安装 ' + name + (detail ? '（' + detail + '）' : '') + '\n作用域已设为两端，可在「插件」页随时改')
+      await refresh()
+      await renderPluginStore()
+      return
+    }
     if (op.indexOf('catalog.') === 0) {
-      const result = await api(op, { name })
-      toast(result.ok ? ('已安装 ' + name) : ((result.result && result.result.error) || result.error || '失败'))
+      const response = await api(op, { name })
+      const verdict = outcome(response)
+      toast(verdict.ok ? ('已安装 ' + name) : ('安装失败：' + verdict.message))
       await refresh()
       if (op === 'catalog.mcp.install') await renderMcpStore()
       else await renderSkillStore()
@@ -548,17 +559,6 @@
         : empty('没有匹配的技能'))
   }
 
-  const syncTargets = value => {
-    for (const id of ['pluginTarget', 'pluginStoreTarget']) {
-      const el = $(id)
-      if (el && el.value !== value) el.value = value
-    }
-  }
-  ;['pluginTarget', 'pluginStoreTarget'].forEach(id => {
-    const el = $(id)
-    if (el) el.addEventListener('change', () => { syncTargets(el.value); refresh(); renderPluginStore() })
-  })
-
   $('skillState').addEventListener('change', paintSkills)
   $('skillQuery').addEventListener('input', paintSkills)
 
@@ -651,7 +651,6 @@
     const data = (await api('catalog.plugins.list')).result || {}
     if (!data.ok) { $('pluginStoreBox').innerHTML = empty(data.error || '目录不可用'); return }
     $('pluginStoreSummary').textContent = '共 ' + (data.total || 0) + ' 条 · 已装 ' + (data.installed || 0)
-      + '　（装到 ' + currentProfile() + '）'
     $('pluginStoreBox').innerHTML = wrap('<table><thead><tr><th style="width:240px">插件</th><th style="width:100px">版本</th>'
       + '<th>说明</th><th style="width:100px">状态</th><th style="width:150px" class="ops">操作</th></tr></thead><tbody>'
       + (data.entries || []).map(entry =>
@@ -770,10 +769,9 @@
     if (document.getElementById('mcp') && document.getElementById('mcp').classList.contains('active')) runMcpAudit()
 
     /* 插件（跟随当前 profile） */
-    const profileName = currentProfile()
     $('pluginsBox').innerHTML =
-      '<p class="hint">当前 profile：<strong>' + esc(profileName) + '</strong> · '
-      + pluginRows.filter(row => row.installed).length + ' / ' + pluginRows.length + ' 已装</p>'
+      '<p class="hint">插件在每个端各有独立的 node_modules，所以「安装」会一次装到两端；'
+      + '作用域只决定它在该端是否参与加载。</p>'
       + wrap('<table><thead><tr><th style="width:280px">插件</th><th style="width:110px">版本</th>'
         + '<th style="width:96px">装载</th><th style="width:210px">作用域</th><th style="width:180px" class="ops">操作</th></tr></thead><tbody>'
         + pluginRows.map(row =>
