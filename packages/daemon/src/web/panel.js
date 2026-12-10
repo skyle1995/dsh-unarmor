@@ -310,7 +310,8 @@
   }
 
   async function openMcpEditor(name) {
-    const result = await api('mcp.get', { name })
+    const fromRegistry = await api('registry.getMcp', { name })
+    const result = fromRegistry.result ? { ok: true, result: { server: fromRegistry.result.config } } : await api('mcp.get', { name })
     if (!result.ok) return toast((result.result && result.result.error) || result.error || '读取失败')
     openModal({
       title: '编辑配置 · ' + name,
@@ -325,11 +326,14 @@
       if (!raw) return toast('没有内容可保存')
       let server
       try { server = JSON.parse(raw) } catch (error) { return toast('JSON 解析失败：' + error.message) }
-      const saved = await api('mcp.add', { server })          // add 同名即整条替换
+      const saved = await api('registry.upsertMcp', { name: server.serverName || name, config: server })
       toast(saved.ok ? ('已保存 ' + (server.serverName || '')) : ((saved.result && saved.result.error) || saved.error || '失败'))
-      if (saved.ok) closeModal()
-      await refresh()
-      await runMcpAudit()
+      if (saved.ok) {
+        closeModal()
+        await afterRegistryChange('已保存 ' + (server.serverName || name))
+      } else {
+        toast('保存失败：' + ((saved.result && saved.result.error) || saved.error || '未知错误'))
+      }
     }
   }
 
@@ -382,6 +386,43 @@
       if (!yes) return
     }
     if (op === 'plugins.update') { toast('正在更新 ' + name + '…') }
+    if (op === 'registry.scope') {
+      const surfaces = String(button.dataset.surfaces || '').split(',').filter(Boolean)
+      const kind = button.dataset.kind
+      if (!surfaces.length) return toast('至少要留一个作用域')
+      const fn = kind === 'mcp' ? 'registry.setSurfaces' : kind === 'skills' ? 'registry.upsertSkill' : 'registry.upsertPlugin'
+      const response = await api(fn, { kind, name: button.dataset.name, surfaces })
+      const verdict = outcome(response)
+      if (!verdict.ok) return toast('失败：' + verdict.message)
+      await afterRegistryChange('作用域已更新')
+      return
+    }
+    if (op === 'reg.mcpToggle') {
+      const response = await api('registry.setMcpEnabled', { name, enabled: button.dataset.enabled === 'true' })
+      const verdict = outcome(response)
+      if (!verdict.ok) return toast('失败：' + verdict.message)
+      await afterRegistryChange(button.dataset.enabled === 'true' ? ('已启用 ' + name) : ('已停用 ' + name))
+      return
+    }
+    if (op === 'reg.mcpRemove' || op === 'reg.pluginRemove') {
+      const yes = await confirmDanger({ title: '从清单删除', message: '会把「' + name + '」从统一清单移除并同步到各端。', confirmText: '确认删除' })
+      if (!yes) return
+      const response = await api('registry.removeEntry', { kind: op === 'reg.mcpRemove' ? 'mcp' : 'plugins', name })
+      const verdict = outcome(response)
+      if (!verdict.ok) return toast('失败：' + verdict.message)
+      await afterRegistryChange('已删除 ' + name)
+      return
+    }
+    if (op === 'reg.skillRemove') {
+      const yes = await confirmDanger({ title: '删除技能', message: '会归档技能「' + name + '」并从清单移除。', confirmText: '确认删除' })
+      if (!yes) return
+      const archived = await api('skills.remove', { name, hard: false })
+      if (!outcome(archived).ok) return toast('归档失败：' + outcome(archived).message)
+      await api('registry.removeEntry', { kind: 'skills', name })
+      await afterRegistryChange('已归档 ' + name)
+      await refresh()
+      return
+    }
     if (op === 'registry.setSurfaces') {
       const surfaces = String(button.dataset.surfaces || '').split(',').filter(Boolean)
       if (!surfaces.length) return toast('至少要给这个条目留一个表面')
@@ -444,53 +485,86 @@
     await refresh()
   })
 
-  /* ── 统一清单（registry） ─────────────────────────── */
-  const SURFACES = ['tui', 'web', 'headless']
+  /* ── 统一清单（registry）：唯一编辑入口，改完自动渲染 ── */
+  const SURFACES = ['tui', 'web']
+  let registryCache = { mcp: [], skills: [], plugins: [] }
 
-  function surfaceToggles(kind, name, surfaces) {
+  function scopeToggles(kind, name, surfaces) {
     const list = surfaces || []
     return SURFACES.map(surface => {
       const on = list.includes(surface)
       const next = on ? list.filter(item => item !== surface) : [...list, surface]
       return '<button class="ghost' + (on ? '' : ' danger') + '"'
-        + ' data-op="registry.setSurfaces" data-kind="' + kind + '" data-name="' + esc(name) + '"'
+        + ' data-op="registry.scope" data-kind="' + kind + '" data-name="' + esc(name) + '"'
         + ' data-surfaces="' + esc(next.join(',')) + '"'
-        + ' style="padding:3px 9px;font-size:12px">' + (on ? '● ' : '○ ') + surface + '</button>'
+        + ' style="padding:3px 10px;font-size:12px">' + (on ? '● ' : '○ ') + (surface === 'tui' ? 'dsh-tui' : 'dsh web') + '</button>'
     }).join(' ')
   }
 
   async function renderRegistry() {
     const data = (await api('registry.status')).result || {}
     const counts = data.counts || {}
+    registryCache = { mcp: data.mcp || [], skills: data.skills || [], plugins: data.plugins || [] }
     $('regSummary').textContent = 'MCP ' + (counts.mcp || 0) + ' · 技能 ' + (counts.skills || 0)
-      + ' · 插件 ' + (counts.plugins || 0) + '　' + (data.registryFile || '')
-    const table = (title, rows, kind, extra) =>
-      '<h4>' + title + '（' + rows.length + '）</h4>'
-      + wrap('<table><thead><tr><th style="width:280px">名称</th>' + (extra ? '<th style="width:110px">' + extra + '</th>' : '')
-        + '<th>适用表面</th></tr></thead><tbody>'
-        + rows.map(row => '<tr><td class="name">' + esc(row.name.replace('@local/', '')) + '</td>'
-          + (extra ? '<td class="meta">' + esc(row.transport || '') + '</td>' : '')
-          + '<td>' + surfaceToggles(kind, row.name, row.surfaces) + '</td></tr>').join('')
-        + '</tbody></table>')
+      + ' · 插件 ' + (counts.plugins || 0)
+
+    const mcpTable = wrap('<table><thead><tr><th style="width:210px">MCP</th><th style="width:150px">传输</th><th>目标</th>'
+      + '<th style="width:230px">作用域</th><th style="width:90px">状态</th><th style="width:210px" class="ops">操作</th></tr></thead><tbody>'
+      + registryCache.mcp.map(row =>
+        '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.transport) + '</td>'
+        + '<td class="mono clip" title="' + esc(row.target) + '">' + esc(row.target) + '</td>'
+        + '<td>' + scopeToggles('mcp', row.name, row.surfaces) + '</td>'
+        + '<td class="status">' + (row.enabled ? stateBadge('ok', '启用') : stateBadge('warn', '停用')) + '</td>'
+        + '<td class="ops">'
+        + '<button class="ghost" data-op="reg.mcpToggle" data-name="' + esc(row.name) + '" data-enabled="' + (row.enabled ? 'false' : 'true') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
+        + '<button class="ghost" data-op="mcp.edit" data-name="' + esc(row.name) + '">编辑</button> '
+        + '<button class="ghost danger" data-op="reg.mcpRemove" data-name="' + esc(row.name) + '">删除</button>'
+        + '</td></tr>').join('') + '</tbody></table>')
+
+    const skillTable = wrap('<table><thead><tr><th style="width:280px">技能</th><th>说明</th>'
+      + '<th style="width:230px">作用域</th><th style="width:130px" class="ops">操作</th></tr></thead><tbody>'
+      + registryCache.skills.map(row =>
+        '<tr><td class="name">' + esc(row.name) + '</td>'
+        + '<td class="wrap muted">' + clamp(row.description || '') + '</td>'
+        + '<td>' + scopeToggles('skills', row.name, row.surfaces) + '</td>'
+        + '<td class="ops"><button class="ghost danger" data-op="reg.skillRemove" data-name="' + esc(row.name) + '">删除</button></td></tr>').join('')
+      + '</tbody></table>')
+
+    const pluginTable = wrap('<table><thead><tr><th style="width:280px">插件</th><th style="width:230px">作用域</th>'
+      + '<th style="width:150px">安装状态</th><th style="width:130px" class="ops">操作</th></tr></thead><tbody>'
+      + registryCache.plugins.map(row =>
+        '<tr><td class="name">' + esc(row.name.replace('@local/', '')) + '</td>'
+        + '<td>' + scopeToggles('plugins', row.name, row.surfaces) + '</td>'
+        + '<td class="status">' + (row.installed ? stateBadge('ok', '已装') : stateBadge('warn', '待安装')) + '</td>'
+        + '<td class="ops"><button class="ghost danger" data-op="reg.pluginRemove" data-name="' + esc(row.name) + '">删除</button></td></tr>').join('')
+      + '</tbody></table>')
+
     $('regBox').innerHTML =
-      table('MCP', data.mcp || [], 'mcp', '传输')
-      + table('插件', data.plugins || [], 'plugins')
-      + table('技能', data.skills || [], 'skills')
-      + ((data.pluginGaps || []).length
-        ? '<h4>插件缺口（需要在对应 profile 各装一次）</h4>' + wrap('<table><thead><tr><th>profile</th><th>插件</th></tr></thead><tbody>'
-          + data.pluginGaps.map(gap => '<tr><td class="meta">' + esc(gap.profile) + '</td><td class="name">' + esc(gap.name) + '</td></tr>').join('')
-          + '</tbody></table>')
-        : '')
+      '<p class="hint">唯一一份配置。勾选作用域后，点「渲染到各端」就生效：'
+      + '<b>MCP</b> 写进对应端的 mcp-servers.json；<b>技能</b>本身就是全局一份（作用域用于按端过滤）；'
+      + '<b>插件</b>的 node_modules 必须按端各装一次（下面会列出待安装）。</p>'
+      + '<h4>MCP（' + registryCache.mcp.length + '）</h4>' + mcpTable
+      + '<h4>技能（' + registryCache.skills.length + '）</h4>' + skillTable
+      + '<h4>插件（' + registryCache.plugins.length + '）</h4>' + pluginTable
   }
 
   async function renderToProfiles(dryRun) {
     if (!dryRun) {
-      const yes = await confirmDanger({ title: '渲染统一清单', message: '会用统一清单覆盖各 profile 的 mcp-servers.json（带备份）。', confirmText: '确认渲染' })
+      const yes = await confirmDanger({ title: '渲染到各端', message: '会按作用域把清单写进 dsh-tui / dsh web 的实际配置（带备份）。', confirmText: '确认渲染' })
       if (!yes) return
     }
     const data = (await api('registry.render', { dryRun })).result || {}
-    const lines = (data.files || []).map(item => item.profile + ' → ' + item.count + ' 条')
-    toast((dryRun ? '试运行：\n' : '已渲染：\n') + (lines.join('\n') || '（无变化）'))
+    const lines = (data.files || []).map(item => (item.surface === 'tui' ? 'dsh-tui' : 'dsh web') + ' ← ' + item.count + ' 条')
+    const gaps = (data.gaps || []).map(gap => gap.profile + ' 待装 ' + gap.name)
+    toast((dryRun ? '试运行：\n' : '已渲染：\n') + ((lines.concat(gaps)).join('\n') || '（无变化）'))
+    await renderRegistry()
+  }
+
+  /** 清单改动后：渲染 + 刷新 */
+  async function afterRegistryChange(message) {
+    const rendered = (await api('registry.render', {})).result || {}
+    const applied = (rendered.files || []).map(item => (item.surface === 'tui' ? 'dsh-tui' : 'dsh web')).join(' / ')
+    toast(message + (applied ? '（已同步 ' + applied + '）' : ''))
     await renderRegistry()
   }
 
@@ -687,6 +761,7 @@
 
     /* MCP */
     $('mcpSummary').textContent = '共 ' + (mcpData.total || 0) + ' 条 · 启用 ' + (mcpData.enabled || 0)
+      + '　（本页是渲染结果；新增/删除/作用域请在「统一清单」操作）'
     const probeCache = ((await api('mcp.probeCache')).result || {}).cache || {}
     $('mcpBox').innerHTML = (mcpRows.length ? '' : '<div class="audit ok"><div class="audit-head">'
       + stateBadge('warn', '该 profile 还没有 MCP 配置')
@@ -706,10 +781,8 @@
           })() + '</td>'
         + '<td class="meta">' + (row.hasSecret ? 'h' + row.headerCount + ' / e' + row.envCount : '—') + '</td>'
         + '<td class="ops"><button class="ghost" data-op="mcp.probe" data-name="' + esc(row.name) + '">探活</button> '
-        + '<button class="ghost" data-op="mcp.setEnabled" data-name="' + esc(row.name) + '" data-enabled="' + (row.enabled ? 'false' : 'true') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
         + '<button class="ghost" data-op="mcp.credentials" data-name="' + esc(row.name) + '">凭据</button> '
-        + '<button class="ghost" data-op="mcp.edit" data-name="' + esc(row.name) + '">编辑</button> '
-        + '<button class="ghost danger" data-op="mcp.remove" data-name="' + esc(row.name) + '">删除</button></td></tr>').join('')
+        + '<button class="ghost" data-op="mcp.edit" data-name="' + esc(row.name) + '">编辑</button></td></tr>').join('')
       + '</tbody></table>')
 
     /* 补丁 */
@@ -833,9 +906,9 @@
     const server = transport === 'stdio'
       ? { serverName: name, transport, command: parts[0], args: parts.slice(1) }
       : { serverName: name, transport, url: target }
-    const result = await api('mcp.add', { server })
-    toast(result.ok ? ('已写入 ' + name) : ((result.result && result.result.error) || result.error || '失败'))
-    await refresh()
+    const result = await api('registry.upsertMcp', { name, config: server, surfaces: [currentProfile() === 'web' ? 'web' : 'tui'] })
+    toast(result.ok ? ('已加入统一清单：' + name) : ((result.result && result.result.error) || result.error || '失败'))
+    if (result.ok) await afterRegistryChange('已加入 ' + name)
   })
 
   // 支持深链接：#mcp 打开页签，#mcp:bitbrowser 直接打开该服务器的凭据面板

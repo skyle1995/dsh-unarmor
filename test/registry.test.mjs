@@ -32,7 +32,7 @@ test('absorb：从各 profile 汇总，外壳 bundle 不进清单', () => {
   assert.deepEqual(Object.keys(reg.mcp).sort(), ['shared-one', 'tui-only'])
   assert.deepEqual(reg.mcp['tui-only'].surfaces, ['tui'])
   assert.deepEqual(Object.keys(reg.skills), ['skill-a'])
-  assert.deepEqual(reg.skills['skill-a'].surfaces, ['headless', 'tui', 'web'])
+  assert.deepEqual(reg.skills['skill-a'].surfaces, ['tui', 'web'], '只认 tui / web 两个作用域')
   assert.equal(Object.keys(reg.plugins).length, 0, 'dsh-base 是外壳 bundle，不该进清单')
 })
 

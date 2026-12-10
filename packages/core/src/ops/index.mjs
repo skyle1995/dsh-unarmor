@@ -53,6 +53,13 @@ export const HANDLERS = {
       counts: { mcp: Object.keys(registry.mcp).length, skills: Object.keys(registry.skills).length, plugins: Object.keys(registry.plugins).length },
     }
   },
+  'registry.getMcp': (ctx, args) => registryOps.getMcp({ dshHome: ctx.dshHome }, args),
+  'registry.upsertMcp': (ctx, args) => registryOps.upsertMcp({ dshHome: ctx.dshHome }, args),
+  'registry.removeMcp': (ctx, args) => registryOps.removeMcp({ dshHome: ctx.dshHome }, args),
+  'registry.setMcpEnabled': (ctx, args) => registryOps.setMcpEnabled({ dshHome: ctx.dshHome }, args),
+  'registry.upsertSkill': (ctx, args) => registryOps.upsertSkill({ dshHome: ctx.dshHome }, args),
+  'registry.upsertPlugin': (ctx, args) => registryOps.upsertPlugin({ dshHome: ctx.dshHome }, args),
+  'registry.removeEntry': (ctx, args) => registryOps.removeEntry({ dshHome: ctx.dshHome }, args),
   'registry.setSurfaces': (ctx, args) => registryOps.setSurfaces({ dshHome: ctx.dshHome }, args),
   'registry.render': (ctx, args = {}) => registryOps.render({ dshHome: ctx.dshHome }, { dryRun: args.dryRun === true }),
 

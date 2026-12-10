@@ -15,8 +15,8 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameS
 import { readJson } from '../util/json.mjs'
 import * as mcpOps from './mcp.mjs'
 
-/** 表面：dsh-tui 终端、dsh web 浏览器端、headless 一次性执行。桌面版不纳入管理。 */
-export const SURFACES = ['tui', 'web', 'headless']
+/** 作用域：只有两个端——tui（dsh-tui 终端）与 web（dsh web 浏览器端）。本工具不支持桌面版。 */
+export const SURFACES = ['tui', 'web']
 
 /** 各表面的「外壳 bundle」不是用户插件，不进统一清单。 */
 const TEMPLATE_BUNDLES = new Set([
@@ -62,12 +62,10 @@ export function write({ dshHome }, registry) {
   return { file, backup }
 }
 
+/** 参与渲染的 profile：只有 tui 与 web 两个端。 */
 function profilesPresent({ dshHome }) {
-  const dir = path.join(dshHome, 'profiles')
-  if (!existsSync(dir)) return []
-  return readdirSync(dir)
-    .filter(name => existsSync(path.join(dir, name, 'package.json')))
-    .map(name => ({ name, surface: surfaceOfProfile(name) }))
+  return SURFACES.map(surface => ({ name: profileOfSurface(surface), surface }))
+    .filter(profile => existsSync(path.join(dshHome, 'profiles', profile.name, 'package.json')))
 }
 
 /** 从现有各 profile 反向汇总成统一清单（第一次启用时用）。 */
@@ -99,7 +97,7 @@ export function absorb({ dshHome }) {
   if (existsSync(skillsDir)) {
     for (const entry of readdirSync(skillsDir)) {
       if (entry.startsWith('.')) continue
-      registry.skills[entry] = { surfaces: profiles.map(profile => profile.surface).sort() }
+      registry.skills[entry] = { surfaces: profiles.map(profile => profile.surface) }
     }
   }
   return registry
@@ -123,6 +121,82 @@ export function setSurfaces({ dshHome }, { kind, name, surfaces } = {}) {
   registry[kind][name].surfaces = [...new Set(wanted)].sort()
   const written = write({ dshHome }, registry)
   return { ok: true, kind, name, surfaces: registry[kind][name].surfaces, ...written }
+}
+
+/** 清单里的一条 MCP（没有则 null）。 */
+export function getMcp({ dshHome }, { name } = {}) {
+  const entry = read({ dshHome }).mcp[name]
+  if (!entry) return null
+  return { name, surfaces: entry.surfaces || [], config: entry.config || {} }
+}
+
+/** 新增/整条替换一条 MCP（清单是唯一来源）。 */
+export function upsertMcp({ dshHome }, { name, config, surfaces } = {}) {
+  const target = String(name || config?.serverName || '').trim()
+  if (!target) return { ok: false, error: '缺名称' }
+  const registry = read({ dshHome })
+  const serverName = String(config?.serverName || target)
+  const wanted = (Array.isArray(surfaces) && surfaces.length ? surfaces : registry.mcp[target]?.surfaces || ['tui'])
+    .filter(item => SURFACES.includes(item))
+  registry.mcp[target] = {
+    surfaces: wanted.length ? [...new Set(wanted)].sort() : ['tui'],
+    config: { ...config, serverName },
+  }
+  const written = write({ dshHome }, registry)
+  return { ok: true, name: target, surfaces: registry.mcp[target].surfaces, ...written }
+}
+
+/** 删除一条 MCP。 */
+export function removeMcp({ dshHome }, { name } = {}) {
+  const registry = read({ dshHome })
+  if (!registry.mcp[name]) return { ok: false, error: `清单里没有 ${name}` }
+  const surfaces = registry.mcp[name].surfaces
+  delete registry.mcp[name]
+  const written = write({ dshHome }, registry)
+  return { ok: true, name, surfaces, ...written }
+}
+
+/** 启用/停用（停用只是打 disabled，仍留在清单里）。 */
+export function setMcpEnabled({ dshHome }, { name, enabled } = {}) {
+  const registry = read({ dshHome })
+  const entry = registry.mcp[name]
+  if (!entry) return { ok: false, error: `清单里没有 ${name}` }
+  if (enabled) delete entry.config.disabled
+  else entry.config.disabled = true
+  const written = write({ dshHome }, registry)
+  return { ok: true, name, enabled: Boolean(enabled), ...written }
+}
+
+/** 技能：设置作用域（内容仍在全局技能目录，一份）。 */
+export function upsertSkill({ dshHome }, { name, surfaces } = {}) {
+  if (!name) return { ok: false, error: '缺名称' }
+  const registry = read({ dshHome })
+  const wanted = (Array.isArray(surfaces) && surfaces.length ? surfaces : registry.skills[name]?.surfaces || SURFACES)
+    .filter(item => SURFACES.includes(item))
+  registry.skills[name] = { surfaces: wanted.length ? [...new Set(wanted)].sort() : ['tui'] }
+  const written = write({ dshHome }, registry)
+  return { ok: true, name, surfaces: registry.skills[name].surfaces, ...written }
+}
+
+/** 插件：登记作用域（安装动作仍需按 profile 执行）。 */
+export function upsertPlugin({ dshHome }, { name, surfaces } = {}) {
+  if (!name) return { ok: false, error: '缺名称' }
+  const registry = read({ dshHome })
+  const wanted = (Array.isArray(surfaces) && surfaces.length ? surfaces : registry.plugins[name]?.surfaces || ['tui'])
+    .filter(item => SURFACES.includes(item))
+  registry.plugins[name] = { surfaces: wanted.length ? [...new Set(wanted)].sort() : ['tui'] }
+  const written = write({ dshHome }, registry)
+  return { ok: true, name, surfaces: registry.plugins[name].surfaces, ...written }
+}
+
+/** 从清单移除（技能/插件）。 */
+export function removeEntry({ dshHome }, { kind, name } = {}) {
+  if (!['skills', 'plugins', 'mcp'].includes(kind)) return { ok: false, error: 'kind 只能是 mcp/skills/plugins' }
+  const registry = read({ dshHome })
+  if (!registry[kind][name]) return { ok: false, error: `清单里没有 ${kind}/${name}` }
+  delete registry[kind][name]
+  const written = write({ dshHome }, registry)
+  return { ok: true, kind, name, ...written }
 }
 
 /**
@@ -184,7 +258,16 @@ export function status({ dshHome }) {
     drifted: render1.files.filter(item => item.dryRun).length + render1.gaps.length,
     pending: render1.files.filter(item => item.dryRun && item.count >= 0).length,
     pluginGaps: render1.gaps,
-    mcp: Object.entries(registry.mcp).map(([name, entry]) => ({ name, surfaces: entry.surfaces, transport: entry.config?.transport || '' })),
+    mcp: Object.entries(registry.mcp).map(([name, entry]) => ({
+      name,
+      surfaces: entry.surfaces,
+      transport: entry.config?.transport || '',
+      target: entry.config?.transport === 'stdio'
+        ? [entry.config?.command, ...(entry.config?.args || [])].filter(Boolean).join(' ')
+        : String(entry.config?.url || ''),
+      enabled: entry.config?.disabled !== true,
+      hasSecret: Boolean(entry.config?.headers || entry.config?.env),
+    })),
     plugins: Object.entries(registry.plugins).map(([name, entry]) => ({ name, surfaces: entry.surfaces })),
     skills: Object.entries(registry.skills).map(([name, entry]) => ({ name, surfaces: entry.surfaces })),
   }
