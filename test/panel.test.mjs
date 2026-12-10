@@ -21,7 +21,7 @@ test('HTML 有全部页签与关键元素 id', () => {
   for (const tab of ['overview', 'capability', 'posture', 'mcp', 'mcpstore', 'skills', 'skillstore', 'patches', 'plugins', 'doctor']) {
     assert.ok(PANEL_HTML.includes(`data-tab="${tab}"`), `缺少页签 ${tab}`)
   }
-  for (const id of ['storeBox', 'storeCategory', 'storeSummary', 'skillStoreBox', 'skillStoreSummary', 'skillsBox', 'skillPath', 'skillInstall', 'mcpBox', 'mcpName', 'mcpAdd', 'mcpSummary', 'mcpAudit', 'mcpFixDry', 'mcpFixApply', 'mcpEdit', 'mcpEditSave', 'mcpAuditOut', 'patchesBox', 'pluginsBox', 'postureOut', 'doctorOut', 'toast']) {
+  for (const id of ['storeBox', 'storeCategory', 'storeSummary', 'skillStoreBox', 'skillStoreSummary', 'skillsBox', 'skillPath', 'skillInstall', 'skillState', 'skillQuery', 'mcpBox', 'mcpName', 'mcpAdd', 'mcpSummary', 'mcpAudit', 'mcpFixDry', 'mcpFixApply', 'mcpAuditOut', 'patchesBox', 'pluginsBox', 'postureOut', 'doctorOut', 'toast', 'modal', 'modalTitle', 'modalBody', 'modalFoot', 'modalClose']) {
     assert.ok(PANEL_HTML.includes(`id="${id}"`), `缺少元素 #${id}`)
   }
 })
@@ -43,12 +43,14 @@ test('技能页：单表 + 停用/启用 + 删除（与 MCP 一致）', () => {
   assert.equal(PANEL_JS.includes('已归档（'), false, '不再有单独的归档列表区块')
 })
 
-test('MCP 编辑器：有独立容器、默认隐藏、点击后显示并滚动聚焦', () => {
-  assert.ok(PANEL_HTML.includes('id="mcpEditWrap"'), '需要 mcpEditWrap 容器')
-  assert.match(PANEL_HTML, /#mcpEditWrap\{[^}]*display:none/, '编辑器默认隐藏（在 CSS 里）')
-  assert.ok(PANEL_JS.includes('scrollIntoView'), '打开编辑器要滚动到位（否则看不到反馈）')
-  assert.ok(PANEL_JS.includes("$('mcpEditWrap').style.display = 'block'"), '点击编辑要显示容器')
-  assert.ok(PANEL_JS.includes("$('mcpEdit').focus()"), '要聚焦到编辑器')
+test('编辑操作走弹窗（dialog），不再是内联区块', () => {
+  assert.ok(PANEL_HTML.includes('<dialog id="modal">'), '需要原生 dialog')
+  assert.ok(PANEL_JS.includes('showModal()'), '要真正以模态方式打开')
+  assert.ok(PANEL_HTML.includes('dialog#modal::backdrop'), '弹窗需有遮罩样式')
+  assert.equal(PANEL_HTML.includes('id="mcpEditWrap"'), false, '不再有内联编辑区块')
+  assert.equal(PANEL_HTML.includes('id="credWrap"'), false, '不再有内联凭据区块')
+  assert.ok(/openModal\(\{[\s\S]{0,60}title: '编辑配置 · '/.test(PANEL_JS), 'MCP 编辑用弹窗')
+  assert.ok(/openModal\(\{[\s\S]{0,60}title: '凭据 · '/.test(PANEL_JS), '凭据面板用弹窗')
 })
 
 test('排版：卡片式概览 + 表格横向滚动 + 长文本换行', () => {
@@ -65,7 +67,7 @@ test('MCP 凭据：面板能看来源、缺变量、并写入密钥文件', () =
   assert.ok(PANEL_JS.includes('mcp.secretSet'), '需要写入密钥 op')
   assert.ok(PANEL_JS.includes('mcp.secretRemove'), '需要删除密钥 op')
   assert.ok(PANEL_JS.includes('缺失（整条会跳过）'), '要提示占位符缺失后果')
-  assert.ok(PANEL_HTML.includes('id="credWrap"'), '需要凭据面板容器')
+  assert.ok(PANEL_JS.includes("title: '凭据 · '"), '凭据面板应为弹窗')
 })
 
 test('技能页显示说明列（并做两行截断）', () => {

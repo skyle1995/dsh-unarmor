@@ -94,10 +94,18 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
 #toast{position:fixed;right:20px;bottom:20px;max-width:480px;padding:13px 17px;border-radius:12px;
   background:#182031;border:1px solid var(--acc);box-shadow:0 12px 32px rgba(0,0,0,.45);
   display:none;white-space:pre-wrap;font-size:13px;z-index:50}
-#credWrap,#mcpEditWrap{scroll-margin-top:124px}
-#mcpEditWrap{display:none;border:1px solid var(--acc);border-radius:var(--radius);
-  padding:16px 18px;margin:14px 0;background:linear-gradient(180deg,var(--acc2),var(--panel) 60%)}
-#mcpEditWrap textarea{width:100%;min-height:240px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
+/* 弹窗 */
+dialog#modal{border:1px solid var(--acc);border-radius:16px;background:var(--panel);color:var(--fg);
+  padding:0;width:min(960px,92vw);max-height:88vh;box-shadow:0 26px 64px rgba(0,0,0,.62);overflow:hidden}
+dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
+.modal-head{display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:15px 20px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.modal-head h3{margin:0;font-size:15px;font-weight:600}
+.modal-body{padding:16px 20px;overflow:auto;max-height:62vh}
+.modal-foot{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;
+  padding:13px 20px;border-top:1px solid var(--line);background:var(--panel2)}
+.modal-body textarea{width:100%;min-height:300px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
+.modal-body table{margin-top:6px}
 @media (max-width:720px){main{padding:16px 14px 56px}header{padding:12px 14px}nav{top:53px;padding:10px 14px}}
 </style></head><body>
 <header>
@@ -159,13 +167,6 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
     <input id="mcpTarget" placeholder="stdio：命令 + 参数；http：URL" size="48">
     <button class="act" id="mcpAdd">添加</button>
   </div>
-  <div id="credWrap" style="display:none"></div>
-  <div id="mcpEditWrap">
-    <h4 style="margin-top:0">编辑单条配置 <span class="muted" id="mcpEditName"></span></h4>
-    <p class="hint">含明文密钥，注意屏幕安全。保存会整条替换该服务器。</p>
-    <textarea id="mcpEdit" rows="12"></textarea>
-    <div class="row"><button class="act" id="mcpEditSave">保存</button><button class="ghost" id="mcpEditCancel">取消</button></div>
-  </div>
   <div id="mcpBox">…</div>
   <h4>规范校验结果</h4>
   <pre id="mcpAuditOut">（点「规范校验」查看）</pre>
@@ -220,6 +221,12 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
   <div id="doctorOut"></div>
 </section>
 </main>
+<dialog id="modal">
+  <div class="modal-head"><h3 id="modalTitle">编辑</h3>
+    <button class="ghost" id="modalClose">关闭 (Esc)</button></div>
+  <div class="modal-body" id="modalBody"></div>
+  <div class="modal-foot" id="modalFoot"></div>
+</dialog>
 <div id="toast"></div>
 <script src="/panel.js"></script>
 </body></html>`

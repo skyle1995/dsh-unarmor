@@ -54,6 +54,18 @@
     button.addEventListener('click', () => activateTab(button.dataset.tab))
   })
 
+  /* ── 弹窗 ─────────────────────────────────────────── */
+  const modal = () => $('modal')
+  function openModal({ title, body, foot }) {
+    $('modalTitle').textContent = title || '编辑'
+    $('modalBody').innerHTML = body || ''
+    $('modalFoot').innerHTML = foot || ''
+    if (!modal().open) modal().showModal()
+  }
+  function closeModal() { if (modal().open) modal().close() }
+  $('modalClose').addEventListener('click', closeModal)
+  modal().addEventListener('click', event => { if (event.target === modal()) closeModal() })   // 点遮罩关闭
+
   /* ── 姿态 ─────────────────────────────────────────── */
   const posturePayload = () => ({
     posture: {
@@ -154,45 +166,46 @@
     const data = (await api('mcp.credentials', { reveal: revealPlain })).result || {}
     const row = (data.rows || []).find(item => item.name === name)
     if (!row) return toast('读不到该服务器的凭据信息')
-    credCache.current = { data, row }
+
     const cell = (item, field) =>
       '<tr><td class="mono">' + esc(item.key) + '</td>'
       + '<td class="mono' + (revealPlain ? '' : ' muted') + '">' + esc(revealPlain ? (item.plain || '') : item.masked) + '</td>'
       + '<td>' + (item.from === 'secrets' ? badge('ok') + ' 密钥文件' : badge('info') + ' 内联') + '</td>'
-      + '<td class="ops"><button class="ghost danger" data-op="mcp.secretRemove" data-name="' + esc(name) + '" data-field="' + field + '" data-key="' + esc(item.key) + '">删除</button></td></tr>'
-    const table = (title, list, field) => list.length
-      ? '<h4>' + title + '（' + list.length + '）</h4>' + wrap('<table><thead><tr><th>键</th><th>值（打码）</th><th>来源</th><th>操作</th></tr></thead><tbody>'
+      + '<td class="ops"><button class="ghost danger" data-op="mcp.secretRemove" data-name="' + esc(name)
+      + '" data-field="' + field + '" data-key="' + esc(item.key) + '">删除</button></td></tr>'
+    const section = (title, list, field) => list.length
+      ? '<h4>' + title + '（' + list.length + '）</h4>' + wrap('<table><thead><tr><th>键</th><th>值</th><th>来源</th><th class="ops">操作</th></tr></thead><tbody>'
         + list.map(item => cell(item, field)).join('') + '</tbody></table>')
       : ''
-    const placeholders = row.placeholders.length
-      ? '<h4>环境变量占位符</h4>' + wrap('<table><thead><tr><th>变量</th><th>字段</th><th>来源</th><th>状态</th></tr></thead><tbody>'
-        + row.placeholders.map(item => '<tr><td class="mono">${' + esc(item.variable) + '}</td><td class="meta">' + esc(item.field + '.' + item.key) + '</td>'
-          + '<td class="meta">' + esc(item.source) + '</td><td>' + (item.set ? badge('ok') + ' 已设置' : badge('error') + ' 缺失（整条会跳过）') + '</td></tr>').join('')
-        + '</tbody></table>')
-      : ''
-    $('credWrap').style.display = 'block'
-    $('credWrap').innerHTML =
-      '<div class="fieldset"><h4 style="margin-top:0">凭据 · <span class="mono">' + esc(name) + '</span></h4>'
-      + '<p class="hint">密钥文件：<span class="mono">' + esc(data.secretsFile) + '</span>'
-      + (data.statusUpdatedAt ? ' · 运行态更新于 ' + esc(new Date(data.statusUpdatedAt).toLocaleTimeString()) : '') + '</p>'
+
+    const body =
+      '<p class="hint" style="margin-top:0">密钥文件：<span class="mono">' + esc(data.secretsFile) + '</span>'
+      + (data.statusUpdatedAt ? '　运行态更新于 ' + esc(new Date(data.statusUpdatedAt).toLocaleTimeString()) : '') + '</p>'
       + (row.runtime.error
         ? '<p class="hint" style="color:var(--err)">运行失败：' + esc(row.runtime.error) + '</p>'
-        : '<p class="hint">运行态：' + (row.runtime.registered ? '已注册' : '未在运行态里（dsh 重启后才会重新注册）') + '</p>')
-      + table('请求头', row.merged.headers, 'headers')
-      + table('环境变量', row.merged.env, 'env')
-      + placeholders
+        : '<p class="hint">运行态：' + (row.runtime.registered ? '已注册' : '未在运行态里（dsh 重启后会重新注册）') + '</p>')
+      + section('请求头', row.merged.headers, 'headers')
+      + section('环境变量', row.merged.env, 'env')
+      + (row.placeholders.length
+        ? '<h4>环境变量占位符</h4>' + wrap('<table><thead><tr><th>变量</th><th>字段</th><th>来源</th><th>状态</th></tr></thead><tbody>'
+          + row.placeholders.map(item => '<tr><td class="mono">${' + esc(item.variable) + '}</td>'
+            + '<td class="meta">' + esc(item.field + '.' + item.key) + '</td><td class="meta">' + esc(item.source) + '</td>'
+            + '<td>' + (item.set ? badge('ok') + ' 已设置' : badge('error') + ' 缺失（整条会跳过）') + '</td></tr>').join('')
+          + '</tbody></table>')
+        : '')
       + '<h4>写入 / 覆盖凭据（写到 mcp-secrets.json）</h4>'
       + '<div class="row"><select id="credField"><option value="headers">headers</option><option value="env">env</option></select>'
       + '<input id="credKey" placeholder="键名，如 Authorization" size="22">'
-      + '<input id="credValue" placeholder="值（写入后只显示打码）" size="42" type="password">'
-      + '<button class="act" id="credSave">写入</button>'
-      + '<button class="ghost" id="credClose">收起</button></div>'
+      + '<input id="credValue" placeholder="值（保存后只显示打码）" size="40" type="password">'
+      + '<button class="act" id="credSave">写入</button></div>'
       + '<p class="hint">dsh 侧监听该文件，写入后 300ms 内热重载，无需重启。'
-      + (revealPlain ? '　<span style="color:var(--warn)">当前显示明文，注意屏幕安全</span>' : '')
-      + '</p></div>'
-      + '<div class="row"><button class="ghost" id="credReveal">' + (revealPlain ? '隐藏明文' : '显示明文') + '</button>'
+      + (revealPlain ? '<span style="color:var(--warn)">　当前显示明文，注意屏幕安全</span>' : '') + '</p>'
+
+    const foot = '<button class="ghost" id="credReveal">' + (revealPlain ? '隐藏明文' : '显示明文') + '</button>'
       + '<button class="ghost" id="credMigrate">把内联凭据迁到密钥文件</button>'
-      + '<span class="muted">密钥文件里已有的键会自动去重，配置类键（PATH 等）不动</span></div>'
+      + '<button class="ghost" id="credClose">关闭</button>'
+
+    openModal({ title: '凭据 · ' + name, body, foot })
     $('credField').value = row.transport === 'stdio' ? 'env' : 'headers'
     $('credSave').onclick = async () => {
       const field = $('credField').value
@@ -201,16 +214,39 @@
       if (!key || !value) return toast('键名与值都要填')
       const result = await api('mcp.secretSet', { server: name, field, key, value })
       toast(result.ok ? ('已写入 ' + field + '.' + key) : ((result.result && result.result.error) || result.error || '失败'))
-      $('credValue').value = ''
       await refresh()
       await openCredentials(name)
     }
-    $('credClose').onclick = () => { $('credWrap').style.display = 'none' }
     $('credReveal').onclick = () => { revealPlain = !revealPlain; openCredentials(name) }
     $('credMigrate').onclick = () => runMigrate(false)
-    $('credWrap').scrollIntoView({ block: 'start', behavior: 'auto' })
+    $('credClose').onclick = closeModal
   }
 
+  async function openMcpEditor(name) {
+    const result = await api('mcp.get', { name })
+    if (!result.ok) return toast((result.result && result.result.error) || result.error || '读取失败')
+    openModal({
+      title: '编辑配置 · ' + name,
+      body: '<p class="hint" style="margin-top:0">含明文密钥，注意屏幕安全。保存会整条替换该服务器。</p>'
+        + '<textarea id="mcpEdit" spellcheck="false"></textarea>',
+      foot: '<button class="act" id="mcpEditSave">保存</button><button class="ghost" id="modalCancel">取消</button>',
+    })
+    $('mcpEdit').value = JSON.stringify(result.result.server, null, 2)
+    $('modalCancel').onclick = closeModal
+    $('mcpEditSave').onclick = async () => {
+      const raw = $('mcpEdit').value.trim()
+      if (!raw) return toast('没有内容可保存')
+      let server
+      try { server = JSON.parse(raw) } catch (error) { return toast('JSON 解析失败：' + error.message) }
+      const saved = await api('mcp.add', { server })          // add 同名即整条替换
+      toast(saved.ok ? ('已保存 ' + (server.serverName || '')) : ((saved.result && saved.result.error) || saved.error || '失败'))
+      if (saved.ok) closeModal()
+      await refresh()
+      await runMcpAudit()
+    }
+  }
+
+  /* ── 凭据迁移（内联 → 密钥文件） ─────────────────────── */
   async function runMigrate(apply) {
     const data = (await api('mcp.migrateSecrets', { apply: !!apply })).result || {}
     const sum = data.summary || {}
@@ -222,16 +258,6 @@
     if (!apply) return toast('试运行（未写入）\n' + lines.join('\n'))
     toast('已迁移 ' + (data.changed || 0) + ' 项\n' + lines.join('\n'))
     await refresh()
-  }
-
-  async function openMcpEditor(name) {
-    const result = await api('mcp.get', { name })
-    if (!result.ok) return toast((result.result && result.result.error) || result.error || '读取失败')
-    $('mcpEdit').value = JSON.stringify(result.result.server, null, 2)
-    $('mcpEditName').textContent = name
-    $('mcpEditWrap').style.display = 'block'
-    $('mcpEditWrap').scrollIntoView({ block: 'center', behavior: 'smooth' })
-    $('mcpEdit').focus()
   }
 
   /* ── 动态按钮（事件委托） ───────────────────────────── */
@@ -474,7 +500,6 @@
     mcpFixApply: () => runMcpFix(true),
     mcpMigrateDry: () => runMigrate(false),
     mcpMigrateApply: () => runMigrate(true),
-    mcpEditCancel: () => { $('mcpEdit').value = ''; $('mcpEditName').textContent = ''; $('mcpEditWrap').style.display = 'none' },
     storeReload: renderMcpStore,
     skillStoreReload: renderSkillStore,
     skillRefresh: refresh,
@@ -516,18 +541,6 @@
     const result = await api('mcp.add', { server })
     toast(result.ok ? ('已写入 ' + name) : ((result.result && result.result.error) || result.error || '失败'))
     await refresh()
-  })
-
-  $('mcpEditSave').addEventListener('click', async () => {
-    const raw = $('mcpEdit').value.trim()
-    if (!raw) return toast('没有内容可保存')
-    let server
-    try { server = JSON.parse(raw) } catch (error) { return toast('JSON 解析失败：' + error.message) }
-    const result = await api('mcp.add', { server })     // add 同名即整条替换
-    toast(result.ok ? ('已保存 ' + (server.serverName || '')) : ((result.result && result.result.error) || result.error || '失败'))
-    if (result.ok) $('mcpEditWrap').style.display = 'none'
-    await refresh()
-    await runMcpAudit()
   })
 
   // 支持深链接：#mcp 打开页签，#mcp:bitbrowser 直接打开该服务器的凭据面板
