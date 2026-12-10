@@ -1,0 +1,1088 @@
+{
+  "version": 1,
+  "generatedFrom": "/mnt/d/Projects/Nodejs/dsh-controller-tui/mcp/index.json",
+  "generatedAt": "2026-12-10T19:41:45.164Z",
+  "servers": [
+    {
+      "name": "filesystem",
+      "category": "data",
+      "transport": "stdio",
+      "purpose": "在指定目录内读写文件，只能访问白名单目录（D:\\Works、C:\\Users\\Administrator）",
+      "deps": "npx @modelcontextprotocol/server-filesystem",
+      "creds": "无",
+      "note": "",
+      "config": {
+        "serverName": "filesystem",
+        "transport": "stdio",
+        "command": "cmd",
+        "args": [
+          "/c",
+          "npx",
+          "-y",
+          "@modelcontextprotocol/server-filesystem",
+          "D:\\Works",
+          "C:\\Users\\Administrator"
+        ]
+      }
+    },
+    {
+      "name": "fetch",
+      "category": "web",
+      "transport": "stdio",
+      "purpose": "抓取网页并转成 Markdown，单页读取",
+      "deps": "uvx mcp-server-fetch",
+      "creds": "无",
+      "note": "",
+      "config": {
+        "serverName": "fetch",
+        "transport": "stdio",
+        "command": "C:\\Users\\Administrator\\scoop\\apps\\python\\current\\Scripts\\uvx.exe",
+        "args": [
+          "mcp-server-fetch"
+        ]
+      }
+    },
+    {
+      "name": "context7",
+      "category": "web",
+      "transport": "streamable-http",
+      "purpose": "查库与框架的最新官方文档，避免凭记忆写 API",
+      "deps": "远端 URL",
+      "creds": "无",
+      "note": "",
+      "config": {
+        "serverName": "context7",
+        "transport": "streamable-http",
+        "url": "https://mcp.context7.com/mcp",
+        "disabled": false
+      }
+    },
+    {
+      "name": "chrome-devtools",
+      "category": "web",
+      "transport": "stdio",
+      "purpose": "Chrome DevTools 协议：打开页面、抓请求、跑脚本、看性能",
+      "deps": "npx chrome-devtools-mcp",
+      "creds": "无（需要本机 Chrome）",
+      "note": "",
+      "config": {
+        "serverName": "chrome-devtools",
+        "transport": "stdio",
+        "command": "cmd",
+        "args": [
+          "/c",
+          "npx",
+          "-y",
+          "chrome-devtools-mcp@latest"
+        ]
+      }
+    },
+    {
+      "name": "dbhub",
+      "category": "data",
+      "transport": "stdio",
+      "purpose": "SQL 数据库网关，按连接串查询 MySQL / PostgreSQL / SQLite，业务库只读查询走它",
+      "deps": "WSL ~/.config/dbhub/run.sh",
+      "creds": "DSN 在 run.sh 内",
+      "note": "",
+      "config": {
+        "serverName": "dbhub",
+        "transport": "stdio",
+        "command": "wsl.exe",
+        "args": [
+          "-d",
+          "Ubuntu-24.04",
+          "--",
+          "bash",
+          "/home/agent/.config/dbhub/run.sh"
+        ]
+      }
+    },
+    {
+      "name": "bitbrowser",
+      "category": "browser",
+      "transport": "streamable-http",
+      "purpose": "比特浏览器本地 API：窗口、指纹、代理、分组管理",
+      "deps": "本地服务 127.0.0.1:54345",
+      "creds": "x-api-key",
+      "note": "",
+      "config": {
+        "serverName": "bitbrowser",
+        "transport": "streamable-http",
+        "url": "http://<主机>:54345/mcp",
+        "headers": {
+          "x-api-key": "${X_API_KEY}"
+        },
+        "disabled": false
+      }
+    },
+    {
+      "name": "firecrawl",
+      "category": "web",
+      "transport": "stdio",
+      "purpose": "网页抓取 / 整站爬取 / 搜索，返回结构化内容",
+      "deps": "npx firecrawl-mcp",
+      "creds": "FIRECRAWL_API_KEY（SaaS key）",
+      "note": "",
+      "config": {
+        "serverName": "firecrawl",
+        "transport": "stdio",
+        "command": "cmd",
+        "args": [
+          "/c",
+          "npx",
+          "-y",
+          "firecrawl-mcp"
+        ],
+        "env": {
+          "FIRECRAWL_API_KEY": "${FIRECRAWL_API_KEY}"
+        }
+      }
+    },
+    {
+      "name": "cloudflare",
+      "category": "cloud",
+      "transport": "streamable-http",
+      "purpose": "Cloudflare 账户下的 DNS / Workers / R2 管理",
+      "deps": "远端 URL",
+      "creds": "OAuth（浏览器授权）",
+      "note": "",
+      "config": {
+        "serverName": "cloudflare",
+        "transport": "streamable-http",
+        "url": "https://mcp.cloudflare.com/mcp",
+        "disabled": false
+      }
+    },
+    {
+      "name": "dynadot",
+      "category": "cloud",
+      "transport": "streamable-http",
+      "purpose": "域名注册、续费、DNS 记录管理",
+      "deps": "远端 URL",
+      "creds": "OAuth",
+      "note": "",
+      "config": {
+        "serverName": "dynadot",
+        "transport": "streamable-http",
+        "url": "https://mcp.dynadot.com/mcp",
+        "disabled": false
+      }
+    },
+    {
+      "name": "tailscale",
+      "category": "cloud",
+      "transport": "stdio",
+      "purpose": "tailnet 设备、ACL、路由管理",
+      "deps": "npx @hexsleeves/tailscale-mcp-server",
+      "creds": "TAILSCALE_API_KEY（占位）",
+      "note": "当前禁用，key 未填",
+      "config": {
+        "serverName": "tailscale",
+        "transport": "stdio",
+        "command": "cmd",
+        "args": [
+          "/c",
+          "npx",
+          "-y",
+          "@hexsleeves/tailscale-mcp-server"
+        ],
+        "env": {
+          "TAILSCALE_API_KEY": "${TAILSCALE_API_KEY}",
+          "TAILSCALE_TAILNET": "-"
+        },
+        "disabled": true,
+        "note": "密钥是占位符，填好后启用"
+      }
+    },
+    {
+      "name": "zerotier",
+      "category": "cloud",
+      "transport": "stdio",
+      "purpose": "ZeroTier 组网信息：各主机节点地址/版本/在线状态、网络与分配 IP、peers；可 join/leave（需 confirm）；zt_members 用 1P 里的 API token 读全网络成员",
+      "deps": "WSL ~/.local/bin/zerotier-mcp（源码 mcp/cloud/zerotier/server.mjs）",
+      "creds": "无（成员列表可选：1P 条目「ZeroTier 组网 API（成员查询）」的 credential，或 ZT_API_TOKEN）",
+      "note": "",
+      "config": {
+        "serverName": "zerotier",
+        "transport": "stdio",
+        "command": "/home/agent/.local/bin/mcp-quiet",
+        "args": [
+          "zerotier",
+          "/home/agent/.local/bin/zerotier-mcp"
+        ],
+        "env": {
+          "ZT_MCP_CONFIG": "/home/agent/.dsh/zerotier-mcp.json"
+        }
+      }
+    },
+    {
+      "name": "bwh",
+      "category": "cloud",
+      "transport": "stdio",
+      "purpose": "BandwagonHost VPS 实例管理",
+      "deps": "WSL ~/.local/bin/bwh mcp serve",
+      "creds": "BWH 实例配置",
+      "note": "当前禁用，未配实例",
+      "config": {
+        "serverName": "bwh",
+        "transport": "stdio",
+        "command": "wsl.exe",
+        "args": [
+          "-d",
+          "Ubuntu-24.04",
+          "--",
+          "/home/agent/.local/bin/bwh",
+          "mcp",
+          "serve"
+        ],
+        "disabled": true,
+        "note": "WSL 里也没配实例，先禁用"
+      }
+    },
+    {
+      "name": "duckdb",
+      "category": "data",
+      "transport": "stdio",
+      "purpose": "DuckDB / MotherDuck 本地分析库查询",
+      "deps": "uvx mcp-server-motherduck",
+      "creds": "无（本地库 ~/.duckdb/mcp.duckdb）",
+      "note": "",
+      "config": {
+        "serverName": "duckdb",
+        "transport": "stdio",
+        "command": "C:\\Users\\Administrator\\scoop\\apps\\python\\current\\Scripts\\uvx.exe",
+        "args": [
+          "mcp-server-motherduck",
+          "--db-path",
+          "C:\\Users\\Administrator\\.duckdb\\mcp.duckdb"
+        ]
+      }
+    },
+    {
+      "name": "d5-works",
+      "category": "saas",
+      "transport": "streamable-http",
+      "purpose": "D5 渲染器工作区操作",
+      "deps": "远端 URL",
+      "creds": "Bearer token（占位）",
+      "note": "当前禁用，token 未填",
+      "config": {
+        "serverName": "d5-works",
+        "transport": "streamable-http",
+        "url": "https://cn.api.d5render.cn/works/mcp",
+        "headers": {
+          "Authorization": "${AUTHORIZATION}"
+        },
+        "disabled": true,
+        "note": "token 是占位符"
+      }
+    },
+    {
+      "name": "github",
+      "category": "saas",
+      "transport": "streamable-http",
+      "purpose": "GitHub 仓库、Issue、PR、代码搜索（Copilot MCP 端点）",
+      "deps": "远端 URL",
+      "creds": "Bearer gho_ token",
+      "note": "",
+      "config": {
+        "serverName": "github",
+        "transport": "streamable-http",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "headers": {
+          "Authorization": "${AUTHORIZATION}"
+        },
+        "disabled": false
+      }
+    },
+    {
+      "name": "1password-personal",
+      "category": "identity",
+      "transport": "stdio",
+      "purpose": "读取个人保管库条目（按条目名取字段）",
+      "deps": "WSL op-mcp-run personal",
+      "creds": "OP_SERVICE_ACCOUNT_TOKEN",
+      "note": "",
+      "config": {
+        "serverName": "1password-personal",
+        "transport": "stdio",
+        "command": "wsl.exe",
+        "args": [
+          "-d",
+          "Ubuntu-24.04",
+          "--",
+          "/home/agent/.local/bin/op-mcp-run",
+          "personal"
+        ]
+      }
+    },
+    {
+      "name": "1password-team",
+      "category": "identity",
+      "transport": "stdio",
+      "purpose": "读取团队「会员业务」保管库条目",
+      "deps": "WSL op-mcp-run team",
+      "creds": "OP_SERVICE_ACCOUNT_TOKEN",
+      "note": "",
+      "config": {
+        "serverName": "1password-team",
+        "transport": "stdio",
+        "command": "wsl.exe",
+        "args": [
+          "-d",
+          "Ubuntu-24.04",
+          "--",
+          "/home/agent/.local/bin/op-mcp-run",
+          "team"
+        ]
+      }
+    },
+    {
+      "name": "aws-mcp",
+      "category": "cloud",
+      "transport": "stdio",
+      "purpose": "AWS API 调用（以 EC2 为主）",
+      "deps": "WSL uv + mcp-proxy-for-aws==1.8.0",
+      "creds": "AWS profile mcp-ec2",
+      "note": "当前禁用，依赖 WSL 的 ~/.aws",
+      "config": {
+        "serverName": "aws-mcp",
+        "transport": "stdio",
+        "command": "wsl.exe",
+        "args": [
+          "-d",
+          "Ubuntu-24.04",
+          "--",
+          "/home/agent/.local/bin/uv",
+          "run",
+          "mcp-proxy-for-aws==1.8.0",
+          "https://aws-mcp.us-east-1.api.aws/mcp",
+          "--profile",
+          "mcp-ec2",
+          "--metadata",
+          "AWS_REGION=ap-northeast-1",
+          "--disable-telemetry"
+        ],
+        "disabled": true,
+        "note": "依赖 WSL 的 ~/.aws，确认后再启用"
+      }
+    },
+    {
+      "name": "adspower-local-api",
+      "category": "browser",
+      "transport": "stdio",
+      "purpose": "AdsPower 指纹浏览器本地 API",
+      "deps": "WSL adspower-mcp-run",
+      "creds": "本地服务",
+      "note": "",
+      "config": {
+        "serverName": "adspower-local-api",
+        "transport": "stdio",
+        "command": "wsl.exe",
+        "args": [
+          "-d",
+          "Ubuntu-24.04",
+          "--",
+          "/home/agent/.local/bin/adspower-mcp-run"
+        ]
+      }
+    },
+    {
+      "name": "memory",
+      "category": "通用开发",
+      "transport": "stdio",
+      "purpose": "知识图谱记忆：跨会话记住实体与关系。",
+      "deps": "npx -y @modelcontextprotocol/server-memory",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-memory"
+        ]
+      }
+    },
+    {
+      "name": "sequential-thinking",
+      "category": "通用开发",
+      "transport": "stdio",
+      "purpose": "结构化分步思考：复杂推理的思维链工具。",
+      "deps": "npx -y @modelcontextprotocol/server-sequential-thinking",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-sequential-thinking"
+        ]
+      }
+    },
+    {
+      "name": "time",
+      "category": "通用开发",
+      "transport": "stdio",
+      "purpose": "时间与时区：获取当前时间、换算时区。",
+      "deps": "uvx mcp-server-time",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "uvx",
+        "args": [
+          "mcp-server-time"
+        ]
+      }
+    },
+    {
+      "name": "brave-search",
+      "category": "通用开发",
+      "transport": "stdio",
+      "purpose": "Brave 网络搜索：网页 / 本地 / 新闻检索。",
+      "deps": "npx -y @modelcontextprotocol/server-brave-search",
+      "creds": "env.BRAVE_API_KEY",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-brave-search"
+        ],
+        "env": {
+          "BRAVE_API_KEY": "${BRAVE_API_KEY}"
+        }
+      }
+    },
+    {
+      "name": "puppeteer",
+      "category": "通用开发",
+      "transport": "stdio",
+      "purpose": "浏览器自动化：导航、截图、点击、执行 JS。",
+      "deps": "npx -y @modelcontextprotocol/server-puppeteer",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-puppeteer"
+        ]
+      }
+    },
+    {
+      "name": "gitlab",
+      "category": "代码托管",
+      "transport": "stdio",
+      "purpose": "GitLab 仓库管理：Issue / MR / 仓库操作。",
+      "deps": "npx -y @modelcontextprotocol/server-gitlab",
+      "creds": "env.GITLAB_PERSONAL_ACCESS_TOKEN",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-gitlab"
+        ],
+        "env": {
+          "GITLAB_PERSONAL_ACCESS_TOKEN": "${GITLAB_PERSONAL_ACCESS_TOKEN}"
+        }
+      }
+    },
+    {
+      "name": "slack",
+      "category": "通用开发",
+      "transport": "stdio",
+      "purpose": "Slack 工作区：频道 / 消息 / 线程 / 用户管理。",
+      "deps": "npx -y @modelcontextprotocol/server-slack",
+      "creds": "env.SLACK_BOT_TOKEN, env.SLACK_TEAM_ID",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-slack"
+        ],
+        "env": {
+          "SLACK_BOT_TOKEN": "${SLACK_BOT_TOKEN}",
+          "SLACK_TEAM_ID": "在此填入你的 Slack Team ID"
+        }
+      }
+    },
+    {
+      "name": "sentry",
+      "category": "通用开发",
+      "transport": "stdio",
+      "purpose": "Sentry 错误追踪：查询 issue 与事件。",
+      "deps": "uvx mcp-server-sentry --auth-token 在此填入你的 Sentry Auth Token",
+      "creds": "args[2]",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "uvx",
+        "args": [
+          "mcp-server-sentry",
+          "--auth-token",
+          "在此填入你的 Sentry Auth Token"
+        ]
+      }
+    },
+    {
+      "name": "postgres",
+      "category": "数据 / 数据库",
+      "transport": "stdio",
+      "purpose": "PostgreSQL 数据库：只读查询与 schema 检查。",
+      "deps": "npx -y @modelcontextprotocol/server-postgres postgresql://user:password@localhost:5432/dbname（在此填入你的连接串）",
+      "creds": "args[2]",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-postgres",
+          "postgresql://user:password@localhost:5432/dbname（在此填入你的连接串）"
+        ]
+      }
+    },
+    {
+      "name": "sqlite",
+      "category": "数据 / 数据库",
+      "transport": "stdio",
+      "purpose": "SQLite 数据库：查询与 schema 检查。",
+      "deps": "uvx mcp-server-sqlite --db-path /在此填入数据库文件绝对路径",
+      "creds": "args[2]",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "uvx",
+        "args": [
+          "mcp-server-sqlite",
+          "--db-path",
+          "/在此填入数据库文件绝对路径"
+        ]
+      }
+    },
+    {
+      "name": "everything",
+      "category": "通用开发",
+      "transport": "stdio",
+      "purpose": "演示 / 测试服务器：覆盖各种 MCP 特性（echo、日志、资源）。",
+      "deps": "npx -y @modelcontextprotocol/server-everything",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-everything"
+        ]
+      }
+    },
+    {
+      "name": "reqable",
+      "category": "逆向 / 安全",
+      "transport": "stdio",
+      "purpose": "Reqable 抓包调试：分析抓包记录、断点 / 重写 / 脚本规则、API 集合管理（需本机 Reqable v3.2.0+ 运行中）。",
+      "deps": "npx -y reqable-mcp-server",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "reqable-mcp-server"
+        ]
+      }
+    },
+    {
+      "name": "ida-pro",
+      "category": "逆向 / 安全",
+      "transport": "stdio",
+      "purpose": "Hex-Rays 官方 IDA MCP：反编译 / 反汇编 / 交叉引用 / 重命名 / 调试（需 IDA Pro 9.4+ 与 idalib，且已安装 uv）。",
+      "deps": "uvx --exclude-newer=1s ida-mcp stdio --agent=dsh",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "uvx",
+        "args": [
+          "--exclude-newer=1s",
+          "ida-mcp",
+          "stdio",
+          "--agent=dsh"
+        ]
+      }
+    },
+    {
+      "name": "ghidra",
+      "category": "逆向 / 安全",
+      "transport": "stdio",
+      "purpose": "Ghidra 逆向：反编译 / 自动重命名 / 交叉引用（需 Ghidra 12.1.4+ 并安装 GhidraMCP 插件，默认本地 8080）。",
+      "deps": "uvx --from git+https://github.com/LaurieWired/GhidraMCP ghidra-mcp --ghidra-server http://127.0.0.1:8080/",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "uvx",
+        "args": [
+          "--from",
+          "git+https://github.com/LaurieWired/GhidraMCP",
+          "ghidra-mcp",
+          "--ghidra-server",
+          "http://<主机>:8080/"
+        ]
+      }
+    },
+    {
+      "name": "binary-ninja",
+      "category": "逆向 / 安全",
+      "transport": "stdio",
+      "purpose": "Binary Ninja 逆向：反编译 / IL / 交叉引用 / 重命名 / 补丁（需安装 binary_ninja_mcp 插件，默认本地 9009）。",
+      "deps": "npx -y binary-ninja-mcp --host localhost --port 9009",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "binary-ninja-mcp",
+          "--host",
+          "localhost",
+          "--port",
+          "9009"
+        ]
+      }
+    },
+    {
+      "name": "frida",
+      "category": "逆向 / 安全",
+      "transport": "stdio",
+      "purpose": "Frida 动态插桩：进程 / 设备管理、attach / spawn、JS 脚本注入与交互式 REPL。",
+      "deps": "uvx frida-mcp-server",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "uvx",
+        "args": [
+          "frida-mcp-server"
+        ]
+      }
+    },
+    {
+      "name": "jadx",
+      "category": "逆向 / 安全",
+      "transport": "stdio",
+      "purpose": "Android 逆向：操控 JADX 分析 APK / DEX（反编译、搜索、交叉引用）。需先按 jadx-ai-mcp 文档安装 JADX 插件并克隆仓库。",
+      "deps": "uv --directory /在此填入 jadx-ai-mcp/jadx-mcp-server 目录绝对路径 run jadx_mcp_server.py",
+      "creds": "args[1]",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "uv",
+        "args": [
+          "--directory",
+          "/在此填入 jadx-ai-mcp/jadx-mcp-server 目录绝对路径",
+          "run",
+          "jadx_mcp_server.py"
+        ]
+      }
+    },
+    {
+      "name": "virustotal",
+      "category": "逆向 / 安全",
+      "transport": "stdio",
+      "purpose": "官方 VirusTotal MCP（VTAI）：文件 / URL / 域名 / IP 威胁情报查询与提交分析。需先在 ai.virustotal.com 创建 VTAI Agent Token。",
+      "deps": "uvx vt-mcp",
+      "creds": "env.VTAI_TOKEN_FILE",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "uvx",
+        "args": [
+          "vt-mcp"
+        ],
+        "env": {
+          "VTAI_TOKEN_FILE": "${VTAI_TOKEN_FILE}"
+        }
+      }
+    },
+    {
+      "name": "x64dbg",
+      "category": "逆向 / 安全",
+      "transport": "stdio",
+      "purpose": "x64dbg 动态调试：加载 / 附加进程、断点、内存与寄存器、反汇编、恶意样本分诊（仅 Windows，首次自动下载 x64dbg）。",
+      "deps": "npx -y x64dbg-mcp",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "x64dbg-mcp"
+        ]
+      }
+    },
+    {
+      "name": "cyberchef",
+      "category": "逆向 / 安全",
+      "transport": "stdio",
+      "purpose": "CyberChef 数据变换：加解密 / 编解码 / 压缩 / 哈希等 500+ 操作。",
+      "deps": "npx -y cyberchef-mcp",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "cyberchef-mcp"
+        ]
+      }
+    },
+    {
+      "name": "rea",
+      "category": "逆向 / 安全",
+      "transport": "stdio",
+      "purpose": "REA 逆向编排：统一封装 Hopper / Ghidra / IDA / JADX 等引擎，结论带证据与盲区；覆盖原生二进制、Go/Rust、JS/Electron、.NET、APK、固件、pcap。需 Node 22.19+/24.11+；深层原生分析需自备引擎（须合法授权）。版本钉 6.7.0。",
+      "deps": "npx -y rea-agents@6.7.0 mcp",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "rea-agents@6.7.0",
+          "mcp"
+        ]
+      }
+    },
+    {
+      "name": "gitea",
+      "category": "代码托管",
+      "transport": "stdio",
+      "purpose": "Gitea 官方 MCP：仓库 / Issue / PR / Wiki / Actions / 文件管理，支持自建实例（GITEA_HOST 填你的实例地址，令牌在 设置 → 应用 生成）。",
+      "deps": "docker run -i --rm -e GITEA_ACCESS_TOKEN -e GITEA_HOST docker.gitea.com/gitea-mcp-server",
+      "creds": "env.GITEA_HOST, env.GITEA_ACCESS_TOKEN",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "docker",
+        "args": [
+          "run",
+          "-i",
+          "--rm",
+          "-e",
+          "GITEA_ACCESS_TOKEN",
+          "-e",
+          "GITEA_HOST",
+          "docker.gitea.com/gitea-mcp-server"
+        ],
+        "env": {
+          "GITEA_HOST": "https://gitea.com（在此填入你的 Gitea 地址，自建填你的实例 URL）",
+          "GITEA_ACCESS_TOKEN": "${GITEA_ACCESS_TOKEN}"
+        }
+      }
+    },
+    {
+      "name": "playwright",
+      "category": "浏览器 / Web",
+      "transport": "stdio",
+      "purpose": "微软官方浏览器自动化（MCP 版）：导航 / 点击 / 截图 / 表单 / 断言。",
+      "deps": "npx -y @playwright/mcp@latest",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@playwright/mcp@latest"
+        ]
+      }
+    },
+    {
+      "name": "tavily",
+      "category": "搜索 / 情报",
+      "transport": "stdio",
+      "purpose": "Tavily 搜索：为 AI 优化的网络搜索。",
+      "deps": "npx -y tavily-mcp",
+      "creds": "env.TAVILY_API_KEY",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "tavily-mcp"
+        ],
+        "env": {
+          "TAVILY_API_KEY": "${TAVILY_API_KEY}"
+        }
+      }
+    },
+    {
+      "name": "urlscan",
+      "category": "搜索 / 情报",
+      "transport": "stdio",
+      "purpose": "urlscan.io 扫描：提交 URL 扫描并读取结果（免费额度，无需 Key）。",
+      "deps": "npx -y urlscan-mcp",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "urlscan-mcp"
+        ]
+      }
+    },
+    {
+      "name": "supabase",
+      "category": "云服务",
+      "transport": "stdio",
+      "purpose": "Supabase 官方 MCP：管理数据库 / 表 / 数据（Personal Access Token）。",
+      "deps": "npx -y @supabase/mcp-server-supabase",
+      "creds": "env.SUPABASE_ACCESS_TOKEN",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@supabase/mcp-server-supabase"
+        ],
+        "env": {
+          "SUPABASE_ACCESS_TOKEN": "${SUPABASE_ACCESS_TOKEN}"
+        }
+      }
+    },
+    {
+      "name": "kubernetes",
+      "category": "云服务",
+      "transport": "stdio",
+      "purpose": "Kubernetes MCP：像 kubectl 一样管理集群资源（使用本机 kubeconfig）。",
+      "deps": "npx -y kubernetes-mcp-server",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "kubernetes-mcp-server"
+        ]
+      }
+    },
+    {
+      "name": "git",
+      "category": "通用开发",
+      "transport": "stdio",
+      "purpose": "GitHub 官方 Git MCP：仓库状态 / 分支 / 提交 / 暂存 / 差异（本地 git 操作）。",
+      "deps": "npx -y git-mcp",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "git-mcp"
+        ]
+      }
+    },
+    {
+      "name": "notion",
+      "category": "办公 / 协作",
+      "transport": "stdio",
+      "purpose": "Notion 官方 MCP：搜索 / 读写页面、数据库与评论（NOTION_TOKEN，集成创建于 notion.so/my-integrations）。",
+      "deps": "npx -y @notionhq/notion-mcp-server",
+      "creds": "env.NOTION_TOKEN",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@notionhq/notion-mcp-server"
+        ],
+        "env": {
+          "NOTION_TOKEN": "${NOTION_TOKEN}"
+        }
+      }
+    },
+    {
+      "name": "figma",
+      "category": "办公 / 协作",
+      "transport": "stdio",
+      "purpose": "Figma 官方开发者 MCP：读取设计文件 / 组件 / 样式，辅助实现设计稿。",
+      "deps": "npx -y figma-developer-mcp",
+      "creds": "env.FIGMA_API_KEY",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "figma-developer-mcp"
+        ],
+        "env": {
+          "FIGMA_API_KEY": "${FIGMA_API_KEY}"
+        }
+      }
+    },
+    {
+      "name": "atlassian",
+      "category": "办公 / 协作",
+      "transport": "stdio",
+      "purpose": "Atlassian 官方 MCP：Jira / Confluence 查询与操作（JIRA_URL + JIRA_API_TOKEN；Confluence 可另配 CONFLUENCE_URL / CONFLUENCE_API_TOKEN）。",
+      "deps": "uvx mcp-atlassian",
+      "creds": "env.JIRA_URL, env.JIRA_API_TOKEN",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "uvx",
+        "args": [
+          "mcp-atlassian"
+        ],
+        "env": {
+          "JIRA_URL": "https://your-company.atlassian.net（在此填入你的 Atlassian 实例地址）",
+          "JIRA_API_TOKEN": "${JIRA_API_TOKEN}"
+        }
+      }
+    },
+    {
+      "name": "exa",
+      "category": "搜索 / 情报",
+      "transport": "stdio",
+      "purpose": "Exa 官方 MCP：语义搜索 / 网页内容抓取 / 多步研究。",
+      "deps": "npx -y exa-mcp-server",
+      "creds": "env.EXA_API_KEY",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "exa-mcp-server"
+        ],
+        "env": {
+          "EXA_API_KEY": "${EXA_API_KEY}"
+        }
+      }
+    },
+    {
+      "name": "deepwiki",
+      "category": "通用开发",
+      "transport": "stdio",
+      "purpose": "DeepWiki 文档检索：查询代码仓库的 DeepWiki 文档。",
+      "deps": "npx -y deepwiki-mcp",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "deepwiki-mcp"
+        ]
+      }
+    },
+    {
+      "name": "mysql",
+      "category": "数据 / 数据库",
+      "transport": "stdio",
+      "purpose": "MySQL 数据库：只读查询与 schema 检查（MYSQL_HOST / USER / PASSWORD / DATABASE）。",
+      "deps": "uvx mysql-mcp-server",
+      "creds": "env.MYSQL_USER, env.MYSQL_PASSWORD, env.MYSQL_DATABASE",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "uvx",
+        "args": [
+          "mysql-mcp-server"
+        ],
+        "env": {
+          "MYSQL_HOST": "127.0.0.1",
+          "MYSQL_USER": "在此填入你的 MySQL 用户名",
+          "MYSQL_PASSWORD": "${MYSQL_PASSWORD}",
+          "MYSQL_DATABASE": "在此填入你的数据库名"
+        }
+      }
+    },
+    {
+      "name": "chroma",
+      "category": "数据 / 数据库",
+      "transport": "stdio",
+      "purpose": "Chroma 官方向量数据库 MCP：集合 / 文档 / 检索（默认本机 localhost:8000）。",
+      "deps": "uvx chroma-mcp",
+      "creds": "无",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "uvx",
+        "args": [
+          "chroma-mcp"
+        ]
+      }
+    },
+    {
+      "name": "posthog",
+      "category": "数据 / 数据库",
+      "transport": "stdio",
+      "purpose": "PostHog 官方 MCP：产品分析 / 事件 / 洞察查询（Personal API Key；项目 ID 在每次查询时作为参数传入）。",
+      "deps": "npx -y posthog-mcp",
+      "creds": "env.POSTHOG_PERSONAL_API_KEY",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "posthog-mcp"
+        ],
+        "env": {
+          "POSTHOG_PERSONAL_API_KEY": "${POSTHOG_PERSONAL_API_KEY}"
+        }
+      }
+    },
+    {
+      "name": "warden",
+      "category": "身份 / 凭据",
+      "transport": "stdio",
+      "purpose": "凭据库读写（版本钉 0.2.78）：经 Bitwarden CLI 访问自建 Vaultwarden 或 Bitwarden 云端保险库——搜索 / 读取条目、取密码与 TOTP、生成密码、新建 / 移动 / 恢复条目、文件夹 / 组织集合 / 附件 / Send。BW_HOST 填实例地址（云端 https://vault.bitwarden.com，自建填自己的 URL）；API Key 登录填 BW_CLIENTID + BW_CLIENTSECRET，用户名登录改用 BW_USER；敏感字段默认脱敏（可加 READONLY=true / NOREVEAL=true 收紧）。首次启动 npx 拉取约 70MB 依赖。",
+      "deps": "npx -y @icoretech/warden-mcp@0.2.78 --stdio",
+      "creds": "env.BW_HOST, env.BW_CLIENTID, env.BW_CLIENTSECRET, env.BW_PASSWORD",
+      "note": "来自 dsh-plugin-mcp 预设",
+      "config": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@icoretech/warden-mcp@0.2.78",
+          "--stdio"
+        ],
+        "env": {
+          "BW_HOST": "https://vault.bitwarden.com（在此填入你的 Vaultwarden 或 Bitwarden 实例地址）",
+          "BW_CLIENTID": "在此填入 API Key 的 client_id（个人设置 → 安全 → 密钥）",
+          "BW_CLIENTSECRET": "${BW_CLIENTSECRET}",
+          "BW_PASSWORD": "${BW_PASSWORD}"
+        }
+      }
+    }
+  ]
+}
