@@ -126,6 +126,10 @@ test('作用域内联在各自列表页；没有单独的"统一清单"页', () 
   assert.ok(PANEL_JS.includes("scopeToggles('skills'"), '技能页内联作用域')
   assert.ok(PANEL_JS.includes("scopeToggles('plugins'"), '插件页内联作用域')
   assert.ok(PANEL_JS.includes('afterRegistryChange'), '改完自动渲染到两端')
+  // kind 只能传给 setSurfaces，否则 op 会拒绝参数
+  assert.ok(PANEL_JS.includes("api('registry.upsertSkill', { name, surfaces })"), 'upsertSkill 不能带 kind')
+  assert.ok(PANEL_JS.includes("api('registry.upsertPlugin', { name, surfaces })"), 'upsertPlugin 不能带 kind')
+  assert.equal(PANEL_HTML.includes('id="profileSel"'), false, '顶部不再有 profile 选择器')
 })
 
 test('插件商店：目录 + 安装 + 写入清单', () => {
@@ -139,11 +143,10 @@ test('面板不再出现旧引擎字样', () => {
   assert.equal(/旧引擎|legacy/.test(PANEL_HTML + PANEL_JS), false)
 })
 
-test('多 profile：顶部切换器 + 关键操作自动带 profile', () => {
-  assert.ok(PANEL_HTML.includes('id="profileSel"'), '需要 profile 选择器')
-  assert.ok(PANEL_JS.includes('PROFILE_OPS'), '需要按 op 自动注入 profile')
-  assert.ok(PANEL_JS.includes("localStorage.getItem(PROFILE_KEY)"), '选择要持久化')
+test('插件安装目标只在插件页出现；作用域决定 MCP/技能生效端', () => {
+  assert.ok(PANEL_HTML.includes('id="pluginTarget"'), '插件页需要"安装到"下拉')
+  assert.ok(PANEL_HTML.includes('id="pluginStoreTarget"'), '插件商店需要"安装到"下拉')
+  assert.equal(PANEL_HTML.includes('id="profileSel"'), false, '顶部不再有全局 profile 切换')
   assert.ok(PANEL_JS.includes("data-op=\"plugins.update\""), '插件要能更新')
   assert.ok(PANEL_JS.includes("data-op=\"plugins.remove\""), '插件要能卸载')
-  assert.ok(PANEL_JS.includes('mcp.copyFromProfile'), '空 profile 要能复制 MCP 配置')
 })

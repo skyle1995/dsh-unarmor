@@ -2,14 +2,10 @@
 (() => {
   const DAEMON = location.origin
 
-  /** 当前管理的 profile（面板全局上下文，默认 dsh-tui，可切换 web/headless） */
-  const PROFILE_KEY = 'dshc.profile'
+  /** 插件安装目标 profile（只有插件需要按端装；MCP/技能由作用域决定） */
   function currentProfile() {
-    return localStorage.getItem(PROFILE_KEY) || (window.__dshcProfile || 'dsh-tui')
-  }
-  function setProfile(name) {
-    localStorage.setItem(PROFILE_KEY, name)
-    window.__dshcProfile = name
+    const el = $('pluginTarget') || $('pluginStoreTarget')
+    return (el && el.value) || 'dsh-tui'
   }
   /** 给支持 profile 的操作自动带上当前 profile */
   const PROFILE_OPS = /^(posture\.|patches\.(apply|revert)|mcp\.|plugins\.|catalog\.mcp\.)/
@@ -390,8 +386,12 @@
       const surfaces = String(button.dataset.surfaces || '').split(',').filter(Boolean)
       const kind = button.dataset.kind
       if (!surfaces.length) return toast('至少要留一个作用域')
-      const fn = kind === 'mcp' ? 'registry.setSurfaces' : kind === 'skills' ? 'registry.upsertSkill' : 'registry.upsertPlugin'
-      const response = await api(fn, { kind, name: button.dataset.name, surfaces })
+      const name = button.dataset.name
+      const response = kind === 'mcp'
+        ? await api('registry.setSurfaces', { kind, name, surfaces })
+        : kind === 'skills'
+          ? await api('registry.upsertSkill', { name, surfaces })
+          : await api('registry.upsertPlugin', { name, surfaces })
       const verdict = outcome(response)
       if (!verdict.ok) return toast('失败：' + verdict.message)
       await afterRegistryChange('作用域已更新')
@@ -496,7 +496,7 @@
   async function afterRegistryChange(message) {
     const rendered = (await api('registry.render', {})).result || {}
     const applied = (rendered.files || []).map(item => (item.surface === 'tui' ? 'dsh-tui' : 'dsh web')).join(' / ')
-    toast(message + (applied ? '（已同步 ' + applied + '）' : ''))
+    toast(applied ? (message + '（已同步 ' + applied + '）') : (message + '（已保存；MCP 会在下次渲染时同步）'))
     await refresh()
   }
 
@@ -521,7 +521,9 @@
     const on = skillCache.filter(row => row.enabled).length
     $('skillSummary').textContent = '共 ' + skillCache.length + ' 个 · 启用 ' + on + ' · 停用 ' + (skillCache.length - on)
     $('skillsBox').innerHTML =
-      '<p class="hint">停用=移到 skills-archive（可随时启用）；删除=彻底移除。列表按名称排序，停用不会改变位置。</p>'
+      '<p class="hint">停用=移到 skills-archive（可随时启用）；删除=彻底移除。'
+      + '　作用域：dsh 的技能目录目前是全局一份（按端过滤要等上游支持），这里记录的是<b>目标作用域</b>；'
+      + '要立刻让某端看不到某个技能，用「停用」。</p>'
       + (rows.length
         ? wrap('<table><thead><tr><th style="width:200px">技能</th><th>说明</th>'
           + '<th style="width:76px">类型</th><th style="width:92px">状态</th><th style="width:210px">作用域</th><th style="width:200px" class="ops">操作</th></tr></thead><tbody>'
@@ -543,6 +545,17 @@
           + '</tbody></table>')
         : empty('没有匹配的技能'))
   }
+
+  const syncTargets = value => {
+    for (const id of ['pluginTarget', 'pluginStoreTarget']) {
+      const el = $(id)
+      if (el && el.value !== value) el.value = value
+    }
+  }
+  ;['pluginTarget', 'pluginStoreTarget'].forEach(id => {
+    const el = $(id)
+    if (el) el.addEventListener('change', () => { syncTargets(el.value); refresh(); renderPluginStore() })
+  })
 
   $('skillState').addEventListener('change', paintSkills)
   $('skillQuery').addEventListener('input', paintSkills)
@@ -655,19 +668,9 @@
     let state
     try { state = await getState() } catch (error) { return toast('连不上 daemon：' + error) }
 
-    // profile 选择器（切换后所有管理页跟着走）
-    const sel = $('profileSel')
-    const names = (state.profiles || []).map(item => item.name)
-    if (sel.dataset.filled !== names.join(',')) {
-      sel.innerHTML = names.map(name => '<option value="' + esc(name) + '">' + esc(name) + '</option>').join('')
-      sel.dataset.filled = names.join(',')
-      sel.onchange = () => { setProfile(sel.value); refresh(); runMcpAudit(); renderMcpStore() }
-    }
-    if (!names.includes(currentProfile()) && names.length) setProfile(names[0])
-    sel.value = currentProfile()
-
+    // 顶部只显示宿主与指纹；"安装到哪一端"只在插件相关页面出现（MCP/技能由作用域决定）
     $('hostline').textContent = 'dsh ' + ((state.hosts[0] && state.hosts[0].dshVersion) || '?')
-      + ' · profile ' + state.host.profile + ' · ' + state.fingerprint
+      + ' · ' + state.fingerprint
 
     await reloadScopeIndex()
     const [skills, mcp, patches, plugins] = await Promise.all([

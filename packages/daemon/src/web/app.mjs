@@ -120,9 +120,7 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
 <header>
   <h1>解甲 · dshc 面板</h1>
   <span class="pill" id="hostline">加载中…</span>
-  <label class="pill" style="gap:8px">profile
-    <select id="profileSel" style="padding:2px 8px;border-radius:8px;border:1px solid var(--line2);background:var(--panel);color:var(--fg);font-size:12px"></select>
-  </label>
+
 </header>
 <nav>
   <button data-tab="overview" class="active">概览</button>
@@ -231,6 +229,8 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
 
 <section id="plugins">
   <div class="row"><input id="pluginName" placeholder="包名，如 @local/dsh-quota" size="42">
+    <label class="muted" style="min-width:auto">安装到</label>
+    <select id="pluginTarget"><option value="dsh-tui">dsh-tui</option><option value="web">dsh web</option></select>
     <button class="act" id="pluginInstall">安装</button></div>
   <div id="pluginsBox">…</div>
 </section>
@@ -239,6 +239,8 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
   <div class="row">
     <button class="ghost" id="pluginStoreReload">刷新</button>
     <button class="ghost" id="pluginStoreUpdate">更新目录（在线）</button>
+    <label class="muted" style="min-width:auto">安装到</label>
+    <select id="pluginStoreTarget"><option value="dsh-tui">dsh-tui</option><option value="web">dsh web</option></select>
     <span class="muted" id="pluginStoreSummary"></span>
   </div>
   <p class="hint">插件在多端生效需要各端各装一次（node_modules 只能按端隔离）；安装时会写入统一清单并同步作用域。</p>
