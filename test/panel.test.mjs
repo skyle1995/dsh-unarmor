@@ -108,6 +108,17 @@ test('修正按钮按需出现（可自动修 > 0 才显示）', () => {
   assert.ok(PANEL_JS.includes("if (tab === 'mcp') runMcpAudit()"), '进 MCP 页自动审计')
 })
 
+test('规范校验结果在 MCP 页顶部，且带醒目状态', () => {
+  const mcpSection = PANEL_HTML.slice(PANEL_HTML.indexOf('id="mcp"'), PANEL_HTML.indexOf('id="mcpstore"'))
+  const auditAt = mcpSection.indexOf('id="mcpAuditOut"')
+  const tableAt = mcpSection.indexOf('id="mcpBox"')
+  assert.ok(auditAt > 0 && tableAt > auditAt, '审计块必须在表格之前（顶部）')
+  for (const cls of ['.audit.ok', '.audit.has-warn', '.audit.has-error']) {
+    assert.ok(PANEL_HTML.includes(cls), '缺少状态样式 ' + cls)
+  }
+  assert.ok(PANEL_JS.includes("'规范校验通过'"), '通过时有明确文案')
+})
+
 test('面板不再出现旧引擎字样', () => {
   assert.equal(/旧引擎|legacy/.test(PANEL_HTML + PANEL_JS), false)
 })

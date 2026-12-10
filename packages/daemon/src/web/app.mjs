@@ -94,6 +94,15 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
 #toast{position:fixed;right:20px;bottom:20px;max-width:480px;padding:13px 17px;border-radius:12px;
   background:#182031;border:1px solid var(--acc);box-shadow:0 12px 32px rgba(0,0,0,.45);
   display:none;white-space:pre-wrap;font-size:13px;z-index:50}
+/* 校验状态块（顶部，避免被忽视） */
+.audit{border:1px solid var(--line);border-radius:12px;padding:12px 15px;margin:14px 0;background:var(--panel2)}
+.audit .audit-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13.5px}
+.audit .audit-head strong{font-weight:600}
+.audit.ok{border-color:#245c44;background:rgba(61,220,151,.06)}
+.audit.has-warn{border-color:#5c4a1c;background:rgba(245,184,65,.06)}
+.audit.has-error{border-color:#5f2727;background:rgba(255,107,107,.07)}
+.audit pre{margin:10px 0 0;background:transparent;border:none;padding:0;max-height:32vh}
+
 /* 弹窗 */
 dialog#modal{border:1px solid var(--acc);border-radius:16px;background:var(--panel);color:var(--fg);
   padding:0;width:min(960px,92vw);max-height:88vh;box-shadow:0 26px 64px rgba(0,0,0,.62);overflow:hidden}
@@ -165,9 +174,8 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
     <input id="mcpTarget" placeholder="stdio：命令 + 参数；http：URL" size="48">
     <button class="act" id="mcpAdd">添加</button>
   </div>
+  <div id="mcpAuditOut" class="audit">正在校验…</div>
   <div id="mcpBox">…</div>
-  <h4>规范校验结果</h4>
-  <pre id="mcpAuditOut">（点「规范校验」查看）</pre>
 </section>
 
 <section id="mcpstore">

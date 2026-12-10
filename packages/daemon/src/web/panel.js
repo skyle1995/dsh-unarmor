@@ -175,30 +175,45 @@
   }
 
   /* ── MCP 规范校验 / 修正 / 编辑 ─────────────────────── */
-  /** 审计：自动跑，并把"可自动修"的按钮按需显示 */
+  /** 审计：自动跑，顶部状态块 + 按需显示「修正」按钮 */
   async function runMcpAudit() {
     const data = (await api('mcp.audit')).result || {}
-    const auto = (data.counts && data.counts.autoFixable) || 0
+    const counts = data.counts || {}
+    const auto = counts.autoFixable || 0
     const show = auto > 0 ? '' : 'none'
     if ($('mcpFixDry')) $('mcpFixDry').style.display = show
     if ($('mcpFixApply')) $('mcpFixApply').style.display = show
-    const counts = data.counts || {}
-    const lines = ['共 ' + (data.total || 0) + ' 条 · error ' + (counts.error || 0) + ' · warn ' + (counts.warn || 0)
-      + ' · info ' + (counts.info || 0) + ' · 可自动修 ' + (counts.autoFixable || 0)]
-    const migration = data.migration || {}
-    if (migration.pending) {
-      lines.push('', '另有 ' + migration.pending + ' 项内联凭据可迁到密钥文件（终端执行 dshc mcp migrate --apply）')
-    }
-    if (!(data.rows || []).some(row => row.issues.length)) lines.push('', '没有问题：全部符合规范')
-    if (auto > 0) lines.push('', '有 ' + auto + ' 项可自动修：命名不合法、重名、传输字段混用、args 非数组、disabled 非布尔 —— 点上方「修正」写入')
-    for (const row of data.rows || []) {
+
+    const rows = data.rows || []
+    const details = []
+    for (const row of rows) {
       if (!row.issues.length) continue
-      lines.push('', row.name + '（' + row.transport + '）')
+      details.push(row.name + '（' + row.transport + '）')
       for (const issue of row.issues) {
-        lines.push('  ' + issue.level.padEnd(5) + ' ' + issue.rule.padEnd(20) + ' ' + issue.message + (issue.auto ? '  [可自动修]' : ''))
+        details.push('  ' + issue.level.padEnd(5) + ' ' + issue.rule.padEnd(18) + ' ' + issue.message + (issue.auto ? '  [可自动修]' : ''))
       }
     }
-    $('mcpAuditOut').textContent = lines.join('\n')
+    const migration = data.migration || {}
+    if (migration.pending) details.push('', '另有 ' + migration.pending + ' 项内联凭据可迁到密钥文件（终端执行 dshc mcp migrate --apply）')
+
+    const hasError = (counts.error || 0) > 0
+    const hasWarn = (counts.warn || 0) > 0
+    const level = hasError ? 'has-error' : hasWarn ? 'has-warn' : 'ok'
+    const badgeHtml = [
+      '<span class="badge b-err">error ' + (counts.error || 0) + '</span>',
+      '<span class="badge b-warn">warn ' + (counts.warn || 0) + '</span>',
+      '<span class="badge b-info">info ' + (counts.info || 0) + '</span>',
+      auto > 0 ? '<span class="badge b-warn">可自动修 ' + auto + '</span>' : '',
+    ].filter(Boolean).join(' ')
+
+    const box = $('mcpAuditOut')
+    box.className = 'audit ' + level
+    box.innerHTML = '<div class="audit-head">'
+      + (level === 'ok' ? stateBadge('ok', '规范校验通过') : level === 'has-warn' ? stateBadge('warn', '有告警') : stateBadge('error', '有问题'))
+      + '<strong>' + (data.total || 0) + ' 条配置</strong>' + badgeHtml
+      + (auto > 0 ? '<span class="muted">命名/字段/布尔/参数类问题可点上方「修正」一键修复</span>' : '')
+      + '</div>'
+      + (details.length ? '<pre>' + esc(details.join('\n')) + '</pre>' : '')
   }
 
   async function runMcpFix(apply) {
