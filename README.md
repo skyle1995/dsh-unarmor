@@ -42,8 +42,11 @@ dshc catalog mcp install memory              # 一键安装
 ```
 
 - **MCP 仓库**：`catalog/mcp.json`（56 条 / 15 分类），带 config 模板可直接装
-- **技能仓库**：`catalog/skills.json`（50 条索引）；技能内容不随本仓库分发，
-  在面板「技能仓库」页填一个 git 仓库地址即可按需克隆安装
+- **技能仓库**：`catalog/skills.json`（50 条索引）；技能内容放在独立的**商店数据仓**
+  [`dshc-store`](https://github.com/skyle1995/dshc-store)（私有），本仓库只管代码
+- 商店仓库布局：`catalog/*.json`（目录）+ `skills/<名>/`（内容）；
+  面板「技能仓库 → 技能源仓库」填它的 git 地址，安装时按需克隆
+- 本地路径可直接当源用（不额外克隆）：`dshc catalog source --repo /path/to/dshc-store`
 - 目录生成时**自动脱敏**：凭据 → `${占位符}`，内网地址 → `<主机>`（`npm run catalog`）
 - 源与缓存位置：`~/.dsh/dshc/catalog-sources.json`、`~/.dsh/dshc/catalog-cache/`
 

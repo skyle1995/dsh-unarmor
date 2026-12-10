@@ -1,357 +1,258 @@
 {
   "version": 1,
-  "generatedFrom": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills",
-  "generatedAt": "2026-12-10T19:41:45.317Z",
+  "layout": "每个技能一个子目录，需含 SKILL.md；内容由技能源仓库提供",
+  "generatedFrom": "/mnt/d/Projects/Nodejs/dsh-skills",
+  "generatedAt": "2026-12-10T19:46:57.013Z",
   "skills": [
     {
       "name": "brainstorm",
       "dir": "brainstorm",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/brainstorm",
-      "description": "头脑风暴与方案发散-收敛。要出主意、要多个方案对比、要拆解一个模糊目标、要在几个做法之间选、要预演风险和反方观点时用；输出可执行方案卡 + 决策记录。",
-      "linked": false
+      "description": "头脑风暴与方案发散-收敛。要出主意、要多个方案对比、要拆解一个模糊目标、要在几个做法之间选、要预演风险和反方观点时用；输出可执行方案卡 + 决策记录。"
     },
     {
       "name": "brainstorming",
       "dir": "brainstorming",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/brainstorming",
-      "description": "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation).",
-      "linked": false
+      "description": "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation)."
     },
     {
       "name": "built-in-browser",
       "dir": "built-in-browser",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/built-in-browser",
-      "description": "Read this skill before the first step that uses the built-in browser, the browser pane inside the Claude desktop app (also called the in-app browser, the browser pane, Claude's browser, or \\\"your own browser\\\"), whose to",
-      "linked": false
+      "description": "Read this skill before the first step that uses the built-in browser, the browser pane inside the Claude desktop app (also called the in-app browser, the browser pane, Claude's browser, or \\\"your own browser\\\"), whose to"
     },
     {
       "name": "canvas-design",
       "dir": "canvas-design",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/canvas-design",
-      "description": "Create beautiful visual art in .png and .pdf documents using design philosophy. You should use this skill when the user asks to create a poster, piece of art, design, or other static piece. Create original visual designs",
-      "linked": false
+      "description": "Create beautiful visual art in .png and .pdf documents using design philosophy. You should use this skill when the user asks to create a poster, piece of art, design, or other static piece. Create original visual designs"
     },
     {
       "name": "chrome-browser",
       "dir": "chrome-browser",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/chrome-browser",
-      "description": "Read this skill before the first step that uses Claude in Chrome, the browser extension whose tools are named mcp__claude-in-chrome__* (also called Chrome, the browser extension, or the external browser) and which acts i",
-      "linked": false
+      "description": "Read this skill before the first step that uses Claude in Chrome, the browser extension whose tools are named mcp__claude-in-chrome__* (also called Chrome, the browser extension, or the external browser) and which acts i"
     },
     {
       "name": "code-review",
       "dir": "code-review",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/code-review",
-      "description": "对 GitHub Pull Request 做高信噪比代码评审——按“只报确定的问题”的标准，多代理并行审 bug 和 AGENTS.md/CLAUDE.md 合规，逐条复核后再输出或发评论。用户说“评审这个 PR”“review 一下这个 pull request”“看看这个改动有没有问题”时用。",
-      "linked": false
+      "description": "对 GitHub Pull Request 做高信噪比代码评审——按“只报确定的问题”的标准，多代理并行审 bug 和 AGENTS.md/CLAUDE.md 合规，逐条复核后再输出或发评论。用户说“评审这个 PR”“review 一下这个 pull request”“看看这个改动有没有问题”时用。"
     },
     {
       "name": "computer-use",
       "dir": "computer-use",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/computer-use",
-      "description": "Read this skill before the first step of any request to do something in an app on the person's own computer (Notes, Finder, System Settings, any desktop app), to look at their screen, or for \\\"computer use\\\". Computer us",
-      "linked": false
+      "description": "Read this skill before the first step of any request to do something in an app on the person's own computer (Notes, Finder, System Settings, any desktop app), to look at their screen, or for \\\"computer use\\\". Computer us"
     },
     {
       "name": "cross-platform-file-ops",
       "dir": "cross-platform-file-ops",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/cross-platform-file-ops",
-      "description": "修改 Node.js 插件的文件复制、移动、保存、压缩、导入或 Windows/macOS 路径兼容逻辑时使用。重点检查工作区边界、同名冲突、原子写入及权限。纯文本格式修改不使用。",
-      "linked": false
+      "description": "修改 Node.js 插件的文件复制、移动、保存、压缩、导入或 Windows/macOS 路径兼容逻辑时使用。重点检查工作区边界、同名冲突、原子写入及权限。纯文本格式修改不使用。"
     },
     {
       "name": "deep-research",
       "dir": "deep-research",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/deep-research",
-      "description": "Use this skill when the user's prompt requires (1) researching a topic across multiple sources, comparing options or alternatives, analyzing trends or history, understanding markets or industries, or reviewing literature",
-      "linked": false
+      "description": "Use this skill when the user's prompt requires (1) researching a topic across multiple sources, comparing options or alternatives, analyzing trends or history, understanding markets or industries, or reviewing literature"
     },
     {
       "name": "deploy-kyc",
       "dir": "deploy-kyc",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/deploy-kyc",
-      "description": "claude-kyc 标准部署流程 —— 本地测试 → 征求同意 → 原子部署",
-      "linked": false
+      "description": "claude-kyc 标准部署流程 —— 本地测试 → 征求同意 → 原子部署"
     },
     {
       "name": "diagnosing-superpowers",
       "dir": "diagnosing-superpowers",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/diagnosing-superpowers",
-      "description": "Use when a superpowers session went wrong and your human partner wants to know why — repeated work, ignored plans, stumbles, poor results, a skill that didn't fire, \"it took too long\", \"why is it so expensive\", \"what is ",
-      "linked": false
+      "description": "Use when a superpowers session went wrong and your human partner wants to know why — repeated work, ignored plans, stumbles, poor results, a skill that didn't fire, \"it took too long\", \"why is it so expensive\", \"what is "
     },
     {
       "name": "dispatching-parallel-agents",
       "dir": "dispatching-parallel-agents",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/dispatching-parallel-agents",
-      "description": "Use when facing 2+ independent tasks that can be worked on without shared state or sequential dependencies",
-      "linked": false
+      "description": "Use when facing 2+ independent tasks that can be worked on without shared state or sequential dependencies"
     },
     {
       "name": "doc-coauthoring",
       "dir": "doc-coauthoring",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/doc-coauthoring",
-      "description": "Guide users through a structured workflow for co-authoring documentation. Use when user wants to write documentation, proposals, technical specs, decision docs, or similar structured content. This workflow helps users ef",
-      "linked": false
+      "description": "Guide users through a structured workflow for co-authoring documentation. Use when user wants to write documentation, proposals, technical specs, decision docs, or similar structured content. This workflow helps users ef"
     },
     {
       "name": "docs",
       "dir": "docs",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/docs",
-      "description": "docs (editable docs people share and comment on; the default for any document, named as a doc or not: a document, report, proposal, resume, cover letter, letter, contract, policy, form, template, worksheet, essay, handbo",
-      "linked": false
+      "description": "docs (editable docs people share and comment on; the default for any document, named as a doc or not: a document, report, proposal, resume, cover letter, letter, contract, policy, form, template, worksheet, essay, handbo"
     },
     {
       "name": "docx",
       "dir": "docx",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/docx",
-      "description": "Use this skill whenever the user wants to create, read, edit, or manipulate Word documents (.docx) or Word templates (.dotx). Triggers include: any mention of Microsoft Word Documents, such as 'Word doc', 'word document'",
-      "linked": false
+      "description": "Use this skill whenever the user wants to create, read, edit, or manipulate Word documents (.docx) or Word templates (.dotx). Triggers include: any mention of Microsoft Word Documents, such as 'Word doc', 'word document'"
     },
     {
       "name": "dsh-client-development",
       "dir": "dsh-client-development",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/dsh-client-development",
-      "description": "修改 DSH 插件的 React 设置面板、客户端交互、国际化文案或浏览器 bundle 时使用。同步 TSX 与预构建产物，验证异步状态及响应式布局。仅宿主 API 修改不使用。",
-      "linked": false
+      "description": "修改 DSH 插件的 React 设置面板、客户端交互、国际化文案或浏览器 bundle 时使用。同步 TSX 与预构建产物，验证异步状态及响应式布局。仅宿主 API 修改不使用。"
     },
     {
       "name": "dsh-mcp-integration",
       "dir": "dsh-mcp-integration",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/dsh-mcp-integration",
-      "description": "在 DSH 中增加或修改 MCP 预设、stdio/streamable-http 接入、配置持久化或运行时服务投影时使用。检查参数、凭据和卸载清理。普通 REST API 与无关前端页面不使用。",
-      "linked": false
+      "description": "在 DSH 中增加或修改 MCP 预设、stdio/streamable-http 接入、配置持久化或运行时服务投影时使用。检查参数、凭据和卸载清理。普通 REST API 与无关前端页面不使用。"
     },
     {
       "name": "dsh-plugin-development",
       "dir": "dsh-plugin-development",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/dsh-plugin-development",
-      "description": "开发或修改 DSH 的 Node.js 插件、Cordis 服务、宿主 API 与插件配置时使用。遵循 dsh-plugins 的发布布局、服务生命周期和跨平台约定。纯页面样式任务不使用。",
-      "linked": false
+      "description": "开发或修改 DSH 的 Node.js 插件、Cordis 服务、宿主 API 与插件配置时使用。遵循 dsh-plugins 的发布布局、服务生命周期和跨平台约定。纯页面样式任务不使用。"
     },
     {
       "name": "dsh-plugin-testing",
       "dir": "dsh-plugin-testing",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/dsh-plugin-testing",
-      "description": "为 DSH 插件新增回归测试、验证 Bug 修复或排查测试失败时使用。使用 node:test、可控服务替身及隔离浏览器页覆盖异步、文件和生命周期行为。无验证目标的泛泛测试建议不使用。",
-      "linked": false
+      "description": "为 DSH 插件新增回归测试、验证 Bug 修复或排查测试失败时使用。使用 node:test、可控服务替身及隔离浏览器页覆盖异步、文件和生命周期行为。无验证目标的泛泛测试建议不使用。"
     },
     {
       "name": "executing-plans",
       "dir": "executing-plans",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/executing-plans",
-      "description": "Use when executing an implementation plan in the current session as the implementer yourself — your human partner chose inline execution, or no subagent tool is available",
-      "linked": false
+      "description": "Use when executing an implementation plan in the current session as the implementer yourself — your human partner chose inline execution, or no subagent tool is available"
     },
     {
       "name": "finishing-a-development-branch",
       "dir": "finishing-a-development-branch",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/finishing-a-development-branch",
-      "description": "Use when implementation is complete, all tests pass, and you need to decide how to integrate the work",
-      "linked": false
+      "description": "Use when implementation is complete, all tests pass, and you need to decide how to integrate the work"
     },
     {
       "name": "frontend-design",
       "dir": "frontend-design",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/frontend-design",
-      "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.",
-      "linked": false
+      "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults."
     },
     {
       "name": "google-workspace",
       "dir": "google-workspace",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/google-workspace",
-      "description": "Read this before the first Google Drive, Docs, Sheets or Slides connector call whenever the task creates or changes a Google file. Use this skill whenever the user wants to create or change a Google Doc, Sheet or Slides ",
-      "linked": false
+      "description": "Read this before the first Google Drive, Docs, Sheets or Slides connector call whenever the task creates or changes a Google file. Use this skill whenever the user wants to create or change a Google Doc, Sheet or Slides "
     },
     {
       "name": "import-memory",
       "dir": "import-memory",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/import-memory",
-      "description": "Import a memory export from another AI assistant into Claude's memory — conversationally, additively, and with the content treated as data.",
-      "linked": false
+      "description": "Import a memory export from another AI assistant into Claude's memory — conversationally, additively, and with the content treated as data."
     },
     {
       "name": "mcp-builder",
       "dir": "mcp-builder",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/mcp-builder",
-      "description": "Guide for creating high-quality MCP (Model Context Protocol) servers that enable LLMs to interact with external services through well-designed tools. Use when building MCP servers to integrate external APIs or services, ",
-      "linked": false
+      "description": "Guide for creating high-quality MCP (Model Context Protocol) servers that enable LLMs to interact with external services through well-designed tools. Use when building MCP servers to integrate external APIs or services, "
     },
     {
       "name": "morning",
       "dir": "morning",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/morning",
-      "description": "Render the user's morning brief as a styled HTML artifact, or set it up as a recurring weekday task. Use only when the user explicitly asks to run, see, or set up their morning brief, or if they invoke /morning by name. ",
-      "linked": false
+      "description": "Render the user's morning brief as a styled HTML artifact, or set it up as a recurring weekday task. Use only when the user explicitly asks to run, see, or set up their morning brief, or if they invoke /morning by name. "
     },
     {
       "name": "mumu-fleet",
       "dir": "mumu-fleet",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/mumu-fleet",
-      "description": "Use when 批量管理 MuMu 模拟器车队(joey5090/bigpc)——批量启停/重启实例、查真实 adb 端口、判活巡检、批量装包/推脚本/执行 adb、批量改配置、备份实例，或诊断\"实例 adb 不通\"“AutoX 脚本跑的是旧版缓存”问题",
-      "linked": false
+      "description": "Use when 批量管理 MuMu 模拟器车队(joey5090/bigpc)——批量启停/重启实例、查真实 adb 端口、判活巡检、批量装包/推脚本/执行 adb、批量改配置、备份实例，或诊断\"实例 adb 不通\"“AutoX 脚本跑的是旧版缓存”问题"
     },
     {
       "name": "officecli",
       "dir": "officecli",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/officecli",
-      "description": "Create, analyze, proofread, and modify Office documents (.docx, .xlsx, .pptx) using the officecli CLI tool. Use when the user wants to create, inspect, check formatting, find issues, add charts, or modify Office document",
-      "linked": false
+      "description": "Create, analyze, proofread, and modify Office documents (.docx, .xlsx, .pptx) using the officecli CLI tool. Use when the user wants to create, inspect, check formatting, find issues, add charts, or modify Office document"
     },
     {
       "name": "pdf",
       "dir": "pdf",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/pdf",
-      "description": "Use this skill whenever the user wants to do anything with PDF files. This includes reading or extracting text/tables from PDFs, combining or merging multiple PDFs into one, splitting PDFs apart, rotating pages, adding w",
-      "linked": false
+      "description": "Use this skill whenever the user wants to do anything with PDF files. This includes reading or extracting text/tables from PDFs, combining or merging multiple PDFs into one, splitting PDFs apart, rotating pages, adding w"
     },
     {
       "name": "pptx",
       "dir": "pptx",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/pptx",
-      "description": "Use this skill any time a .pptx or .potx file is involved in any way — as input, output, or both. This includes: creating slide decks, pitch decks, or presentations as PowerPoint (.pptx) files; reading, parsing, or extra",
-      "linked": false
+      "description": "Use this skill any time a .pptx or .potx file is involved in any way — as input, output, or both. This includes: creating slide decks, pitch decks, or presentations as PowerPoint (.pptx) files; reading, parsing, or extra"
     },
     {
       "name": "receiving-code-review",
       "dir": "receiving-code-review",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/receiving-code-review",
-      "description": "Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically questionable - requires technical rigor and verification, not performative agreement or blind ",
-      "linked": false
+      "description": "Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically questionable - requires technical rigor and verification, not performative agreement or blind "
     },
     {
       "name": "redteam-skill",
       "dir": "redteam-skill",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/redteam-skill",
-      "description": "红队技能分类入口：侦察、漏洞验证、内网、隧道和任务管理；按需读取包内模块。",
-      "linked": false
+      "description": "红队技能分类入口：侦察、漏洞验证、内网、隧道和任务管理；按需读取包内模块。"
     },
     {
       "name": "requesting-code-review",
       "dir": "requesting-code-review",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/requesting-code-review",
-      "description": "Use when completing tasks, implementing major features, or before merging to verify work meets requirements",
-      "linked": false
+      "description": "Use when completing tasks, implementing major features, or before merging to verify work meets requirements"
     },
     {
       "name": "reverse-skill",
       "dir": "reverse-skill",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/reverse-skill",
-      "description": "逆向技能分类入口：Android/iOS、JavaScript、二进制、固件、CTF 和安全研究；按需读取包内模块。",
-      "linked": false
+      "description": "逆向技能分类入口：Android/iOS、JavaScript、二进制、固件、CTF 和安全研究；按需读取包内模块。"
     },
     {
       "name": "setup-writing-style",
       "dir": "setup-writing-style",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/setup-writing-style",
-      "description": "Learns how the user writes from their own sent messages and docs, and builds a voice profile so future drafts sound like them instead of generic AI. The profile is saved as the my-writing-style skill. Use when the user a",
-      "linked": false
+      "description": "Learns how the user writes from their own sent messages and docs, and builds a voice profile so future drafts sound like them instead of generic AI. The profile is saved as the my-writing-style skill. Use when the user a"
     },
     {
       "name": "skill-creator",
       "dir": "skill-creator",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/skill-creator",
-      "description": "创建新技能、修改和优化现有技能，并评估技能表现。适用于从零编写技能、编辑或优化技能、运行评测、结合方差分析进行性能基准测试，以及优化描述以提高触发准确率。 / Create new skills, modify and improve existing skills, and measure skill performance. Use when users want to create a skill from scratch, ed",
-      "linked": false
+      "description": "创建新技能、修改和优化现有技能，并评估技能表现。适用于从零编写技能、编辑或优化技能、运行评测、结合方差分析进行性能基准测试，以及优化描述以提高触发准确率。 / Create new skills, modify and improve existing skills, and measure skill performance. Use when users want to create a skill from scratch, ed"
     },
     {
       "name": "snapshot-db",
       "dir": "snapshot-db",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/snapshot-db",
-      "description": "按命名约定拉取云端 SQLite 快照到本地（不停服务、不锁库）",
-      "linked": false
+      "description": "按命名约定拉取云端 SQLite 快照到本地（不停服务、不锁库）"
     },
     {
       "name": "subagent-driven-development",
       "dir": "subagent-driven-development",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/subagent-driven-development",
-      "description": "Use when executing implementation plans with independent tasks in the current session",
-      "linked": false
+      "description": "Use when executing implementation plans with independent tasks in the current session"
     },
     {
       "name": "systematic-debugging",
       "dir": "systematic-debugging",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/systematic-debugging",
-      "description": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes",
-      "linked": false
+      "description": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes"
     },
     {
       "name": "tencent-docs",
       "dir": "tencent-docs",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/tencent-docs",
-      "description": "腾讯文档（docs.qq.com）-在线云文档平台，是创建、编辑、管理文档的首选 skill。涉及\"新建/创建/编辑/读取/查看/搜索文档\"、\"保存文件\"、\"云文档\"、\"腾讯文档\"、\"docs.qq.com\"等操作，请优先使用本 skill。支持能力：(1) 创建各类在线文档（文档/Word/Excel/幻灯片/思维导图/流程图/智能表格/收集表）(2) 管理知识库空间（创建空间、查询空间列表）(3) 管理空间节点、文件夹结构 (4) ",
-      "linked": false
+      "description": "腾讯文档（docs.qq.com）-在线云文档平台，是创建、编辑、管理文档的首选 skill。涉及\"新建/创建/编辑/读取/查看/搜索文档\"、\"保存文件\"、\"云文档\"、\"腾讯文档\"、\"docs.qq.com\"等操作，请优先使用本 skill。支持能力：(1) 创建各类在线文档（文档/Word/Excel/幻灯片/思维导图/流程图/智能表格/收集表）(2) 管理知识库空间（创建空间、查询空间列表）(3) 管理空间节点、文件夹结构 (4) "
     },
     {
       "name": "test-driven-development",
       "dir": "test-driven-development",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/test-driven-development",
-      "description": "Use when implementing any feature or bugfix, before writing implementation code",
-      "linked": false
+      "description": "Use when implementing any feature or bugfix, before writing implementation code"
     },
     {
       "name": "using-git-worktrees",
       "dir": "using-git-worktrees",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/using-git-worktrees",
-      "description": "Use when starting feature work that needs isolation from current workspace or before executing implementation plans - ensures an isolated workspace exists via native tools or git worktree fallback",
-      "linked": false
+      "description": "Use when starting feature work that needs isolation from current workspace or before executing implementation plans - ensures an isolated workspace exists via native tools or git worktree fallback"
     },
     {
       "name": "using-superpowers",
       "dir": "using-superpowers",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/using-superpowers",
-      "description": "Use when starting any conversation - establishes how to find and use skills, requiring skill invocation before ANY response including clarifying questions",
-      "linked": false
+      "description": "Use when starting any conversation - establishes how to find and use skills, requiring skill invocation before ANY response including clarifying questions"
     },
     {
       "name": "verification-before-completion",
       "dir": "verification-before-completion",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/verification-before-completion",
-      "description": "Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions a",
-      "linked": false
+      "description": "Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions a"
     },
     {
       "name": "vue-best-practices",
       "dir": "vue-best-practices",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/vue-best-practices",
-      "description": "Vue.js 开发任务必须使用此技能。强烈推荐组合式 API、script setup 单文件组件和 TypeScript；涵盖 Vue 3、服务端渲染（SSR）、Volar 与 vue-tsc。适用于 Vue、.vue 文件、Vue Router、Pinia 及 Vite + Vue 项目。除非项目明确要求选项式 API，否则始终使用组合式 API。 / MUST be used for Vue.js tasks. Strongly ",
-      "linked": false
+      "description": "Vue.js 开发任务必须使用此技能。强烈推荐组合式 API、script setup 单文件组件和 TypeScript；涵盖 Vue 3、服务端渲染（SSR）、Volar 与 vue-tsc。适用于 Vue、.vue 文件、Vue Router、Pinia 及 Vite + Vue 项目。除非项目明确要求选项式 API，否则始终使用组合式 API。 / MUST be used for Vue.js tasks. Strongly "
     },
     {
       "name": "web-design-guidelines",
       "dir": "web-design-guidelines",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/web-design-guidelines",
-      "description": "审查 UI 代码是否符合 Web 界面设计规范。适用于界面代码审查、无障碍检查、设计审计、用户体验（UX）评审，以及检查网站是否遵循最佳实践。 / Review UI code for Web Interface Guidelines compliance. Use when asked to review my UI, check accessibility, audit design, review UX, or check my ",
-      "linked": false
+      "description": "审查 UI 代码是否符合 Web 界面设计规范。适用于界面代码审查、无障碍检查、设计审计、用户体验（UX）评审，以及检查网站是否遵循最佳实践。 / Review UI code for Web Interface Guidelines compliance. Use when asked to review my UI, check accessibility, audit design, review UX, or check my "
     },
     {
       "name": "webapp-testing",
       "dir": "webapp-testing",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/webapp-testing",
-      "description": "Toolkit for interacting with and testing local web applications using Playwright. Supports verifying frontend functionality, debugging UI behavior, capturing browser screenshots, and viewing browser logs.",
-      "linked": false
+      "description": "Toolkit for interacting with and testing local web applications using Playwright. Supports verifying frontend functionality, debugging UI behavior, capturing browser screenshots, and viewing browser logs."
     },
     {
       "name": "writing-plans",
       "dir": "writing-plans",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/writing-plans",
-      "description": "Use when you have a spec or requirements for a multi-step task, before touching code",
-      "linked": false
+      "description": "Use when you have a spec or requirements for a multi-step task, before touching code"
     },
     {
       "name": "writing-skills",
       "dir": "writing-skills",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/writing-skills",
-      "description": "Use when creating new skills, editing existing skills, or verifying skills work before deployment",
-      "linked": false
+      "description": "Use when creating new skills, editing existing skills, or verifying skills work before deployment"
     },
     {
       "name": "xlsx",
       "dir": "xlsx",
-      "path": "/mnt/d/Projects/Nodejs/dsh-controller-tui/skills/xlsx",
-      "description": "Use this skill any time a spreadsheet file is the primary input or output. This means any task where the user wants to: open, read, edit, or fix an existing .xlsx, .xlsm, .xltx, .csv, or .tsv file (e.g., adding columns, ",
-      "linked": false
+      "description": "Use this skill any time a spreadsheet file is the primary input or output. This means any task where the user wants to: open, read, edit, or fix an existing .xlsx, .xlsm, .xltx, .csv, or .tsv file (e.g., adding columns, "
     }
   ]
 }

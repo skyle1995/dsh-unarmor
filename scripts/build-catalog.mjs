@@ -91,12 +91,12 @@ if (existsSync(SKILLS_SRC)) {
     if (!existsSync(manifest)) continue
     const meta = frontMatter(manifest)
     const description = String(meta.description || '').replace(/\s+/g, ' ').slice(0, 220)
+    // 目录里只放"名字 + 描述 + 子目录名"，不内嵌任何机器的绝对路径：
+    // 内容由使用方配置的「技能源仓库」按需克隆。
     skills.push({
       name: meta.name || entry,
       dir: entry,
-      path: dir,
       description,
-      linked: Boolean(meta.linked),
     })
   }
   skills.sort((a, b) => a.name.localeCompare(b.name))
@@ -104,6 +104,7 @@ if (existsSync(SKILLS_SRC)) {
   mkdirSync(OUT, { recursive: true })
   writeFileSync(path.join(OUT, 'skills.json'), `${JSON.stringify({
     version: 1,
+    layout: '每个技能一个子目录，需含 SKILL.md；内容由技能源仓库提供',
     generatedFrom: SKILLS_SRC,
     generatedAt: new Date().toISOString(),
     skills,

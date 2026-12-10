@@ -69,17 +69,45 @@ export function skillsRepoDir({ dshHome }) {
 export function syncSkillsRepo({ dshHome }, { repo } = {}) {
   const url = String(repo || readSources({ dshHome }).skillsRepo || '').trim()
   if (!url) return { ok: false, error: '没有配置技能源仓库（面板「技能仓库」页或 dshc catalog source --repo <git 地址>）' }
+  // 本地路径直接当内容源用（不复制一份 46MB 的克隆）
+  const localPath = url.startsWith('file://') ? url.slice(7)
+    : (/^([/.]|[A-Za-z]:[\\/])/.test(url) ? url : '')
+  if (localPath && existsSync(path.join(localPath, 'skills'))) {
+    const imported = []
+    const cache = cacheDir({ dshHome })
+    for (const name of ['mcp.json', 'skills.json']) {
+      const from = path.join(localPath, 'catalog', name)
+      if (!existsSync(from)) continue
+      mkdirSync(cache, { recursive: true })
+      writeFileSync(path.join(cache, name), readFileSync(from, 'utf8'), 'utf8')
+      imported.push(name)
+    }
+    return { ok: true, repo: url, dir: localPath, updated: true, local: true, importedCatalog: imported }
+  }
+
   const dir = skillsRepoDir({ dshHome })
   const run = args => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 180000 })
   try {
+    let updated = true
     if (existsSync(path.join(dir, '.git'))) {
       run(['-C', dir, 'fetch', '--depth', '1', 'origin'])
       run(['-C', dir, 'reset', '--hard', 'origin/HEAD'])
-      return { ok: true, repo: url, dir, updated: true }
+    } else {
+      mkdirSync(path.dirname(dir), { recursive: true })
+      run(['clone', '--depth', '1', url, dir])
+      updated = false
     }
-    mkdirSync(path.dirname(dir), { recursive: true })
-    run(['clone', '--depth', '1', url, dir])
-    return { ok: true, repo: url, dir, updated: false }
+    // 商店仓库自带 catalog/ 时，顺手把目录也导入缓存（一次同步齐活）
+    const imported = []
+    const cache = cacheDir({ dshHome })
+    for (const name of ['mcp.json', 'skills.json']) {
+      const from = path.join(dir, 'catalog', name)
+      if (!existsSync(from)) continue
+      mkdirSync(cache, { recursive: true })
+      writeFileSync(path.join(cache, name), readFileSync(from, 'utf8'), 'utf8')
+      imported.push(name)
+    }
+    return { ok: true, repo: url, dir, updated, importedCatalog: imported }
   } catch (error) {
     return { ok: false, repo: url, dir, error: String(error?.stderr || error?.message || error).split('\n')[0].slice(0, 200) }
   }
@@ -177,7 +205,7 @@ export function listSkills({ dshHome }) {
   const repoDir = skillsRepo ? skillsRepoDir({ dshHome }) : ''
   const entries = (data.skills || []).map(skill => {
     const localOk = skill.path ? existsSync(skill.path) : false
-    const repoOk = repoDir && skill.dir ? existsSync(path.join(repoDir, skill.dir)) : false
+    const repoOk = repoDir && skill.dir ? existsSync(path.join(repoDir, 'skills', skill.dir)) : false
     return {
       name: skill.name,
       dir: skill.dir,
@@ -213,7 +241,7 @@ export function installSkill({ dshHome }, { name, copy = false } = {}) {
   if (repo) {
     const synced = syncSkillsRepo({ dshHome }, { repo })
     if (!synced.ok) return { ok: false, error: `技能源仓库同步失败：${synced.error}` }
-    const fromRepo = path.join(synced.dir, entry.dir || entry.name)
+    const fromRepo = path.join(synced.dir, 'skills', entry.dir || entry.name)
     if (!existsSync(fromRepo)) return { ok: false, error: `源仓库里没有 ${entry.dir || entry.name}` }
     return skillsOps.install({ dshHome }, { path: fromRepo, name: entry.dir || entry.name, copy })
   }
