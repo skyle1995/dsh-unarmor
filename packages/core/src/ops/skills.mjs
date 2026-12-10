@@ -14,7 +14,7 @@ export function archiveDir({ dshHome }) { return path.join(dshHome, ARCHIVE) }
 export function list({ dshHome }) {
   const dir = skillsDir({ dshHome })
   if (!existsSync(dir)) return []
-  return readdirSync(dir).sort().map(name => {
+  return readdirSync(dir).filter(name => !name.startsWith('.')).sort().map(name => {
     const full = path.join(dir, name)
     let kind = 'dir'
     let target = ''

@@ -6,7 +6,7 @@
  */
 import path from 'node:path'
 import os from 'node:os'
-import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, renameSync, readdirSync, unlinkSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { extractBlocks, setConfigKeys, setRowDisabled, configValues, renderValue } from './blocks.mjs'
 import { validateKeys } from './schema.mjs'
@@ -258,7 +258,23 @@ export function applyPlan(plan) {
   const base = stripManagedSection(original)
   const next = `${base ? `${base}\n\n` : ''}${renderManagedSection(plan)}`
   atomicWrite(file, next)
-  return { file, backup, written: plan.rows.length }
+  const pruned = pruneBackups(file, 3)
+  return { file, backup, written: plan.rows.length, pruned }
+}
+
+/** 只保留最近 keep 份 `<file>.bak-dshc-*`，避免每次 apply 都留一个。 */
+export function pruneBackups(file, keep = 3) {
+  const dir = path.dirname(file)
+  const prefix = `${path.basename(file)}.bak-dshc-`
+  let names = []
+  try { names = readdirSync(dir).filter(name => name.startsWith(prefix)) } catch { return [] }
+  names.sort()                                  // 文件名带时间戳，字典序即时间序
+  const drop = names.slice(0, Math.max(0, names.length - keep))
+  const removed = []
+  for (const name of drop) {
+    try { unlinkSync(path.join(dir, name)); removed.push(name) } catch { /* 忽略 */ }
+  }
+  return removed
 }
 
 /** 回滚：只删托管段，保留用户自己写的行。 */

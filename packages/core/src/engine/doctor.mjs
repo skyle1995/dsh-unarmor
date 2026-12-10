@@ -29,6 +29,7 @@ export function checkSkills({ dshHome }) {
   const broken = []
   let count = 0
   for (const entry of readdirSync(dir)) {
+    if (entry.startsWith('.')) continue          // .gitkeep / .DS_Store 不算技能
     const full = path.join(dir, entry)
     try {
       const stat = lstatSync(full)

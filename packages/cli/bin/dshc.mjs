@@ -30,7 +30,8 @@ function parseArgs(argv) {
 function countSkills(dshHome) {
   const dir = path.join(dshHome, 'skills')
   if (!isDir(dir)) return 0
-  return readdirSync(dir, { withFileTypes: true }).filter(entry => entry.isDirectory()).length
+  return readdirSync(dir, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && !entry.name.startsWith('.')).length
 }
 
 async function cmdStatus(args) {
