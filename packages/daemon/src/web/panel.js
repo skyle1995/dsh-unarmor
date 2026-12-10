@@ -12,6 +12,8 @@
   }
   const wrap = html => '<div class="table-wrap">' + html + '</div>'
   const empty = text => '<div class="table-wrap"><div class="empty">' + esc(text) + '</div></div>'
+  /** 表格里的长文本：截到 n 行，hover 看全文 */
+  const clamp = (text, lines) => '<div class="clamp' + (lines === 3 ? ' clamp-3' : '') + '" title="' + esc(text) + '">' + esc(text) + '</div>'
   const card = (label, value, sub, highlight) =>
     '<div class="card' + (highlight ? ' hl' : '') + '"><div class="k">' + esc(label) + '</div>'
     + '<div class="v">' + value + '</div>' + (sub ? '<div class="s">' + sub + '</div>' : '') + '</div>'
@@ -103,8 +105,8 @@
     const rows = (data.checks || []).map(check =>
       '<tr><td class="ops" style="text-align:left">' + levelBadge(check.level) + '</td>'
       + '<td class="name" style="font-family:inherit">' + esc(check.title) + '</td>'
-      + '<td class="wrap">' + esc(check.detail) + '</td>'
-      + '<td class="wrap muted">' + esc(check.fix || '—') + '</td></tr>').join('')
+      + '<td class="wrap">' + clamp(check.detail, 3) + '</td>'
+      + '<td class="wrap muted">' + clamp(check.fix || '—', 3) + '</td></tr>').join('')
     $('doctorOut').innerHTML =
       '<div class="cards">'
       + card('体检结果', (summary.error || 0) + ' error',
@@ -270,7 +272,7 @@
     $('storeBox').innerHTML = wrap('<table><thead><tr><th>名称</th><th>分类</th><th>传输</th><th>用途</th><th>凭据</th><th>操作</th></tr></thead><tbody>'
       + rows.map(entry =>
         '<tr><td class="name">' + esc(entry.name) + '</td><td class="meta">' + esc(entry.category) + '</td>'
-        + '<td class="meta">' + esc(entry.transport) + '</td><td class="wrap">' + esc(entry.purpose) + '</td>'
+        + '<td class="meta">' + esc(entry.transport) + '</td><td class="wrap">' + clamp(entry.purpose) + '</td>'
         + '<td class="meta clip" title="' + esc(entry.creds || '') + '">' + esc(entry.creds || '-') + '</td>'
         + '<td class="ops"><span class="nowrap">' + (entry.installed ? badge('ok') + ' 已装'
           : (entry.installable
@@ -294,7 +296,7 @@
     if (!rows.length) { $('skillStoreBox').innerHTML = empty('没有匹配的技能'); return }
     $('skillStoreBox').innerHTML = wrap('<table><thead><tr><th>技能</th><th>说明</th><th>状态</th><th>操作</th></tr></thead><tbody>'
       + rows.map(entry =>
-        '<tr><td class="name">' + esc(entry.name) + '</td><td class="wrap">' + esc(entry.description) + '</td>'
+        '<tr><td class="name">' + esc(entry.name) + '</td><td class="wrap">' + clamp(entry.description) + '</td>'
         + '<td class="ops"><span class="nowrap">' + (entry.installed ? badge('ok') + ' 已装'
           : (entry.sourceExists ? badge('warn') + ' 未装' : badge('err') + ' 源缺失')) + '</td>'
         + '<td>' + (entry.installed ? '<span class="muted">—</span>'
@@ -350,7 +352,7 @@
         + (state.effects || []).map(item =>
           '<tr><td class="mono">' + esc(item.effect) + '</td><td class="wrap">' + esc(item.title) + '</td>'
           + '<td>' + badge(item.level) + '</td><td class="meta">' + esc(item.layer || '-') + '</td>'
-          + '<td class="wrap muted">' + esc(item.reason) + '</td></tr>').join('')
+          + '<td class="wrap muted">' + clamp(item.reason) + '</td></tr>').join('')
         + '</tbody></table>')
       + '<h4>前端能力矩阵</h4>'
       + wrap('<table><thead><tr><th>操作</th><th>说明</th><th>各出口</th></tr></thead><tbody>'
@@ -361,17 +363,21 @@
 
     /* 技能 */
     $('skillsBox').innerHTML =
-      wrap('<table><thead><tr><th>技能</th><th>类型</th><th>状态</th><th>操作</th></tr></thead><tbody>'
+      wrap('<table><thead><tr><th style="width:210px">技能</th><th>说明</th><th style="width:84px">类型</th>'
+        + '<th style="width:92px">状态</th><th style="width:96px" class="ops">操作</th></tr></thead><tbody>'
         + (skillRows.length ? skillRows.map(row =>
-          '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.kind) + '</td>'
-          + '<td>' + (row.broken ? badge('error') + ' 断链' : badge('ok')) + '</td>'
+          '<tr><td class="name">' + esc(row.name) + '</td>'
+          + '<td class="wrap' + (row.description ? '' : ' muted') + '">' + clamp(row.description || '（SKILL.md 里没有说明）') + '</td>'
+          + '<td class="meta">' + (row.kind === 'link' ? '链接' : '目录') + '</td>'
+          + '<td>' + (row.broken ? badge('error') + ' 断链' : (row.manifest ? badge('ok') : badge('warn') + ' 无清单')) + '</td>'
           + '<td class="ops"><button class="ghost" data-op="skills.archive" data-name="' + esc(row.name) + '">归档</button></td></tr>').join('')
-          : '<tr><td colspan="4"><div class="empty">还没有技能</div></td></tr>')
+          : '<tr><td colspan="5"><div class="empty">还没有技能</div></td></tr>')
         + '</tbody></table>')
       + '<h4>已归档（' + archiveRows.length + '）</h4>'
       + (archiveRows.length
-        ? wrap('<table><thead><tr><th>技能</th><th>操作</th></tr></thead><tbody>'
-          + archiveRows.map(row => '<tr><td class="name">' + esc(row.name) + '</td><td class="ops">'
+        ? wrap('<table><thead><tr><th style="width:210px">技能</th><th>说明</th><th style="width:220px" class="ops">操作</th></tr></thead><tbody>'
+          + archiveRows.map(row => '<tr><td class="name">' + esc(row.name) + '</td>'
+            + '<td class="wrap' + (row.description ? '' : ' muted') + '">' + clamp(row.description || '—') + '</td><td class="ops">'
             + '<button class="ghost" data-op="skills.restore" data-name="' + esc(row.name) + '">恢复</button> '
             + '<button class="ghost danger" data-op="skills.remove" data-name="' + esc(row.name) + '" data-hard="true">彻底删除</button>'
             + '</td></tr>').join('') + '</tbody></table>')

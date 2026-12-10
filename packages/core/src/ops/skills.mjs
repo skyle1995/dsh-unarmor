@@ -2,7 +2,7 @@
  * 技能管理（D3）：技能是**共享资源**（$DSH_HOME/skills），不按 profile 复制。
  */
 import path from 'node:path'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, cpSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, cpSync } from 'node:fs'
 
 const SKILLS = 'skills'
 const ARCHIVE = 'skills-archive'
@@ -10,7 +10,38 @@ const ARCHIVE = 'skills-archive'
 export function skillsDir({ dshHome }) { return path.join(dshHome, SKILLS) }
 export function archiveDir({ dshHome }) { return path.join(dshHome, ARCHIVE) }
 
-/** 列技能：类型、链接目标、是否断链。 */
+/**
+ * 读 SKILL.md 的 front-matter（name/description）。
+ * 技能说明就在这个文件里，面板要显示它，否则用户只能看到名字。
+ */
+export function readManifest(dir) {
+  for (const file of ['SKILL.md', 'skill.md', 'README.md']) {
+    const full = path.join(dir, file)
+    if (!existsSync(full)) continue
+    try {
+      const text = readFileSync(full, 'utf8').replace(/\r\n/g, '\n')
+      const meta = {}
+      const front = /^---\n([\s\S]*?)\n---/.exec(text)
+      if (front) {
+        for (const line of front[1].split('\n')) {
+          const hit = /^([a-zA-Z_-]+):\s*(.*)$/.exec(line)
+          if (hit) meta[hit[1]] = hit[2].trim().replace(/^['"]|['"]$/g, '')
+        }
+      }
+      if (!meta.description) {
+        // 没有 front-matter 时退化为第一个非空、非标题段落
+        const body = front ? text.slice(front[0].length) : text
+        const paragraph = body.split('\n').map(line => line.trim())
+          .find(line => line && !line.startsWith('#') && !line.startsWith('---'))
+        if (paragraph) meta.description = paragraph
+      }
+      return { file, name: meta.name || '', description: String(meta.description || '').replace(/\s+/g, ' ').trim() }
+    } catch { /* 读不到就跳过 */ }
+  }
+  return { file: '', name: '', description: '' }
+}
+
+/** 列技能：类型、链接目标、是否断链、说明。 */
 export function list({ dshHome }) {
   const dir = skillsDir({ dshHome })
   if (!existsSync(dir)) return []
@@ -28,7 +59,15 @@ export function list({ dshHome }) {
         broken = !existsSync(resolved)
       }
     } catch { broken = true }
-    return { name, kind, target, broken }
+    const manifest = broken ? { file: '', description: '' } : readManifest(full)
+    return {
+      name,
+      kind,
+      target,
+      broken,
+      description: manifest.description,
+      manifest: manifest.file,
+    }
   })
 }
 
@@ -78,11 +117,20 @@ export function remove({ dshHome }, { name, hard = false } = {}) {
   return { ok: true, name, removed: target }
 }
 
-/** 归档列表。 */
+/** 归档列表（带说明，面板要显示"这是什么技能"）。 */
 export function listArchive({ dshHome }) {
   const dir = archiveDir({ dshHome })
   if (!existsSync(dir)) return []
-  return readdirSync(dir).map(name => ({ name, at: statSync(path.join(dir, name)).mtimeMs })).sort((a, b) => b.at - a.at)
+  return readdirSync(dir)
+    .filter(name => !name.startsWith('.'))
+    .map(name => {
+      const full = path.join(dir, name)
+      let at = 0
+      try { at = lstatSync(full).mtimeMs } catch { /* 忽略 */ }
+      const manifest = readManifest(full)
+      return { name, at, description: manifest.description }
+    })
+    .sort((a, b) => b.at - a.at)
 }
 
 /** 体检：断链、空目录。 */

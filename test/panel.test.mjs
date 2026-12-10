@@ -66,6 +66,13 @@ test('MCP 凭据：面板能看来源、缺变量、并写入密钥文件', () =
   assert.ok(PANEL_HTML.includes('id="credWrap"'), '需要凭据面板容器')
 })
 
+test('技能页显示说明列（并做两行截断）', () => {
+  assert.ok(PANEL_JS.includes('SKILL.md 里没有说明'), '缺说明时要有占位提示')
+  assert.ok(PANEL_JS.includes('clamp('), '长文本要截断')
+  assert.ok(PANEL_HTML.includes('.clamp{'), 'clamp 样式必须在（td 上 max-height 无效）')
+  assert.ok(PANEL_JS.includes("row.manifest ? badge('ok')"), '没有 SKILL.md 时应提示无清单')
+})
+
 test('面板不再出现旧引擎字样', () => {
   assert.equal(/旧引擎|legacy/.test(PANEL_HTML + PANEL_JS), false)
 })
