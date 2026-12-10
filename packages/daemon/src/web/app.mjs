@@ -55,6 +55,7 @@ td.wrap{white-space:normal;word-break:break-word;min-width:240px;max-width:620px
 td.name{white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
 td.clip{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 td.ops{white-space:nowrap;text-align:right}
+td.status{white-space:nowrap}
 td.ops .nowrap{white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 td.meta{color:var(--dim);font-size:12.5px;white-space:nowrap}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}

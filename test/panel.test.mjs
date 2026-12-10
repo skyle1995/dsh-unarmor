@@ -34,11 +34,13 @@ test('panel.js 用到的 op 都已在协议里声明', () => {
   for (const op of ['mcp.audit', 'mcp.normalize', 'mcp.get']) assert.ok(OPS_BY_NAME.has(op))
 })
 
-test('技能页包含归档列表与恢复/删除入口', () => {
-  assert.ok(PANEL_JS.includes('skills.archiveList'), '必须查询归档列表')
-  assert.ok(PANEL_JS.includes('skills.restore'), '必须能恢复')
-  assert.ok(PANEL_JS.includes('skills.remove'), '必须能彻底删除')
-  assert.ok(PANEL_JS.includes('已归档'), '必须显示"已归档（N）"区块')
+test('技能页：单表 + 停用/启用 + 删除（与 MCP 一致）', () => {
+  assert.ok(PANEL_JS.includes("api('skills.all')"), '应查询统一列表（启用 + 停用）')
+  assert.ok(PANEL_JS.includes('skills.disable'), '需要停用按钮')
+  assert.ok(PANEL_JS.includes('skills.enable'), '需要启用按钮')
+  assert.ok(PANEL_JS.includes('skills.remove'), '需要删除按钮')
+  assert.ok(PANEL_JS.includes('停用=移到 skills-archive'), '要说明停用与删除的差别')
+  assert.equal(PANEL_JS.includes('已归档（'), false, '不再有单独的归档列表区块')
 })
 
 test('MCP 编辑器：有独立容器、默认隐藏、点击后显示并滚动聚焦', () => {

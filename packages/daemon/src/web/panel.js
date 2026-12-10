@@ -263,9 +263,12 @@
     const result = await api(op, args)
     const labels = {
       'mcp.setEnabled': button.dataset.enabled === 'true' ? '已启用 ' : '已停用 ',
-      'mcp.remove': '已删除 ', 'skills.archive': '已归档 ',
-      'skills.restore': '已恢复 ', 'skills.remove': '已删除 ',
+      'mcp.remove': '已删除 ',
+      'skills.disable': '已停用 ', 'skills.enable': '已启用 ',
+      'skills.archive': '已停用 ', 'skills.restore': '已启用 ', 'skills.remove': '已删除 ',
     }
+    if (op === 'skills.remove' && !confirm('彻底删除技能「' + name + '」？此操作不可恢复。')) return
+    if (op === 'mcp.remove' && !confirm('删除 MCP 服务器「' + name + '」？')) return
     toast(result.ok ? ((labels[op] || '完成 ') + name) : ((result.result && result.result.error) || result.error || '失败'))
     await refresh()
   })
@@ -338,11 +341,11 @@
     $('hostline').textContent = 'dsh ' + ((state.hosts[0] && state.hosts[0].dshVersion) || '?')
       + ' · profile ' + state.host.profile + ' · ' + state.fingerprint
 
-    const [skills, archived, mcp, patches, plugins] = await Promise.all([
-      api('skills.list'), api('skills.archiveList'), api('mcp.list'), api('patches.list'), api('plugins.verify'),
+    const [skills, mcp, patches, plugins] = await Promise.all([
+      api('skills.all'), api('mcp.list'), api('patches.list'), api('plugins.verify'),
     ])
     const skillRows = (skills.result && skills.result.skills) || []
-    const archiveRows = (archived.result && archived.result.skills) || []
+    const archiveRows = skillRows.filter(row => !row.enabled)
     const mcpData = mcp.result || {}
     const mcpRows = mcpData.servers || []
     const patchRows = (patches.result && patches.result.patches) || []
@@ -385,27 +388,28 @@
           + '<td class="wrap mono muted">' + esc(JSON.stringify(caps[key].surfaces)) + '</td></tr>').join('')
         + '</tbody></table>')
 
-    /* 技能 */
+    /* 技能：单表，停用/启用 + 删除（与 MCP 页一致） */
+    const activeCount = skillRows.filter(row => row.enabled).length
     $('skillsBox').innerHTML =
-      wrap('<table><thead><tr><th style="width:210px">技能</th><th>说明</th><th style="width:84px">类型</th>'
-        + '<th style="width:92px">状态</th><th style="width:96px" class="ops">操作</th></tr></thead><tbody>'
+      '<p class="muted" style="margin:2px 0 8px">共 ' + skillRows.length + ' 个 · 启用 ' + activeCount
+      + ' · 停用 ' + (skillRows.length - activeCount) + '　（停用=移到 skills-archive，可随时启用；删除=彻底移除）</p>'
+      + wrap('<table><thead><tr><th style="width:200px">技能</th><th>说明</th>'
+        + '<th style="width:76px">类型</th><th style="width:88px">状态</th><th style="width:168px" class="ops">操作</th></tr></thead><tbody>'
         + (skillRows.length ? skillRows.map(row =>
           '<tr><td class="name">' + esc(row.name) + '</td>'
           + '<td class="wrap' + (row.description ? '' : ' muted') + '">' + clamp(row.description || '（SKILL.md 里没有说明）') + '</td>'
-          + '<td class="meta">' + (row.kind === 'link' ? '链接' : '目录') + '</td>'
-          + '<td>' + (row.broken ? badge('error') + ' 断链' : (row.manifest ? badge('ok') : badge('warn') + ' 无清单')) + '</td>'
-          + '<td class="ops"><button class="ghost" data-op="skills.archive" data-name="' + esc(row.name) + '">归档</button></td></tr>').join('')
+          + '<td class="meta">' + (row.kind === 'archived' ? '已归档' : row.kind === 'link' ? '链接' : '目录') + '</td>'
+          + '<td class="status">' + (row.enabled
+            ? (row.broken ? badge('error') + ' 断链' : (row.manifest ? badge('ok') + ' 启用' : badge('warn') + ' 无清单'))
+            : badge('warn') + ' 停用') + '</td>'
+          + '<td class="ops">'
+          + (row.enabled
+            ? '<button class="ghost" data-op="skills.disable" data-name="' + esc(row.name) + '">停用</button> '
+            : '<button class="ghost" data-op="skills.enable" data-name="' + esc(row.name) + '">启用</button> ')
+          + '<button class="ghost danger" data-op="skills.remove" data-name="' + esc(row.name) + '" data-hard="true">删除</button>'
+          + '</td></tr>').join('')
           : '<tr><td colspan="5"><div class="empty">还没有技能</div></td></tr>')
         + '</tbody></table>')
-      + '<h4>已归档（' + archiveRows.length + '）</h4>'
-      + (archiveRows.length
-        ? wrap('<table><thead><tr><th style="width:210px">技能</th><th>说明</th><th style="width:220px" class="ops">操作</th></tr></thead><tbody>'
-          + archiveRows.map(row => '<tr><td class="name">' + esc(row.name) + '</td>'
-            + '<td class="wrap' + (row.description ? '' : ' muted') + '">' + clamp(row.description || '—') + '</td><td class="ops">'
-            + '<button class="ghost" data-op="skills.restore" data-name="' + esc(row.name) + '">恢复</button> '
-            + '<button class="ghost danger" data-op="skills.remove" data-name="' + esc(row.name) + '" data-hard="true">彻底删除</button>'
-            + '</td></tr>').join('') + '</tbody></table>')
-        : empty('没有归档的技能'))
 
     /* MCP */
     $('mcpSummary').textContent = '共 ' + (mcpData.total || 0) + ' 条 · 启用 ' + (mcpData.enabled || 0)
@@ -413,7 +417,7 @@
       + mcpRows.map(row =>
         '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.transport) + '</td>'
         + '<td class="mono clip" title="' + esc(row.target) + '">' + esc(row.target) + '</td>'
-        + '<td>' + (row.enabled ? badge('ok') + ' 启用' : badge('warn') + ' 停用') + '</td>'
+        + '<td class="status">' + (row.enabled ? badge('ok') + ' 启用' : badge('warn') + ' 停用') + '</td>'
         + '<td class="meta">' + (row.hasSecret ? 'h' + row.headerCount + ' / e' + row.envCount : '—') + '</td>'
         + '<td class="ops"><button class="ghost" data-op="mcp.setEnabled" data-name="' + esc(row.name) + '" data-enabled="' + (row.enabled ? 'false' : 'true') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
         + '<button class="ghost" data-op="mcp.credentials" data-name="' + esc(row.name) + '">凭据</button> '

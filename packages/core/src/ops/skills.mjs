@@ -117,6 +117,26 @@ export function remove({ dshHome }, { name, hard = false } = {}) {
   return { ok: true, name, removed: target }
 }
 
+/**
+ * 统一列表：启用中的技能 + 已停用（归档）的技能，一条一条带 enabled 标记。
+ * 面板只用一个表格，每行 停用/启用 + 删除，和 MCP 页一致。
+ */
+export function listAll({ dshHome }) {
+  const active = list({ dshHome }).map(row => ({ ...row, enabled: true }))
+  const archived = listArchive({ dshHome }).map(row => ({
+    name: row.name,
+    kind: 'archived',
+    target: '',
+    broken: false,
+    manifest: row.description ? 'SKILL.md' : '',
+    description: row.description || '',
+    enabled: false,
+    archivedAt: row.at || 0,
+  }))
+  const activeNames = new Set(active.map(row => row.name))
+  return [...active, ...archived.filter(row => !activeNames.has(row.name))]
+}
+
 /** 归档列表（带说明，面板要显示"这是什么技能"）。 */
 export function listArchive({ dshHome }) {
   const dir = archiveDir({ dshHome })

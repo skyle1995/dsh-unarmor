@@ -61,6 +61,9 @@ export const HANDLERS = {
   'mcp.normalize': (ctx, args = {}) => mcpOps.normalize({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, { apply: args.apply === true }),
 
   'skills.list': ctx => ({ skills: skillsOps.list({ dshHome: ctx.dshHome }) }),
+  'skills.all': ctx => ({ skills: skillsOps.listAll({ dshHome: ctx.dshHome }) }),
+  'skills.disable': (ctx, args) => skillsOps.archive({ dshHome: ctx.dshHome }, args),
+  'skills.enable': (ctx, args) => skillsOps.restore({ dshHome: ctx.dshHome }, args),
   'skills.archiveList': ctx => ({ skills: skillsOps.listArchive({ dshHome: ctx.dshHome }) }),
   'skills.doctor': ctx => skillsOps.doctor({ dshHome: ctx.dshHome }),
   'skills.install': (ctx, args) => skillsOps.install({ dshHome: ctx.dshHome }, args),
