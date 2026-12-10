@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { zstdCompressSync } from 'node:zlib'
 import { tmp } from './helpers.mjs'
 import * as sessions from '../packages/core/src/ops/sessions.mjs'
@@ -94,26 +94,23 @@ test('路径段编解码可逆（cwd 目录名）', () => {
   }
 })
 
-test('空工作区能显示、能删；有真实会话时拒绝', () => {
+test('空工作区也要列出来（只读，不许我们改 dsh 的记账）', () => {
   const dshHome = path.join(tmp(), '.dsh')
   makeSession({ dshHome })
-  // 造一个工作区记账：一个空、一个有会话
   const file = sessions.workspaceFile({ dshHome })
   mkdirSync(path.dirname(file), { recursive: true })
   writeFileSync(file, JSON.stringify({
-    unit: { name: 'workspaces', version: 1 },
-    global: {},
+    unit: { name: 'workspace', version: 2 },
+    global: { initialized: true, workspaceIds: ['ws-empty', 'ws-full'] },
     tables: { workspaces: {
-      'ws-empty': { path: '/tmp/empty', title: '空工作区', sessionIds: ['已经不存在的id'] },
+      'ws-empty': { path: '/tmp/empty', title: '空工作区', sessionIds: [] },
       'ws-full': { path: '/tmp/work', title: '有会话', sessionIds: ['session-abc'] },
     } },
   }))
-  const list0 = sessions.list({ dshHome })
-  assert.equal(list0.workspaces.length, 2, '空工作区也要列出来')
-  assert.equal(list0.workspaces.find(item => item.id === 'ws-empty').empty, true)
-
-  assert.equal(sessions.removeWorkspace(ctx(dshHome), { id: 'ws-full' }).ok, false, '有会话不许删')
-  const removed = sessions.removeWorkspace(ctx(dshHome), { id: 'ws-empty' })
-  assert.equal(removed.ok, true, '只留过期 id 的空工作区可以删')
-  assert.equal(sessions.list({ dshHome }).workspaces.length, 1)
+  const listed = sessions.list({ dshHome })
+  assert.equal(listed.workspaces.length, 2, '空工作区也要列出来')
+  assert.equal(listed.workspaces.find(item => item.id === 'ws-empty').empty, true)
+  assert.equal(listed.workspaces.find(item => item.id === 'ws-full').liveSessions, 1)
+  // 明确：我们不再提供写 workspace.json 的能力（删记录不删索引会让 dsh 起不来）
+  assert.equal(typeof sessions.removeWorkspace, 'undefined', '不该有删工作区的实现')
 })

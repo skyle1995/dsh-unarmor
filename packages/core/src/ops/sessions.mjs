@@ -85,7 +85,14 @@ export function normalizeId(id) {
   return String(id || '').replace(/^session-/, '')
 }
 
-/** workspace 记账文件。 */
+/**
+ * workspace 记账文件（只读！）。
+ *
+ * 这是 dsh 自己的内部存储：`unit` 是表名/版本，`global.workspaceIds` 是**索引**，
+ * `tables.workspaces` 是记录。两者必须一一对应 —— 删记录却不删索引会留下悬空 id，
+ * dsh 加载时就崩（踩过：删空工作区后 TUI 直接起不来）。
+ * 所以本项目**只读不写**这个文件。
+ */
 export function workspaceFile({ dshHome } = {}) {
   const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
   return path.join(home, 'storages', 'workspace.json')
@@ -190,37 +197,6 @@ function guardHosts(env, force = false) {
     needsQuiet: true,
     error: '有 dsh 正在运行，会话仓归它管：先关掉 dsh（TUI / Web）再来归档或删除，否则文件会被它清掉',
   }
-}
-
-/**
- * 删除一个工作区记账（只允许空工作区：里面还有会话就先拒绝）。
- * 这是 dsh 自己的 storages/workspace.json，改之前先备份，且宿主在跑时要用户确认。
- * @param {{ dshHome?: string, env?: object }} ctx
- * @param {{ id: string, force?: boolean }} args
- */
-export function removeWorkspace({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
-  const gate = guardHosts(env, force)
-  if (!gate.ok) return { ok: false, error: gate.error }
-  const file = workspaceFile({ dshHome })
-  let data
-  try { data = JSON.parse(readFileSync(file, 'utf8')) } catch { return { ok: false, error: '读不到 workspace.json' } }
-  const table = data?.tables?.workspaces || {}
-  const record = table[id]
-  if (!record) return { ok: false, error: '没有这个工作区' }
-  // 记账里可能留着早已不存在的会话 id，只有"磁盘上真的还在"的才算非空
-  const liveIds = new Set(list({ dshHome }).sessions.map(row => normalizeId(row.id)))
-  const sessionsIn = (record.sessionIds || []).filter(Boolean).filter(sid => liveIds.has(normalizeId(sid)))
-  if (sessionsIn.length) {
-    return { ok: false, error: `这个工作区里还有 ${sessionsIn.length} 条会话，先把它们移走或删掉再来删工作区` }
-  }
-  // 备份一份再改
-  try { writeFileSync(`${file}.bak-dshc`, readFileSync(file)) } catch { /* 备份失败也不阻塞 */ }
-  delete table[id]
-  data.tables = { ...(data.tables || {}), workspaces: table }
-  try { writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`, 'utf8') } catch (error) {
-    return { ok: false, error: `写回 workspace.json 失败：${error?.message || error}` }
-  }
-  return { ok: true, id, removed: String(record.title || ''), backup: `${file}.bak-dshc` }
 }
 
 /** 扫描所有会话（含归档区），返回扁平列表。 */

@@ -40,7 +40,6 @@ export const HANDLERS = {
   'sessions.remove': (ctx, args = {}) => sessionsOps.remove({ dshHome: ctx.dshHome }, args),
   'sessions.export': (ctx, args = {}) => sessionsOps.exportMarkdown({ dshHome: ctx.dshHome }, args),
   'sessions.batch': (ctx, args = {}) => sessionsOps.batch({ dshHome: ctx.dshHome }, args),
-  'sessions.removeWorkspace': (ctx, args = {}) => sessionsOps.removeWorkspace({ dshHome: ctx.dshHome, env: ctx.env }, args),
   'engine.livecheck': async (ctx, args = {}) => {
     if (!args.auto) return livecheck({ dshHome: ctx.dshHome, env: ctx.env }, args)
     const started = Date.now()
