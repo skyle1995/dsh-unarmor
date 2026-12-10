@@ -18,6 +18,20 @@ export function readConfig({ dshHome, profile }) {
   return { file, version: parsed?.version ?? 1, servers: Array.isArray(parsed?.servers) ? parsed.servers : [] }
 }
 
+/** 把另一个 profile 的 MCP 配置复制过来（目标已有配置时默认不覆盖）。 */
+export function copyFromProfile({ dshHome, profile }, { from, overwrite = false } = {}) {
+  if (!from) return { ok: false, error: '缺 from' }
+  if (from === profile) return { ok: false, error: '源与目标是同一个 profile' }
+  const source = readConfig({ dshHome, profile: from })
+  if (!source.servers.length) return { ok: false, error: `profile ${from} 里没有 MCP 配置` }
+  const target = readConfig({ dshHome, profile })
+  if (target.servers.length && !overwrite) {
+    return { ok: false, error: `profile ${profile} 已有 ${target.servers.length} 条配置（overwrite 可覆盖）`, existed: true }
+  }
+  const written = writeConfig({ dshHome, profile }, { version: source.version, servers: source.servers })
+  return { ok: true, from, to: profile, copied: source.servers.length, ...written }
+}
+
 /** 只保留最近 keep 份备份。 */
 function prune(file, keep = 3) {
   const dir = path.dirname(file)

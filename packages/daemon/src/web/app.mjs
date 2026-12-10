@@ -120,6 +120,9 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
 <header>
   <h1>解甲 · dshc 面板</h1>
   <span class="pill" id="hostline">加载中…</span>
+  <label class="pill" style="gap:8px">profile
+    <select id="profileSel" style="padding:2px 8px;border-radius:8px;border:1px solid var(--line2);background:var(--panel);color:var(--fg);font-size:12px"></select>
+  </label>
 </header>
 <nav>
   <button data-tab="overview" class="active">概览</button>

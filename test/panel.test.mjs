@@ -122,3 +122,12 @@ test('规范校验结果在 MCP 页顶部，且带醒目状态', () => {
 test('面板不再出现旧引擎字样', () => {
   assert.equal(/旧引擎|legacy/.test(PANEL_HTML + PANEL_JS), false)
 })
+
+test('多 profile：顶部切换器 + 关键操作自动带 profile', () => {
+  assert.ok(PANEL_HTML.includes('id="profileSel"'), '需要 profile 选择器')
+  assert.ok(PANEL_JS.includes('PROFILE_OPS'), '需要按 op 自动注入 profile')
+  assert.ok(PANEL_JS.includes("localStorage.getItem(PROFILE_KEY)"), '选择要持久化')
+  assert.ok(PANEL_JS.includes("data-op=\"plugins.update\""), '插件要能更新')
+  assert.ok(PANEL_JS.includes("data-op=\"plugins.remove\""), '插件要能卸载')
+  assert.ok(PANEL_JS.includes('mcp.copyFromProfile'), '空 profile 要能复制 MCP 配置')
+})

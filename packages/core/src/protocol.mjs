@@ -51,6 +51,7 @@ export const OPS = [
   { name: 'mcp.update', title: '修改 MCP', group: 'mcp', readonly: false, args: { name: { type: 'string' }, patch: { type: 'object' }, profile: { type: 'string', optional: true } } },
   { name: 'mcp.remove', title: '删除 MCP', group: 'mcp', readonly: false, args: { name: { type: 'string' }, profile: { type: 'string', optional: true } } },
   { name: 'mcp.get', title: '读取单条原始配置', group: 'mcp', readonly: true, args: { name: { type: 'string' }, profile: { type: 'string', optional: true } } },
+  { name: 'mcp.copyFromProfile', title: '复制另一个 profile 的 MCP 配置', group: 'mcp', readonly: false, args: { from: { type: 'string' }, overwrite: { type: 'boolean', optional: true }, profile: { type: 'string', optional: true } } },
   { name: 'mcp.credentials', title: '凭据来源与运行态（默认打码）', group: 'mcp', readonly: true, args: { reveal: { type: 'boolean', optional: true }, profile: { type: 'string', optional: true } } },
   { name: 'mcp.migrateSecrets', title: '内联凭据迁到密钥文件（默认试运行）', group: 'mcp', readonly: false, args: { apply: { type: 'boolean', optional: true }, profile: { type: 'string', optional: true } } },
   { name: 'mcp.secretSet', title: '写入凭据到 mcp-secrets.json', group: 'mcp', readonly: false, args: { server: { type: 'string' }, field: { type: 'string', optional: true }, key: { type: 'string' }, value: { type: 'string' } } },
@@ -72,6 +73,7 @@ export const OPS = [
   { name: 'skills.remove', title: '删除技能', group: 'skills', readonly: false, args: { name: { type: 'string' }, hard: { type: 'boolean', optional: true } } },
   { name: 'plugins.install', title: '安装插件', group: 'plugins', readonly: false, args: { name: { type: 'string' }, profile: { type: 'string' } } },
   { name: 'plugins.remove', title: '卸载插件', group: 'plugins', readonly: false, args: { name: { type: 'string' }, profile: { type: 'string' } } },
+  { name: 'plugins.update', title: '更新插件到最新', group: 'plugins', readonly: false, args: { name: { type: 'string' }, profile: { type: 'string' } } },
   { name: 'plugins.verify', title: '插件三查', group: 'plugins', readonly: true, args: { profile: { type: 'string', optional: true } } },
   {
     name: 'plugins.list', title: '插件清单', group: 'plugins', readonly: true,

@@ -96,6 +96,26 @@ export function remove({ env }, { name, profile } = {}) {
   return { name, profile, ...runDshPlugin({ profile, args: ['remove', name], env }) }
 }
 
+/** 更新插件：重新 add 一次（拿到最新版本）。 */
+export function update({ dshHome, env }, { name, profile } = {}) {
+  if (!name || !profile) return { ok: false, error: '需要 name 与 profile' }
+  const before = installedVersion({ dshHome, profile, name })
+  const result = runDshPlugin({ profile, args: ['add', `${name}@latest`], env })
+  const after = installedVersion({ dshHome, profile, name })
+  return { ok: result.ok, name, profile, from: before, to: after, changed: before !== after, ...result }
+}
+
+/** 从另一个 profile 复制插件依赖清单（不改 node_modules，只改 package.json 并提示重装）。 */
+export function copyFrom({ dshHome }, { from, to, names } = {}) {
+  if (!from || !to) return { ok: false, error: '需要 from 与 to' }
+  if (from === to) return { ok: false, error: '源与目标相同' }
+  const source = readProfile({ dshHome, name: from })
+  const target = readProfile({ dshHome, name: to })
+  if (!source) return { ok: false, error: `没有 profile ${from}` }
+  if (!target) return { ok: false, error: `没有 profile ${to}` }
+  return { ok: false, error: '未实现：请用 dsh plugin --profile ' + to + ' add <包名> 逐个安装' }
+}
+
 /**
  * 三查（D4）：依赖装了没 / bundle patch 在不在 / insert 行有没有进配置。
  * 这三件事是竞品最常翻车的地方（"装了但没加载"）。

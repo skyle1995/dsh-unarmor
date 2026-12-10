@@ -56,6 +56,7 @@ export const HANDLERS = {
   'mcp.update': (ctx, args) => mcpOps.update({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'mcp.remove': (ctx, args) => mcpOps.remove({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'mcp.get': (ctx, args) => mcpOps.get({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+  'mcp.copyFromProfile': (ctx, args = {}) => mcpOps.copyFromProfile({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'mcp.credentials': (ctx, args = {}) => mcpOps.credentials({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, { reveal: args.reveal === true }),
   'mcp.migrateSecrets': (ctx, args = {}) => mcpOps.migrateSecrets({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, { apply: args.apply === true }),
   'mcp.secretSet': (ctx, args) => mcpOps.secretSet({ dshHome: ctx.dshHome }, args),
@@ -79,6 +80,7 @@ export const HANDLERS = {
 
   'plugins.install': (ctx, args) => pluginsOps.install({ dshHome: ctx.dshHome, env: ctx.env }, args),
   'plugins.remove': (ctx, args) => pluginsOps.remove({ env: ctx.env }, args),
+  'plugins.update': (ctx, args) => pluginsOps.update({ dshHome: ctx.dshHome, env: ctx.env }, args),
   'plugins.verify': (ctx, args = {}) => pluginsOps.verify({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
 
   'plugins.list': (ctx, args = {}) => {

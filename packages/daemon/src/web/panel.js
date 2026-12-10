@@ -1,6 +1,23 @@
 /* dshc 解甲面板（浏览器端）。真实 JS 文件，不含字符串拼接转义。 */
 (() => {
   const DAEMON = location.origin
+
+  /** 当前管理的 profile（面板全局上下文，默认 dsh-tui，可切换 web/headless） */
+  const PROFILE_KEY = 'dshc.profile'
+  function currentProfile() {
+    return localStorage.getItem(PROFILE_KEY) || (window.__dshcProfile || 'dsh-tui')
+  }
+  function setProfile(name) {
+    localStorage.setItem(PROFILE_KEY, name)
+    window.__dshcProfile = name
+  }
+  /** 给支持 profile 的操作自动带上当前 profile */
+  const PROFILE_OPS = /^(posture\.|patches\.(apply|revert)|mcp\.|plugins\.|catalog\.mcp\.)/
+  function withProfile(op, args) {
+    const next = { ...(args || {}) }
+    if (PROFILE_OPS.test(op) && next.profile === undefined) next.profile = currentProfile()
+    return next
+  }
   const $ = id => document.getElementById(id)
   const esc = value => String(value == null ? '' : value)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -50,7 +67,7 @@
     const response = await fetch(DAEMON + '/api/commands', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: String(Date.now()), op, args: args || {} }),
+      body: JSON.stringify({ id: String(Date.now()), op, args: withProfile(op, args) }),
     })
     return response.json()
   }
@@ -346,6 +363,24 @@
     if (!button) return
     const op = button.dataset.op
     const name = button.dataset.name
+    if (op === 'mcp.copyFromProfile') {
+      const yes = await confirmDanger({
+        title: '复制 MCP 配置',
+        message: '会把 profile「' + name + '」的 ' + '全部 MCP 配置复制到「' + currentProfile() + '」，已有的会被覆盖。',
+        confirmText: '确认复制',
+      })
+      if (!yes) return
+      const copied = await api('mcp.copyFromProfile', { from: name, overwrite: true })
+      const verdict2 = outcome(copied)
+      toast(verdict2.ok ? ('已复制 ' + (copied.result.copied || 0) + ' 条到 ' + currentProfile()) : ('复制失败：' + verdict2.message))
+      await refresh()
+      return
+    }
+    if (op === 'plugins.remove') {
+      const yes = await confirmDanger({ title: '卸载插件', message: '将从 profile「' + currentProfile() + '」移除 ' + name + '。', confirmText: '确认卸载' })
+      if (!yes) return
+    }
+    if (op === 'plugins.update') { toast('正在更新 ' + name + '…') }
     if (op === 'mcp.edit') { await openMcpEditor(name); return }
     if (op === 'skills.edit') { await openSkillEditor(name); return }
     if (op === 'mcp.credentials') { await openCredentials(name); return }
@@ -516,6 +551,17 @@
     let state
     try { state = await getState() } catch (error) { return toast('连不上 daemon：' + error) }
 
+    // profile 选择器（切换后所有管理页跟着走）
+    const sel = $('profileSel')
+    const names = (state.profiles || []).map(item => item.name)
+    if (sel.dataset.filled !== names.join(',')) {
+      sel.innerHTML = names.map(name => '<option value="' + esc(name) + '">' + esc(name) + '</option>').join('')
+      sel.dataset.filled = names.join(',')
+      sel.onchange = () => { setProfile(sel.value); refresh(); runMcpAudit(); renderMcpStore() }
+    }
+    if (!names.includes(currentProfile()) && names.length) setProfile(names[0])
+    sel.value = currentProfile()
+
     $('hostline').textContent = 'dsh ' + ((state.hosts[0] && state.hosts[0].dshVersion) || '?')
       + ' · profile ' + state.host.profile + ' · ' + state.fingerprint
 
@@ -572,7 +618,11 @@
 
     /* MCP */
     $('mcpSummary').textContent = '共 ' + (mcpData.total || 0) + ' 条 · 启用 ' + (mcpData.enabled || 0)
-    $('mcpBox').innerHTML = wrap('<table><thead><tr><th>名称</th><th>传输</th><th>目标</th><th>状态</th><th>凭据</th><th>操作</th></tr></thead><tbody>'
+    $('mcpBox').innerHTML = (mcpRows.length ? '' : '<div class="audit ok"><div class="audit-head">'
+      + stateBadge('warn', '该 profile 还没有 MCP 配置')
+      + '<span class="muted">可以从另一个 profile 复制过来，或用上面的「添加」手工加一条</span>'
+      + '<button class="ghost" data-op="mcp.copyFromProfile" data-name="dsh-tui">从 dsh-tui 复制</button>'
+      + '</div></div>') + wrap('<table><thead><tr><th>名称</th><th>传输</th><th>目标</th><th>状态</th><th>凭据</th><th>操作</th></tr></thead><tbody>'
       + mcpRows.map(row =>
         '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.transport) + '</td>'
         + '<td class="mono clip" title="' + esc(row.target) + '">' + esc(row.target) + '</td>'
@@ -598,12 +648,25 @@
     /* 审计跟着 MCP 页一起刷新，避免用户不点就看不到 */
     if (document.getElementById('mcp') && document.getElementById('mcp').classList.contains('active')) runMcpAudit()
 
-    /* 插件 */
-    $('pluginsBox').innerHTML = wrap('<table><thead><tr><th>插件</th><th>版本</th><th>装载</th></tr></thead><tbody>'
-      + pluginRows.map(row =>
-        '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.version) + '</td>'
-        + '<td>' + (row.installed && row.bundlePatchExists !== false ? badge('ok') : badge('warn')) + '</td></tr>').join('')
-      + '</tbody></table>')
+    /* 插件（跟随当前 profile） */
+    const profileName = currentProfile()
+    $('pluginsBox').innerHTML =
+      '<p class="hint">当前 profile：<strong>' + esc(profileName) + '</strong> · '
+      + pluginRows.filter(row => row.installed).length + ' / ' + pluginRows.length + ' 已装</p>'
+      + wrap('<table><thead><tr><th style="width:280px">插件</th><th style="width:110px">版本</th>'
+        + '<th style="width:96px">装载</th><th style="width:110px">来源</th><th style="width:190px" class="ops">操作</th></tr></thead><tbody>'
+        + pluginRows.map(row =>
+          '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.version) + '</td>'
+          + '<td class="status">' + (row.installed
+            ? (row.bundlePatchExists !== false ? stateBadge('ok', '已装') : stateBadge('warn', 'patch 缺失'))
+            : stateBadge('warn', '未装')) + '</td>'
+          + '<td class="meta">' + esc(row.source || (row.builtin ? '内置' : '—')) + '</td>'
+          + '<td class="ops">' + (row.installed
+            ? '<button class="ghost" data-op="plugins.update" data-name="' + esc(row.name) + '">更新</button> '
+              + '<button class="ghost danger" data-op="plugins.remove" data-name="' + esc(row.name) + '">卸载</button>'
+            : '<button class="ghost" data-op="plugins.install" data-name="' + esc(row.name) + '">安装</button>')
+          + '</td></tr>').join('')
+        + '</tbody></table>')
   }
 
   /* ── 静态按钮 ─────────────────────────────────────── */
