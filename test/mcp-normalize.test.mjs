@@ -109,3 +109,25 @@ test('audit 顺带报告待迁移数量', () => {
   const result = mcp.audit(scope)
   assert.equal(result.migration.pending, 1)
 })
+
+test('mcp-quiet 自动包装：审计可修、修正后包一层且命令不变', () => {
+  const scope = fixture([{ serverName: 'demo', transport: 'stdio', command: '/usr/bin/npx', args: ['-y', 'pkg'] }])
+  const quiet = mcp.findMcpQuiet()
+  const before = mcp.audit(scope)
+  const stderrIssue = before.rows[0].issues.find(issue => issue.rule === 'stdio.stderr')
+  if (!quiet) {
+    assert.equal(stderrIssue.auto, false, '没有 mcp-quiet 时不可自动修')
+    return
+  }
+  assert.equal(stderrIssue.auto, true, '有 mcp-quiet 时可自动修')
+
+  const result = mcp.normalize(scope, { apply: true })
+  assert.equal(result.ok, true)
+  const servers = JSON.parse(readFileSync(mcp.serversFile(scope), 'utf8')).servers
+  const demo = servers.find(server => server.serverName === 'demo')
+  assert.equal(demo.command, quiet, 'command 替换成 mcp-quiet')
+  assert.deepEqual(demo.args, ['demo', 'npx', '-y', 'pkg'], 'args = [名字, 原命令, ...原参数]')
+
+  const after = mcp.audit(scope)
+  assert.equal(after.rows[0].issues.some(issue => issue.rule === 'stdio.stderr'), false, '包装后不该再报')
+})

@@ -140,6 +140,18 @@ export function remove({ dshHome, profile }, { name } = {}) {
  * 可自动修的标 auto:true，其余只报告。
  * ──────────────────────────────────────────────────────────── */
 
+/** 找 mcp-quiet（PATH 或 ~/.local/bin）。找不到就不提供自动包装。 */
+export function findMcpQuiet({ env = process.env } = {}) {
+  const candidates = []
+  for (const dir of String(env.PATH || '').split(path.delimiter)) {
+    if (dir) candidates.push(path.join(dir, 'mcp-quiet'))
+  }
+  const home = env.HOME || ''
+  if (home) candidates.push(path.join(home, '.local', 'bin', 'mcp-quiet'))
+  if (env.DSHC_MCP_QUIET) candidates.unshift(env.DSHC_MCP_QUIET)
+  return candidates.find(candidate => { try { return existsSync(candidate) } catch { return false } }) || ''
+}
+
 const STDIO_KEYS = new Set(['serverName', 'transport', 'command', 'args', 'env', 'cwd', 'disabled', 'claude', 'note'])
 const HTTP_KEYS = new Set(['serverName', 'transport', 'url', 'headers', 'disabled', 'claude', 'note'])
 
@@ -186,7 +198,9 @@ export function auditServer(server, { secrets = {}, serverSecrets = {} } = {}) {
     }
     const command = String(server?.command || '')
     if (command && !command.includes('mcp-quiet')) {
-      add('stdio.stderr', 'info', '未用 mcp-quiet 包一层：stdio 服务的日志会直冲 TUI 通知（规范要求日志走 stderr，包装器负责过滤）')
+      add('stdio.stderr', 'info',
+        '未用 mcp-quiet 包一层：stdio 服务的日志会直冲 TUI 通知（规范要求日志走 stderr，包装器负责过滤）',
+        Boolean(findMcpQuiet()))
     }
   }
 
@@ -293,6 +307,15 @@ export function normalizeServer(server, { usedNames } = {}) {
   }
 
   if (next.transport === 'stdio') {
+    // 未包 mcp-quiet 的 stdio 服务：自动包装（命令本身不动，前面加一层过滤）
+    const quiet = findMcpQuiet()
+    const command = String(next.command || '')
+    if (quiet && command && !command.includes('mcp-quiet')) {
+      const head = path.basename(command)
+      next.command = quiet
+      next.args = [next.serverName, head, ...(Array.isArray(next.args) ? next.args : [])]
+      changes.push(`用 mcp-quiet 包一层（${head}）`)
+    }
     if ('url' in next) { delete next.url; changes.push('去掉 stdio 的 url') }
     if ('headers' in next) { delete next.headers; changes.push('去掉 stdio 的 headers') }
     if (typeof next.args === 'string') {
