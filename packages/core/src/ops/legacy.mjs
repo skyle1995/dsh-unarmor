@@ -1,5 +1,5 @@
 /**
- * 破甲（只读部分）：按安装根查状态。
+ * 旧引擎（legacy）：按安装根读它的补丁状态。
  *
  * 内核 dsh-purge-self 保持 vendored 原样，这里只用它的 CLI：
  *   node <bin>/dsh-purge.js --status   （环境变量 DSH_BASE = 该根的作用域目录）
@@ -17,11 +17,12 @@ function safeReaddir(dir) {
 }
 
 /**
- * 找破甲内核 CLI：显式 env > 各 profile 的插件目录 > 仓库内 engine/。
+ * 找**旧引擎**（dsh-purge-*，仅作对照/迁移用，不再作为运行路径）：
+ * 显式 env > 各 profile 的插件目录 > 仓库内 engine/。
  * @param {{ dshHome?: string, repoRoot?: string, env?: object }} options
  */
-export function findPurgeBin({ dshHome = '', repoRoot = '', env = process.env } = {}) {
-  const explicit = String(env.DSHC_PURGE_BIN || '').trim()
+export function findLegacyBin({ dshHome = '', repoRoot = '', env = process.env } = {}) {
+  const explicit = String(env.DSHC_LEGACY_BIN || '').trim()
   if (explicit && isFile(explicit)) return explicit
 
   const candidates = []
@@ -69,7 +70,7 @@ export function parseStatus(text) {
  */
 export function statusOfRoot({ bin, root, dshHome, timeout = 60000 }) {
   const base = { root: root.id, aiScope: root.aiScope, dshVersion: root.dshVersion }
-  if (!bin) return { ...base, ok: false, error: '未找到 dsh-purge-self（破甲内核）' }
+  if (!bin) return { ...base, ok: false, error: '未找到旧引擎（dsh-purge-*，仅对照用）' }
   if (!root.aiScope) return { ...base, ok: false, error: '该安装根没有可用的作用域目录' }
 
   try {

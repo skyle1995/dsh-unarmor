@@ -16,7 +16,7 @@ export const OPS = [
   { name: 'profiles.list', title: 'Profile 列表', group: 'core', readonly: true, args: {} },
   { name: 'capabilities.get', title: '能力矩阵', group: 'core', readonly: true, args: {} },
   {
-    name: 'purge.status', title: '破甲状态 / 自检', group: 'purge', readonly: true,
+    name: 'legacy.status', title: '旧引擎状态（对照）', group: 'legacy', readonly: true,
     args: { roots: { type: 'string', optional: true, desc: 'all 或 root id 列表（逗号分隔）' } },
   },
   {
@@ -24,7 +24,7 @@ export const OPS = [
     args: { profile: { type: 'string', optional: true } },
   },
   {
-    name: 'engine.probe', title: '破甲能力探测', group: 'engine', readonly: true,
+    name: 'engine.probe', title: '解甲能力探测', group: 'engine', readonly: true,
     args: { profile: { type: 'string', optional: true, desc: '探测哪个 profile，默认取当前' } },
   },
   { name: 'posture.show', title: '当前姿态', group: 'posture', readonly: true, args: { profile: { type: 'string', optional: true } } },

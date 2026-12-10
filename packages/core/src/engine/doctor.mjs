@@ -102,7 +102,7 @@ export function doctor({ aiScope, dshHome, profile = 'dsh-tui', home = os.homedi
     dshVersion ? `版本 ${dshVersion}` : '没找到 npm 全局安装的 dsh',
     dshVersion ? '' : 'npm i -g @deepseek-ai/dsh')
   push('host.scope', '补丁作用域', scope && isDir(scope) ? 'ok' : 'error',
-    scope || '缺失：破甲无法落地', scope ? '' : '检查 DSH_BASE 或重装 dsh')
+    scope || '缺失：解甲无法落地', scope ? '' : '检查 DSH_BASE 或重装 dsh')
 
   // 2 配置层
   push('config.layers', '配置层', layers.length ? 'ok' : 'warn',

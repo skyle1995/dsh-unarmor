@@ -2,7 +2,7 @@
 export const PANEL_HTML = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>dshc 面板</title>
+<title>dshc · 解甲面板</title>
 <style>
 :root{--bg:#0f1115;--fg:#e6e6e6;--dim:#8b93a7;--line:#252a36;--ok:#3ddc97;--warn:#f5b841;--err:#ff6b6b;--acc:#5b9dff}
 *{box-sizing:border-box}
@@ -28,10 +28,10 @@ pre{background:#12161e;border:1px solid var(--line);border-radius:10px;padding:1
 .muted{color:var(--dim);font-size:12px}
 #toast{position:fixed;right:16px;bottom:16px;background:#1b2433;border:1px solid var(--acc);padding:10px 14px;border-radius:10px;display:none;max-width:420px}
 </style></head><body>
-<header><h1>dshc 面板</h1><span class="muted" id="hostline">加载中…</span></header>
+<header><h1>解甲 · dshc 面板</h1><span class="muted" id="hostline">加载中…</span></header>
 <nav>
   <button data-tab="overview" class="active">概览</button>
-  <button data-tab="capability">破甲能力</button>
+  <button data-tab="capability">解甲能力</button>
   <button data-tab="posture">姿态设置</button>
   <button data-tab="skills">技能</button>
   <button data-tab="plugins">插件</button>
@@ -114,8 +114,8 @@ async function refresh(){
     '<table><tr><th>项</th><th>值</th></tr>'
     +'<tr><td>安装根</td><td>'+(s.hosts.map(h=>esc(h.id)+' '+esc(h.aiScope||'')).join('<br>')||'无')+'</td></tr>'
     +'<tr><td>Profile</td><td>'+s.profiles.map(p=>esc(p.name)+'（插件 '+p.plugins.length+' / MCP '+p.mcp+'）').join('<br>')+'</td></tr>'
-    +'<tr><td>破甲内核</td><td>'+esc(s.purge.fork||'无')+' · '+(s.purge.available?'可用':'未发现')+'</td></tr>'
-    +'<tr><td>日志</td><td class="muted">'+s.purge.roots.map(r=>esc(r.root)+' '+(r.ok?r.applied+'/'+r.total:'失败')).join('<br>')+'</td></tr>'
+    +'<tr><td>旧引擎</td><td>'+esc(s.legacy.fork||'无')+' · '+(s.legacy.available?'已安装（仅对照）':'未安装')+'</td></tr>'
+    +'<tr><td>旧引擎补丁</td><td class="muted">'+s.legacy.roots.map(r=>esc(r.root)+' '+(r.ok?r.applied+'/'+r.total:'失败')).join('<br>')+'</td></tr>'
     +'</table>';
   document.getElementById('capBox').innerHTML = '<table><tr><th>效果</th><th>说明</th><th>状态</th></tr>'+
     Object.entries(caps).map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+esc(v.title)+'</td><td>'+esc(JSON.stringify(v.surfaces))+'</td></tr>').join('')+'</table>'+

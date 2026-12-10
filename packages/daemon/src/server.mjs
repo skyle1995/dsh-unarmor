@@ -57,7 +57,7 @@ export function createDshcServer({
   const getState = ({ force = false } = {}) => {
     const now = Date.now()
     if (!force && cache.state && now - cache.at < stateTtlMs) return cache.state
-    const state = buildState({ ...ctx, withPurge: true })
+    const state = buildState({ ...ctx, withLegacy: true })
     cache = { at: now, state }
     return state
   }

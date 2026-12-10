@@ -9,15 +9,15 @@
 export const SURFACES = ['tui', 'web', 'headless', 'desktop']
 
 export const CAPABILITIES = {
-  'purge.status': {
-    title: '破甲状态 / 自检',
+  'unarmor.status': {
+    title: '解甲状态 / 自检',
     tui: 'full', web: 'full', headless: 'full', desktop: 'unsupported',
   },
-  'purge.apply': {
-    title: '破甲应用 / 回滚',
+  'unarmor.enable': {
+    title: '解甲应用 / 回滚',
     tui: 'full', web: 'full', headless: 'full', desktop: 'unsupported',
   },
-  'purge.restart': {
+  'unarmor.restart': {
     title: '打补丁后生效',
     tui: 'full', web: 'full', headless: 'full', desktop: 'unsupported',
     hints: { tui: '重开会话', web: '重启 dsh web 进程', headless: '无需重启' },

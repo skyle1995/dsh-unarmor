@@ -9,7 +9,7 @@
 
 | 原则 | 具体做法 | 为什么能抗变动 |
 |---|---|---|
-| **① 能力契约** | 每个破甲效果声明为一条 `capability`，带**四层实现链**（配置 → 运行时 → 请求边界 → 源码补丁），每层自己声明 `detect()` | dsh 改了实现，只要还有任意一层活着，能力就不丢；全丢时 `doctor` 会明确报"失效" |
+| **① 能力契约** | 每个解甲效果声明为一条 `capability`，带**四层实现链**（配置 → 运行时 → 请求边界 → 源码补丁），每层自己声明 `detect()` | dsh 改了实现，只要还有任意一层活着，能力就不丢；全丢时 `doctor` 会明确报"失效" |
 | **② 探测优先于假设** | 任何写入前先探测；任何状态都来自探测结果而非写死 | dsh 换 key、换 API、换目录，探测能发现，不会静默半打 |
 | **③ 写入声明化** | 不写"if 是 dsh 0.2.2 就打这条"，只写"我要 approval=never"；由 planner 翻译成当前版本能用的手段 | 版本适配只发生在 planner，不在业务代码 |
 | **④ 失效要响** | 补丁打不上→`drifted`；配置键消失→`key-absent`；插件没加载→`not-loaded`；全部进 `doctor` | 竞品最大的坑是"看着成功其实没生效"，我们把它做成硬性检查 |
@@ -103,7 +103,7 @@ dsh 升级（npm i -g）
     "tui": { "load": true, "contributes": { "commands": ["./ui/cmd.js"] } },
     "web": { "load": true, "contributes": { "panel": "./ui/panel.js" } }
   },
-  "capabilities": [                     // 插件可以贡献破甲能力（扩展点）
+  "capabilities": [                     // 插件可以贡献解甲能力（扩展点）
     { "id": "hooks.deny.bypass", "layer": "config", "step": "./steps/hooks.mjs" }
   ]
 }
@@ -143,8 +143,8 @@ dsh 升级（npm i -g）
 
 | 终端 | 面板（`dshc serve` → http://127.0.0.1:7788/） |
 |---|---|
-| `dshc install` 初始化 | 概览：宿主 / profile / 破甲内核 / 日志 |
-| `dshc repair` 体检+自修 | 破甲能力：8 条效果的层次与状态 |
+| `dshc install` 初始化 | 概览：宿主 / profile / 解甲内核 / 日志 |
+| `dshc repair` 体检+自修 | 解甲能力：8 条效果的层次与状态 |
 | `dshc uninstall` 还原 | 姿态设置：审批 / 沙箱 / 身份 / 人设 / 运行时上下文 + 预览·应用·回滚·复核 |
 | `dshc serve` 起服务 | 技能：列表 / 安装 / 归档（含断链标记） |
 | `dshc doctor` 只诊断 | 插件：列表 / 安装 / 三查 |

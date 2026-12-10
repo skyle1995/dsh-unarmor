@@ -41,16 +41,16 @@ async function cmdStatus(args) {
   if (!root) console.log('未找到 npm 全局安装的 dsh（先 npm i -g @deepseek-ai/dsh）')
   else {
     console.log(`dsh     ${root.dshVersion || '?'}  ${root.path}`)
-    console.log(`作用域  ${root.aiScope || '缺失（破甲不可用）'}`)
+    console.log(`作用域  ${root.aiScope || '缺失（解甲不可用）'}`)
   }
 
-  const purgeRow = state.purge.roots[0]
-  if (!state.purge.available) console.log('破甲    未找到破甲内核（dsh-purge-self）')
-  else if (!purgeRow?.ok) console.log(`破甲    ${purgeRow?.error || '状态未知'}`)
-  else console.log(`破甲    ${purgeRow.applied}/${purgeRow.total} 已清洗，${purgeRow.pending} 待清洗`)
-  if (state.purge.available) {
-    const engineName = path.basename(path.dirname(path.dirname(state.purge.bin)))
-    console.log(`引擎    ${engineName} ${state.purge.fork || ''}`.trimEnd())
+  const legacyRow = state.legacy.roots[0]
+  if (!state.legacy.available) console.log('旧引擎  未安装（正常，v2 不依赖它）')
+  else if (!legacyRow?.ok) console.log(`旧引擎  ${legacyRow?.error || '状态未知'}`)
+  else console.log(`旧引擎  ${legacyRow.applied}/${legacyRow.total} 已清洗，${legacyRow.pending} 待清洗（仅对照）`)
+  if (state.legacy.available) {
+    const engineName = path.basename(path.dirname(path.dirname(state.legacy.bin)))
+    console.log(`引擎    ${engineName} ${state.legacy.fork || ''}`.trimEnd())
   }
 
   console.log(`技能    ${countSkills(state.host.dshHome)} 个`)
@@ -87,13 +87,13 @@ async function cmdOps(args) {
   return 0
 }
 
-async function cmdPurge(args) {
+async function cmdLegacy(args) {
   const sub = args._[1] || 'status'
-  if (sub !== 'status') { console.log(`M0 只实现 purge status，收到: ${sub}`); return 1 }
-  const { source, result, ok, error } = await sendCommand(ctx, 'purge.status', {})
-  if (!ok) { console.log(`破甲状态失败: ${error}`); return 1 }
+  if (sub !== 'status') { console.log(`只支持 legacy status，收到: ${sub}`); return 1 }
+  const { source, result, ok, error } = await sendCommand(ctx, 'legacy.status', {})
+  if (!ok) { console.log(`旧引擎状态失败: ${error}`); return 1 }
   if (args.json) { console.log(JSON.stringify({ source, ...result }, null, 2)); return 0 }
-  if (!result.available) { console.log('未找到破甲内核（dsh-purge-self）'); return 1 }
+  if (!result.available) { console.log('未找到旧引擎（dsh-purge-*，仅对照用）'); return 1 }
   for (const row of result.roots) {
     if (row.ok) console.log(`${String(row.root).padEnd(24)} ${row.applied}/${row.total} 已清洗  ${row.pending} 待清洗`)
     else console.log(`${String(row.root).padEnd(24)} 失败: ${row.error}`)
@@ -207,7 +207,7 @@ async function cmdUninstall(args) {
     renameSync(posturePath, backup)
     console.log(`姿态文件已备份到：${backup}`)
   }
-  console.log('\n已还原到「无 dshc 改动」状态。旧破甲引擎（若装过）不受影响，用它的 /purge 面板还原补丁。')
+  console.log('\n已还原到「无 dshc 改动」状态。旧引擎（dsh-purge-*，若装过）不受影响，用它自己的面板还原补丁。')
   return 0
 }
 
@@ -306,7 +306,7 @@ async function cmdServe(args) {
 }
 
 function help() {
-  console.log(`dshc — 破甲/技能/插件 管理器（配置在面板里改）
+  console.log(`dshc · 解甲（Unarmor）— 能力/技能/插件 管理器（配置在面板里改）
 
 用法: dshc <命令>
 
@@ -322,7 +322,7 @@ function help() {
 设置类操作（姿态/技能/插件）全部在面板里完成：
   启动 dshc serve 后打开 http://127.0.0.1:7788/
 
-高级/调试命令（一般不用）: status state purge status probe posture <子命令> skills <子命令> plugins <子命令> ops
+高级/调试命令（一般不用）: status state legacy status probe posture <子命令> skills <子命令> plugins <子命令> ops
 环境: DSHC_DAEMON=${DEFAULT_DAEMON} · DSH_HOME · DSHC_PURGE_BIN`)
 }
 
@@ -339,7 +339,7 @@ else if (cmd === 'doctor') code = await cmdDoctor(args)
 else if (cmd === 'install') code = await cmdInstall(args)
 else if (cmd === 'repair') code = await cmdRepair(args)
 else if (cmd === 'uninstall') code = await cmdUninstall(args)
-else if (cmd === 'purge') code = await cmdPurge(args)
+else if (cmd === 'legacy') code = await cmdLegacy(args)
 else if (cmd === 'serve') code = await cmdServe(args)
 else if (cmd === 'version') console.log('dshc v2 0.1.0')
 else { console.log(`未知命令: ${cmd}`); help(); code = 1 }

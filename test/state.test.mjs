@@ -17,7 +17,7 @@ function setup() {
 
 test('buildState 组装出 hosts / profiles / capabilities 且可 JSON 化', () => {
   const { home, dshHome } = setup()
-  const state = buildState({ env: {}, home, dshHome, profile: 'dsh-tui', withPurge: false })
+  const state = buildState({ env: {}, home, dshHome, profile: 'dsh-tui', withLegacy: false })
 
   assert.equal(state.version, 1)
   assert.equal(state.hosts.length, 1)
@@ -28,8 +28,8 @@ test('buildState 组装出 hosts / profiles / capabilities 且可 JSON 化', () 
 
 test('同一个 dshHome 两次快照指纹一致（状态稳定）', () => {
   const { home, dshHome } = setup()
-  const a = buildState({ env: {}, home, dshHome, withPurge: false })
-  const b = buildState({ env: {}, home, dshHome, withPurge: false })
+  const a = buildState({ env: {}, home, dshHome, withLegacy: false })
+  const b = buildState({ env: {}, home, dshHome, withLegacy: false })
   assert.equal(a.fingerprint, b.fingerprint)
 })
 
@@ -54,6 +54,6 @@ test('defaultProfile 优先 dsh-tui，其次 web', () => {
 test('能力矩阵：web 有面板、tui 没有；desktop 一律 unsupported', () => {
   assert.equal(isAvailable('plugins.panel', 'web'), true)
   assert.equal(capsFor('tui')['plugins.panel'], 'partial')
-  assert.equal(capsFor('desktop')['purge.status'], 'unsupported')
-  assert.equal(capabilityTable()['purge.apply'].surfaces.web, 'full')
+  assert.equal(capsFor('desktop')['unarmor.status'], 'unsupported')
+  assert.equal(capabilityTable()['unarmor.enable'].surfaces.web, 'full')
 })

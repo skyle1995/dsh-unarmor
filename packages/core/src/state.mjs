@@ -9,12 +9,12 @@ import { PROTOCOL_VERSION } from './protocol.mjs'
 import { discoverRoots } from './registry/roots.mjs'
 import { listProfiles } from './registry/profiles.mjs'
 import { capabilityTable } from './registry/capabilities.mjs'
-import { findPurgeBin, status as purgeStatus } from './ops/purge.mjs'
+import { findLegacyBin, status as legacyStatus } from './ops/legacy.mjs'
 import { list as listPlugins } from './ops/plugins.mjs'
 import { readJson } from './util/json.mjs'
 
-/** 读破甲内核版本（fork 版本号，便于判断补丁集是否对得上）。 */
-function purgeFork(bin) {
+/** 读旧引擎版本（fork 版本号，便于和它自己对齐）。 */
+function legacyFork(bin) {
   if (!bin) return ''
   const manifest = readJson(path.join(path.dirname(bin), '..', 'package.json'))
   return String(manifest?.version || '')
@@ -22,17 +22,17 @@ function purgeFork(bin) {
 
 /**
  * 生成状态快照。
- * @param {{ env?: object, home?: string, dshHome: string, profile?: string, repoRoot?: string, withPurge?: boolean }} options
+ * @param {{ env?: object, home?: string, dshHome: string, profile?: string, repoRoot?: string, withLegacy?: boolean }} options
  */
-export function buildState({ env = process.env, home = os.homedir(), dshHome, profile = 'dsh-tui', repoRoot = '', withPurge = true } = {}) {
+export function buildState({ env = process.env, home = os.homedir(), dshHome, profile = 'dsh-tui', repoRoot = '', withLegacy = true } = {}) {
   const hosts = discoverRoots({ env, home })
   const profiles = listProfiles({ dshHome })
-  const bin = findPurgeBin({ dshHome, repoRoot, env })
+  const bin = findLegacyBin({ dshHome, repoRoot, env })
 
-  let purgeRoots = []
-  if (withPurge) {
-    try { purgeRoots = purgeStatus({ bin, roots: hosts, dshHome }) } catch (error) {
-      purgeRoots = [{ ok: false, error: String(error?.message || error) }]
+  let legacyRoots = []
+  if (withLegacy) {
+    try { legacyRoots = legacyStatus({ bin, roots: hosts, dshHome }) } catch (error) {
+      legacyRoots = [{ ok: false, error: String(error?.message || error) }]
     }
   }
 
@@ -47,11 +47,11 @@ export function buildState({ env = process.env, home = os.homedir(), dshHome, pr
     },
     hosts,
     profiles,
-    purge: {
+    legacy: {
       available: Boolean(bin),
       bin,
-      fork: purgeFork(bin),
-      roots: purgeRoots,
+      fork: legacyFork(bin),
+      roots: legacyRoots,
     },
     plugins: listPlugins({ dshHome, profiles }),
     capabilities: capabilityTable(),

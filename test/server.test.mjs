@@ -41,7 +41,7 @@ test('/api/schema 下发 op 表', async () => {
   await withServer(async base => {
     const body = await (await fetch(`${base}/api/schema`)).json()
     assert.equal(body.version, 1)
-    assert.ok(body.ops.some(op => op.name === 'purge.status'))
+    assert.ok(body.ops.some(op => op.name === 'legacy.status'))
   })
 })
 
@@ -50,7 +50,7 @@ test('/api/state 返回完整快照', async () => {
     const state = await (await fetch(`${base}/api/state`)).json()
     assert.equal(state.hosts.length, 1)
     assert.equal(state.profiles.length, 1)
-    assert.ok(state.capabilities['purge.apply'])
+    assert.ok(state.capabilities['unarmor.enable'])
     assert.ok(state.fingerprint)
   })
 })

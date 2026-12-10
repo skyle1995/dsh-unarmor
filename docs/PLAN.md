@@ -1,7 +1,7 @@
 # DSH Controller v2 计划书
 
 > 立项：2026-12-11（北京时间）· 状态：**M0 已完成，M1 待开工**
-> 目标一句话：**破甲与插件同时支持 web 端与 TUI 端**——把 dshc 从「一个 CLI 工具」
+> 目标一句话：**解甲与插件同时支持 web 端与 TUI 端**——把 dshc 从「一个 CLI 工具」
 > 改成「一个常驻服务 + 任意多个瘦客户端」，两端消费同一份状态、同一套操作契约。
 
 ---
@@ -9,13 +9,13 @@
 ## 1. 目标与非目标
 
 ### 目标
-1. TUI、Web、CLI 三种前端**能力对等**：破甲状态/应用/回滚、插件安装/校验、MCP、技能、会话，在任何一端可用，不支持的按能力**灰显**而不是删掉。
+1. TUI、Web、CLI 三种前端**能力对等**：解甲状态/应用/回滚、插件安装/校验、MCP、技能、会话，在任何一端可用，不支持的按能力**灰显**而不是删掉。
 2. 同一份状态只有一个来源（daemon），多开窗口不再各自探测、各自 spawn。
 3. 插件按**宿主（surface）**声明能力与安装目标：同一个包可装给 `dsh-tui`，也可装给 `web`。
 4. 配置重新设计成一份带版本号的 `dshc.toml`；dsh 自己的 `mcp-servers.json` / `cordis.patch.yml` 只读写不改结构。
 
 ### 非目标（本阶段明确不做）
-- 不重写破甲内核（`dsh-purge-self`），保持 vendored、只经参数与环境驱动。
+- 不重写解甲内核（`dsh-purge-self`），保持 vendored、只经参数与环境驱动。
 - 不做 Electron / asar 桌面支持（`surfaces.desktop` 显式 `unsupported`）。
 - 不把技能按 profile 复制（`$DSH_HOME/skills` 共享）。
 - 不接管 dsh 本身的会话执行逻辑，只做控制面。
@@ -110,7 +110,7 @@ version = 1
 - 单测 21 个全绿（roots / protocol / state / server）。
 - 实测：daemon `:7788` → `/api/state` 指纹 `b6ba5b65e5de`；`dshc status` 直连与走 daemon 两种模式都通；
   `/api/commands` 调 `purge.status` 返回 `59/74`；SSE `hello` 事件正常。
-- **发现（需你知悉）**：机器上存在两份破甲内核，同名版本 `1.7.26-tui.2`：
+- **发现（需你知悉）**：机器上存在两份解甲内核，同名版本 `1.7.26-tui.2`：
   1. 已安装插件 `~/.dsh/profiles/dsh-tui/node_modules/dsh-purge-community` → 报 `59/74`；
   2. 旧仓库 `dsh-controller-tui/dsh-purge-self`（带未提交改动）→ 报 `60/74`。
   旧 `dshc` 用的是第 2 份，所以数字差 1。
@@ -123,7 +123,7 @@ version = 1
 
 - **插件体检**：依赖 / `dsh.profile.bundles` / `cordis insert` 三项分开报（两个主流项目都踩过"装了不加载"）；
   所有 op 的错误带 `stage`（mount / match / emit），前端按 stage 给建议。
-- **破甲四态 + 漂移**：`applied / pending / drifted / carrier_missing` 四态；
+- **解甲四态 + 漂移**：`applied / pending / drifted / carrier_missing` 四态；
   锚点覆盖走 daemon 单一来源；写操作 fail-closed（原子写 + 失败回滚计数 + `baseline_lost` 单列）。
 - **注入通道互斥**：配置里 `injection = patch | fetch | none`，UI 禁止两边同开；
   另提供"当前注入装配快照"视图（分段 + 体积），不用抓包。
@@ -133,13 +133,13 @@ version = 1
 - [ ] `dshc purge status` 同形迁移
 - 验收：与现仓库 `dshc status` 逐行对比一致
 
-### M2 — TUI 客户端化（含破甲四态）
+### M2 — TUI 客户端化（含解甲四态）
 - [ ] 菜单由 `/api/schema` 生成
 - [ ] 多开 5 个 TUI，daemon 侧 `purge --status` 只跑一次（缓存 TTL）
 - 验收：`ps` 里不出现 N 份探测进程
 
 ### M3 — Web SPA（只读 → 写，含注入通道互斥与装配快照）
-- [ ] 静态页 + `/api/state` 渲染（宿主/破甲/插件/能力矩阵）
+- [ ] 静态页 + `/api/state` 渲染（宿主/解甲/插件/能力矩阵）
 - [ ] 写操作（purge apply/revert、插件安装）走同一 op 表
 - 验收：浏览器与 TUI 状态实时一致
 
@@ -167,7 +167,7 @@ engine/            dsh-purge-self（M4 前不入库，运行时按路径发现�
 
 ## 6. 红线
 
-1. 破甲内核不改，只经参数/环境驱动；补丁按安装根去重，不按 profile。
+1. 解甲内核不改，只经参数/环境驱动；补丁按安装根去重，不按 profile。
 2. 技能共享、插件按 profile、重启语义按出口分派。
 3. Web 写操作只允许 loopback + 同源。
 4. op 定义只有一份；禁止三端各写一遍。

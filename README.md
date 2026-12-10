@@ -1,7 +1,19 @@
-# dsh-controller-v2
+# dshc · 解甲（Unarmor）
 
-> DSH Controller 的 v2 架构：**一个常驻服务 + 任意多个瘦客户端**。
-> 破甲（dsh-purge）与插件同时服务 **TUI** 与 **Web**，两端消费同一份状态、同一套操作契约。
+> **解甲** = 给 DSH 卸掉多余的铠甲（审批弹窗、沙箱限制、官方身份）。
+> 一个常驻服务 + 任意多个瘦客户端（TUI / Web），两端消费同一份状态、同一套操作契约。
+
+## 命名约定（重要）
+
+| 名称 | 用在哪 | 说明 |
+|---|---|---|
+| **解甲 / Unarmor** | 产品名、面板、文档 | 本项目的正式名字 |
+| `dshc` | 命令行 | 可执行文件名，不变 |
+| `legacy` | 代码里的旧引擎部分 | op `legacy.status`、字段 `state.legacy`、环境变量 `DSHC_LEGACY_BIN` |
+| `posture` | 姿态（配置意图） | `posture.json` / `posture.*` op：审批、沙箱、身份等人设 |
+| ~~purge~~ | **不再使用** | 市面竞品同名（dsh-purge / jailbreak），本项目一律不用这个词命名 |
+
+> 市场俗称仍是"破甲"，但产品自称一律 **解甲**，避免和竞品混淆。
 
 零第三方依赖，只用 Node 内置模块。
 
@@ -14,7 +26,7 @@ dshc repair      # 出问题：体检 + 自动修复并复核
 dshc uninstall   # 还原到"无 dshc 改动"
 ```
 
-**设置类操作全部在面板里**：破甲姿态、技能安装/归档、插件安装/三查、诊断。
+**设置类操作全部在面板里**：解甲姿态、技能安装/归档、插件安装/三查、诊断。
 CLI 只是"装 / 修 / 卸 + 起服务"，其余走 `dshc serve` 的网页面板。
 
 高级/调试命令仍可用（不在 help 里）：`status` `state` `purge status` `probe`
@@ -61,7 +73,7 @@ packages/core/src/
   registry/roots.mjs     安装根发现（realpath 去重、可写性）
   registry/profiles.mjs  profile 枚举（bundles/插件/MCP）
   registry/capabilities.mjs  能力矩阵（tui/web/headless/desktop）
-  ops/purge.mjs          破甲只读状态（调用 vendored 内核 CLI）
+  ops/purge.mjs          解甲只读状态（调用 vendored 内核 CLI）
   ops/plugins.mjs        插件清单 + 出口支持度
 packages/daemon/src/     HTTP + SSE
 packages/cli/            dshc 命令
@@ -74,6 +86,6 @@ test/                    单测（node:test）
 |---|---|
 | `DSHC_DAEMON` | daemon 地址，默认 `http://127.0.0.1:7788` |
 | `DSH_HOME` | dsh 数据目录，默认 `~/.dsh` |
-| `DSH_BASE` / `DSH_AI_BASE` | 显式指定破甲作用域（优先于扫描） |
-| `DSHC_PURGE_BIN` | 显式指定破甲内核 `dsh-purge.js` |
+| `DSH_BASE` / `DSH_AI_BASE` | 显式指定解甲作用域（优先于扫描） |
+| `DSHC_PURGE_BIN` | 显式指定解甲内核 `dsh-purge.js` |
 | `DSHC_REPO_ROOT` | 仓库根（用于发现仓库内 vendored 内核） |

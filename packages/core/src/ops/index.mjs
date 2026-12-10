@@ -5,7 +5,7 @@ import { discoverRoots } from '../registry/roots.mjs'
 import { listProfiles } from '../registry/profiles.mjs'
 import { capabilityTable } from '../registry/capabilities.mjs'
 import { buildState } from '../state.mjs'
-import { findPurgeBin, status as purgeStatus } from './purge.mjs'
+import { findLegacyBin, status as legacyStatus } from './legacy.mjs'
 import * as pluginsOps from './plugins.mjs'
 import * as skillsOps from './skills.mjs'
 import { list as listPlugins } from './plugins.mjs'
@@ -23,13 +23,12 @@ export const HANDLERS = {
   'hosts.list': ctx => ({ hosts: discoverRoots({ env: ctx.env, home: ctx.home }) }),
   'profiles.list': ctx => ({ profiles: listProfiles({ dshHome: ctx.dshHome }) }),
   'capabilities.get': () => ({ capabilities: capabilityTable() }),
-  'purge.status': (ctx, args = {}) => {
-    const bin = findPurgeBin({ dshHome: ctx.dshHome, repoRoot: ctx.repoRoot, env: ctx.env })
+  'legacy.status': (ctx, args = {}) => {
+    const bin = findLegacyBin({ dshHome: ctx.dshHome, repoRoot: ctx.repoRoot, env: ctx.env })
     const roots = discoverRoots({ env: ctx.env, home: ctx.home })
     return {
       available: Boolean(bin),
-      fork: bin ? undefined : undefined,
-      roots: purgeStatus({ bin, roots, dshHome: ctx.dshHome, only: args.roots }),
+      roots: legacyStatus({ bin, roots, dshHome: ctx.dshHome, only: args.roots }),
     }
   },
   'engine.doctor': (ctx, args = {}) => {
