@@ -28,6 +28,15 @@ export const OPS = [
   { name: 'backup.restore', title: '回滚到某份备份', group: 'backup', readonly: false, args: { id: { type: 'string' }, profile: { type: 'string', optional: true } } },
   { name: 'backup.remove', title: '删除备份', group: 'backup', readonly: false, args: { id: { type: 'string' } } },
   {
+    name: 'engine.livecheck', title: '演练：真发一句看解甲是否生效', group: 'engine', readonly: false,
+    args: {
+      auto: { type: 'boolean', optional: true, desc: '自己跑一轮探针对话（需要该 profile 有模型路由）' },
+      profile: { type: 'string', optional: true, desc: '自动模式用哪个 profile，默认 headless' },
+      prompt: { type: 'string', optional: true, desc: '判卷模式：探针原话' },
+      reply: { type: 'string', optional: true, desc: '判卷模式：模型回复' },
+    },
+  },
+  {
     name: 'engine.selftest', title: '自检（清单 / 作用域 / 各功能是否正常）', group: 'engine', readonly: false,
     args: { write: { type: 'boolean', optional: true, desc: '额外做一次写操作往返（会写文件，自带备份）' }, probe: { type: 'boolean', optional: true, desc: '额外做一次 MCP 真握手' } },
   },

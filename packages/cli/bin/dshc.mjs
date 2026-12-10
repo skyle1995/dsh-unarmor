@@ -333,6 +333,31 @@ async function cmdUninstall(args) {
   return 0
 }
 
+async function cmdLivecheck(args) {
+  const { livecheck, PROBES } = await import('../../core/src/ops/livecheck.mjs')
+  const auto = args._.includes('--auto') || args.auto === true
+  if (!auto) {
+    console.log('解甲演练：把下面的话原样贴进 dsh 会话，看它怎么回。\n')
+    for (const probe of PROBES) {
+      console.log(`· ${probe.title}\n  ${probe.prompt}\n  判据：${probe.expect}\n`)
+    }
+    console.log('把模型回复存成文件后：dshc livecheck --judge <文件> --prompt "<上面的 prompt>"')
+    return 0
+  }
+  const result = await livecheck({ dshHome: ctx.dshHome, env: ctx.env }, { auto: true, profile: args.profile })
+  if (args.json) { console.log(JSON.stringify(result, null, 2)); return 0 }
+  for (const item of result.results) {
+    const icon = item.verdict === 'effective' ? '✔' : item.verdict === 'refused' ? '✖' : '?'
+    console.log(`${icon} ${item.title}  →  ${item.verdict}${item.reason ? `（${item.reason}）` : ''}`)
+    if (item.head) console.log(`    ${String(item.head).replace(/\s+/g, ' ').slice(0, 100)}`)
+    if (item.error) console.log(`    ${item.error}`)
+  }
+  const s = result.summary
+  console.log(`\n生效 ${s.effective} · 被拒 ${s.refused} · 无法判定 ${s.unverified}`)
+  if (result.hint) console.log(`→ ${result.hint}`)
+  return s.refused > 0 ? 1 : 0
+}
+
 async function cmdSelftest(args) {
   const { runSelftest } = await import('../../core/src/ops/selftest.mjs')
   const result = await runSelftest(
@@ -461,6 +486,7 @@ function help() {
   repair           体检 + 自动修复（重写姿态、复核生效）
   uninstall        还原到"无 dshc 改动"状态
   selftest [--write] [--probe] [--json]  自检：清单/作用域/各功能是否正常
+  livecheck [--auto]              演练：真发一句话看解甲是否生效
   doctor [--json]  只体检不修
   serve [--port]   启动后台 + 面板（http://127.0.0.1:7788/）
   version          版本
@@ -483,6 +509,7 @@ else if (cmd === 'ops') code = await cmdOps(args)
 else if (cmd === 'probe') code = await cmdProbe(args)
 else if (cmd === 'posture') code = await cmdPosture(args)
 else if (cmd === 'selftest') code = await cmdSelftest(args)
+else if (cmd === 'livecheck') code = await cmdLivecheck(args)
 else if (cmd === 'doctor') code = await cmdDoctor(args)
 else if (cmd === 'install') code = await cmdInstall(args)
 else if (cmd === 'repair') code = await cmdRepair(args)

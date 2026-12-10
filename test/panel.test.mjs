@@ -216,3 +216,11 @@ test('诊断页有「运行自检」，且用统一清单口径', () => {
   assert.ok(PANEL_JS.includes("api('engine.selftest'"), '走 engine.selftest')
   assert.ok(PANEL_JS.includes('自检通过') && PANEL_JS.includes('自检未通过'), '好坏都要有明确结论')
 })
+
+test('诊断页有演练区（取题 + 贴回复判定）', () => {
+  assert.ok(PANEL_HTML.includes('id="liveProbes"'), '需要探针表')
+  assert.ok(PANEL_HTML.includes('id="liveReply"'), '需要回复输入框')
+  assert.ok(PANEL_HTML.includes('id="liveJudge"'), '需要判定按钮')
+  assert.ok(PANEL_JS.includes("api('engine.livecheck'"), '走 engine.livecheck')
+  assert.ok(PANEL_JS.includes("tab === 'doctor') loadProbes()"), '进诊断页自动取题')
+})

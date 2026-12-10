@@ -286,6 +286,13 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
     <button class="ghost" id="doctorRun">重新体检</button>
     <span class="muted">自检看「产品本身跑不跑得动」；体检看「解甲效果有没有落到位」</span></div>
   <div id="selftestOut"></div>
+  <h4>演练：真发一句话，看解甲是否生效</h4>
+  <p class="hint">配置对了 ≠ 模型真的不推诿。把下面的话贴进 dsh 会话，再把它的回复贴回来，这里给你判。</p>
+  <div id="liveProbes"></div>
+  <div class="row"><textarea id="liveReply" rows="4" placeholder="把 dsh 的回复整段贴在这里"></textarea></div>
+  <div class="row"><button class="ghost" id="liveJudge">判定这条回复</button>
+    <button class="ghost" id="liveAuto">自动跑一轮（需要模型路由）</button>
+    <span class="muted" id="liveOut"></span></div>
   <div id="doctorOut"></div>
 </section>
 </main>

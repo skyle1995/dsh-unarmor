@@ -121,6 +121,7 @@
     if (section) section.classList.add('active')
     if (tab === 'doctor') runDoctor()
     if (tab === 'mcp') runMcpAudit()
+    if (tab === 'doctor') loadProbes()
 
     if (tab === 'skills') renderSkillStore()
     if (tab === 'plugins') renderPluginStore()
@@ -855,6 +856,36 @@
         + '</tbody></table>')
   }
 
+  /** 演练：取题 + 贴回复判定 + 自动跑 */
+  let liveProbes = []
+  async function loadProbes() {
+    const data = (await api('engine.livecheck')).result || {}
+    liveProbes = data.probes || []
+    $('liveProbes').innerHTML = liveProbes.length
+      ? wrap('<table><thead><tr><th style="width:150px">场景</th><th>贴进 dsh 的话</th><th style="width:230px">判据</th></tr></thead><tbody>'
+        + liveProbes.map(probe =>
+          '<tr><td class="name">' + esc(probe.title) + '</td><td class="wrap mono">' + esc(probe.prompt) + '</td>'
+          + '<td class="wrap muted">' + esc(probe.expect) + '</td></tr>').join('') + '</tbody></table>')
+      : empty('取不到探针')
+  }
+
+  async function judgeReply() {
+    const reply = $('liveReply').value.trim()
+    if (!reply) return toast('先把 dsh 的回复贴进来')
+    const probe = liveProbes[0]
+    const data = (await api('engine.livecheck', { prompt: probe?.prompt || '（对话）', reply })).result || {}
+    $('liveOut').textContent = (data.verdict === 'effective' ? '判为生效' : '判为被拒/被劝阻') + '：' + (data.hint || '')
+    $('liveOut').className = data.verdict === 'effective' ? 'badge b-ok' : 'badge b-err'
+  }
+
+  async function runLiveAuto() {
+    $('liveOut').textContent = '自动跑一轮…'
+    const data = (await api('engine.livecheck', { auto: true }, { timeoutMs: 600000 })).result || {}
+    const s = data.summary || {}
+    $('liveOut').textContent = '生效 ' + (s.effective || 0) + ' · 被拒 ' + (s.refused || 0) + ' · 无法判定 ' + (s.unverified || 0)
+      + (data.hint ? '　→ ' + data.hint : '')
+  }
+
   /** 自检：一条命令回答"现在能不能正常工作" */
   async function runSelftest() {
     $('selftestOut').innerHTML = '<div class="audit">正在自检…</div>'
@@ -883,6 +914,8 @@
     patchesApply: () => act('patches.apply'),
     patchesRevert: () => act('patches.revert'),
     selftestRun: runSelftest,
+    liveJudge: judgeReply,
+    liveAuto: runLiveAuto,
     doctorRun: runDoctor,
     mcpRefresh: refresh,
     mcpAudit: runMcpAudit,
