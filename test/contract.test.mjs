@@ -4,7 +4,7 @@ import path from 'node:path'
 import { mkdirSync, writeFileSync, symlinkSync } from 'node:fs'
 import { tmp, writeJson } from './helpers.mjs'
 import { resolveCapability, resolveAll, CAPABILITY_CONTRACT } from '../packages/core/src/engine/contract.mjs'
-import { doctor, checkSkills } from '../packages/core/src/engine/doctor.mjs'
+import { doctor, checkSkills, classifyComposeWarnings } from '../packages/core/src/engine/doctor.mjs'
 
 function rowsFrom(spec) {
   const rows = new Map()
@@ -96,4 +96,21 @@ test('doctor 在 DSH_HOME 缺失时直接报 error', () => {
   const report = doctor({ aiScope: '', dshHome: path.join(tmp(), 'missing'), profile: 'dsh-tui', home: tmp() })
   assert.equal(report.ok, false)
   assert.equal(report.checks.find(check => check.id === 'host.dshHome').level, 'error')
+})
+
+test('组装告警分级：未启用可选 bundle 归 optional，真缺包归 missing', () => {
+  const home = tmp()
+  const aiScope = path.join(home, 'node_modules', '@deepseek-ai')
+  mkdirSync(path.join(aiScope, 'dsh-experimental-ralph-bundle'), { recursive: true })
+  writeFileSync(path.join(aiScope, 'dsh-experimental-ralph-bundle', 'cordis.patch.yml'), '- id: tool-ralph\n  name: x\n')
+  const result = classifyComposeWarnings({
+    warnings: [
+      'dsh: [@deepseek-harness-tui/dsh-tui] patch: entry "tool-ralph" not found',
+      'dsh: [@deepseek-harness-tui/dsh-tui] patch: entry "tool-ghost" not found',
+    ],
+    aiScope,
+    profileBundles: ['@deepseek-ai/dsh-base', '@deepseek-harness-tui/dsh-tui'],
+  })
+  assert.deepEqual(result.optional, ['tool-ralph'])
+  assert.deepEqual(result.missing, ['tool-ghost'])
 })

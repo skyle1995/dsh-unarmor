@@ -65,6 +65,44 @@ export function checkPlugins({ dshHome, profiles }) {
   return rows
 }
 
+/**
+ * 给宿主组装告警分类：
+ *   optional —— 该 id 存在于某个**未启用**的可选 bundle 里（上游行为，可忽略）
+ *   missing  —— 本机任何 bundle 都没有这个 id（上游版本差异，等升级）
+ */
+export function classifyComposeWarnings({ warnings = [], aiScope = '', profileBundles = [] } = {}) {
+  const owners = new Map()                                   // id → [bundle 包名]
+  if (isDir(aiScope)) {
+    for (const entry of readdirSync(aiScope)) {
+      const patchFile = path.join(aiScope, entry, 'cordis.patch.yml')
+      if (!existsSync(patchFile)) continue
+      const text = readText(patchFile)
+      for (const match of text.matchAll(/^\s*-\s*id:\s*([\w.@/-]+)\s*$/gm)) {
+        const list = owners.get(match[1]) || []
+        if (!list.includes(entry)) list.push(entry)
+        owners.set(match[1], list)
+      }
+    }
+  }
+  const enabled = new Set((profileBundles || []).map(name => String(name).split('/').pop()))
+
+  const rows = []
+  for (const line of warnings) {
+    const match = /patch: entry "([^"]+)" not found/.exec(line)
+    if (!match) { rows.push({ kind: 'other', id: '', detail: line }); continue }
+    const id = match[1]
+    const from = owners.get(id) || []
+    const usedByEnabled = from.some(name => enabled.has(name))
+    const kind = from.length === 0 ? 'missing' : usedByEnabled ? 'missing' : 'optional'
+    rows.push({ kind, id, bundles: from, detail: line })
+  }
+  return {
+    rows,
+    optional: rows.filter(row => row.kind === 'optional').map(row => row.id),
+    missing: rows.filter(row => row.kind === 'missing').map(row => row.id || row.detail),
+  }
+}
+
 /** 从生效行块里读一个键的当前值。 */
 export function readEffectiveValue(effective, row, key) {
   const block = effective.get(row)
@@ -123,15 +161,23 @@ export function doctor({ aiScope, dshHome, profile = 'dsh-tui', home = os.homedi
       capability.available ? '' : '等 D5 补丁引擎，或换实现层')
   }
 
-  // 3.5 宿主配置组装告警（包缺失、patch 目标不存在等）
+  // 3.5 宿主配置组装告警：分「未启用可选 bundle」与「真缺包」两类
   const smoke = dumpConfigSmoke({ dshHome, profile })
-  const warnings = smoke.warnings || []
-  push('host.compose', '宿主配置组装',
-    smoke.ok ? (warnings.length ? 'warn' : 'ok') : 'error',
-    smoke.ok
-      ? (warnings.length ? `${warnings.length} 条告警：${warnings[0]}` : '无告警')
-      : `dump-config 失败：${smoke.stderr || smoke.error}`,
-    warnings.length ? '多为 dsh-tui 与 dsh 版本不匹配（缺包/多行），升级任一侧后消失' : '')
+  const classified = classifyComposeWarnings({
+    warnings: smoke.warnings || [],
+    aiScope: scope,
+    profileBundles: profiles.find(item => item.name === profile)?.bundles || [],
+  })
+  const composeLevel = !smoke.ok ? 'error' : classified.missing.length ? 'warn' : 'ok'
+  const composeDetail = !smoke.ok
+    ? `dump-config 失败：${smoke.stderr || smoke.error}`
+    : classified.missing.length
+      ? `真缺包 ${classified.missing.length} 个：${classified.missing.slice(0, 3).join(', ')}（上游版本差异，等任一侧发版）`
+      : classified.optional.length
+        ? `仅 ${classified.optional.length} 条指向未启用的可选 bundle：${classified.optional.slice(0, 3).join(', ')}（可忽略）`
+        : '无告警'
+  push('host.compose', '宿主配置组装', composeLevel, composeDetail,
+    classified.missing.length ? 'dsh-tui 与 dsh 版本差异，升级任一侧后消失' : '')
 
   // 4 姿态
   const posture = readPosture({ dshHome })
