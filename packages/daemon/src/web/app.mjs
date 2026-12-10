@@ -157,8 +157,6 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
     <button class="ghost" id="mcpAudit">规范校验</button>
     <button class="ghost" id="mcpFixDry">修正（试运行）</button>
     <button class="act" id="mcpFixApply">修正并写入</button>
-    <button class="ghost" id="mcpMigrateDry">凭据迁移（试运行）</button>
-    <button class="ghost" id="mcpMigrateApply">迁移并写入</button>
     <span class="muted" id="mcpSummary"></span>
   </div>
   <div class="row">

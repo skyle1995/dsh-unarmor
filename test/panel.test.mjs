@@ -79,11 +79,10 @@ test('技能页显示说明列（并做两行截断）', () => {
   assert.equal(/badge\('ok'\) \+ ' /.test(PANEL_JS), false, '不应再出现 "ok + 文字" 的重复显示')
 })
 
-test('MCP 凭据迁移与明文开关都在面板上', () => {
-  assert.ok(PANEL_JS.includes('mcp.migrateSecrets'), '需要迁移 op')
+test('MCP 凭据：明文开关在面板上，迁移已收起（只留 CLI 提示）', () => {
+  assert.equal(PANEL_JS.includes('mcpMigrateApply'), false, '迁移已完成，工具条不再放迁移按钮')
+  assert.ok(PANEL_JS.includes('dshc mcp migrate --apply'), '只剩审计结果里的命令行提示')
   assert.ok(PANEL_JS.includes('显示明文'), '需要明文开关（默认打码）')
-  assert.ok(PANEL_HTML.includes('id="mcpMigrateApply"'), '需要"迁移并写入"按钮')
-  // 写完凭据要同时刷新表格，否则"存了看不到"
   assert.ok(/mcp\.secretSet[\s\S]{0,400}refresh\(\)/.test(PANEL_JS), '写完凭据要刷新列表')
 })
 

@@ -166,6 +166,11 @@
     const counts = data.counts || {}
     const lines = ['共 ' + (data.total || 0) + ' 条 · error ' + (counts.error || 0) + ' · warn ' + (counts.warn || 0)
       + ' · info ' + (counts.info || 0) + ' · 可自动修 ' + (counts.autoFixable || 0)]
+    const migration = data.migration || {}
+    if (migration.pending) {
+      lines.push('', '另有 ' + migration.pending + ' 项内联凭据可迁到密钥文件（终端执行 dshc mcp migrate --apply）')
+    }
+    if (!(data.rows || []).some(row => row.issues.length)) lines.push('', '没有问题：全部符合规范')
     for (const row of data.rows || []) {
       if (!row.issues.length) continue
       lines.push('', row.name + '（' + row.transport + '）')
@@ -233,7 +238,6 @@
       + (revealPlain ? '<span style="color:var(--warn)">　当前显示明文，注意屏幕安全</span>' : '') + '</p>'
 
     const foot = '<button class="ghost" id="credReveal">' + (revealPlain ? '隐藏明文' : '显示明文') + '</button>'
-      + '<button class="ghost" id="credMigrate">把内联凭据迁到密钥文件</button>'
       + '<button class="ghost" id="credClose">关闭</button>'
 
     openModal({ title: '凭据 · ' + name, body, foot })
@@ -249,7 +253,6 @@
       await openCredentials(name)
     }
     $('credReveal').onclick = () => { revealPlain = !revealPlain; openCredentials(name) }
-    $('credMigrate').onclick = () => runMigrate(false)
     $('credClose').onclick = closeModal
   }
 
@@ -300,21 +303,6 @@
       if (saved.ok) closeModal()
       await refresh()
     }
-  }
-
-  /* ── 凭据迁移（内联 → 密钥文件） ─────────────────────── */
-  async function runMigrate(apply) {
-    if (apply && !(await confirmDanger({ title: '迁移凭据', message: '会把内联明文凭据搬进 mcp-secrets.json（两个文件都带备份）。', confirmText: '确认迁移' }))) return
-    const data = (await api('mcp.migrateSecrets', { apply: !!apply })).result || {}
-    const sum = data.summary || {}
-    const lines = ['可迁移 ' + (sum.move || 0) + ' · 内联重复 ' + (sum.removeDuplicate || 0)
-      + ' · 冲突 ' + (sum.conflicts || 0) + ' · 保留配置键 ' + (sum.kept || 0)]
-    for (const item of data.actions || []) lines.push(item.server + ' ' + item.field + '.' + item.key + ' → ' + item.reason)
-    for (const item of data.conflicts || []) lines.push('! ' + item.server + ' ' + item.field + '.' + item.key + '：' + item.reason)
-    if (!(data.actions || []).length) return toast('没有需要迁移的凭据')
-    if (!apply) return toast('试运行（未写入）\n' + lines.join('\n'))
-    toast('已迁移 ' + (data.changed || 0) + ' 项\n' + lines.join('\n'))
-    await refresh()
   }
 
   /* ── 动态按钮（事件委托） ───────────────────────────── */
@@ -572,8 +560,6 @@
     mcpAudit: runMcpAudit,
     mcpFixDry: () => runMcpFix(false),
     mcpFixApply: () => runMcpFix(true),
-    mcpMigrateDry: () => runMigrate(false),
-    mcpMigrateApply: () => runMigrate(true),
     storeReload: renderMcpStore,
     skillStoreReload: renderSkillStore,
     skillRefresh: refresh,

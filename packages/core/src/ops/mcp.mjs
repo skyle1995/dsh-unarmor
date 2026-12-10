@@ -143,8 +143,26 @@ export function remove({ dshHome, profile }, { name } = {}) {
 const STDIO_KEYS = new Set(['serverName', 'transport', 'command', 'args', 'env', 'cwd', 'disabled', 'claude', 'note'])
 const HTTP_KEYS = new Set(['serverName', 'transport', 'url', 'headers', 'disabled', 'claude', 'note'])
 
-/** 单条服务器体检。 */
-export function auditServer(server, { secrets = {} } = {}) {
+/** 本机 / 内网 / Tailscale 地址：这类 http:// 属于正常，不该告警 */
+export function isPrivateHost(url) {
+  try {
+    const host = new URL(url).hostname.replace(/^\[|\]$/g, '')
+    if (host === 'localhost' || host === '::1' || host === '0.0.0.0') return true
+    if (/^127\./.test(host)) return true
+    if (/^10\./.test(host)) return true
+    if (/^192\.168\./.test(host)) return true
+    if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true
+    if (/^169\.254\./.test(host)) return true          // link-local
+    if (/^100\.(6[4-9]|[7-9]\d|1[0-2]\d)\./.test(host)) return true   // Tailscale CGNAT
+    if (/\.(local|internal|lan|localhost)$/i.test(host)) return true
+    return false
+  } catch {
+    return true                                          // 解析不出来就不告警
+  }
+}
+
+/** 单条服务器体检（secrets 传该服务器的密钥文件条目，用于合并判断）。 */
+export function auditServer(server, { secrets = {}, serverSecrets = {} } = {}) {
   const issues = []
   const add = (rule, level, message, auto = false) => issues.push({ rule, level, message, auto })
   const name = String(server?.serverName ?? '')
@@ -178,8 +196,10 @@ export function auditServer(server, { secrets = {} } = {}) {
     else if (!/^https?:\/\//.test(url)) add('http.url-scheme', 'error', `url 必须是 http(s)：${url}`)
     else {
       if (/\/sse\/?$/.test(url)) add('http.legacy-sse', 'warn', '用的是旧 SSE 端点；MCP 现行规范是 Streamable HTTP（通常路径为 /mcp）')
-      if (url.startsWith('http://') && !server?.headers) {
-        add('http.plaintext', 'warn', 'http:// 明文且无任何鉴权头；远程服务建议 https + Authorization: Bearer')
+      if (url.startsWith('http://') && !isPrivateHost(url)) {
+        const mergedHeaders = { ...(server?.headers || {}), ...(serverSecrets?.headers || {}) }
+        const hasAuth = Object.keys(mergedHeaders).length > 0
+        if (!hasAuth) add('http.plaintext', 'warn', `http:// 明文且无鉴权头，且 ${new URL(url).hostname} 不在本机/内网段；公网服务建议 https + Authorization: Bearer`)
       }
     }
     if (server?.command || server?.args) add('http.extra', 'error', 'streamable-http 传输不该有 command/args', true)
@@ -200,9 +220,14 @@ export function auditServer(server, { secrets = {} } = {}) {
   for (const source of ['headers', 'env']) {
     for (const [key, value] of Object.entries(server?.[source] || {})) {
       if (typeof value !== 'string') continue
+      if (CONFIG_KEY.test(key)) continue                       // PYTHONPATH / ZT_MCP_CONFIG 这类是配置，不是凭据
+      if (value.includes('${')) continue                       // 已是占位符写法
       const raw = value.replace(/^Bearer\s+/i, '')
-      if (secretValues.has(raw)) add('secret.duplicate', 'info', `${source}.${key} 的明文也存在于 mcp-secrets.json（可统一走密钥文件）`)
-      if (raw.length >= 16 && !raw.includes('${')) add('secret.plaintext', 'info', `${source}.${key} 是明文凭据（建议放 mcp-secrets.json 或环境变量占位）`)
+      if (secretValues.has(raw)) {
+        add('secret.duplicate', 'info', `${source}.${key} 的明文也存在于 mcp-secrets.json（可统一走密钥文件）`)
+        continue
+      }
+      if (looksSecret(key, value)) add('secret.plaintext', 'info', `${source}.${key} 是明文凭据（建议迁到 mcp-secrets.json 或改成 ${'${VAR}'} 占位）`)
     }
   }
 
@@ -221,8 +246,10 @@ export function audit({ dshHome, profile }) {
   const rows = servers.map(server => ({
     name: String(server?.serverName ?? ''),
     transport: String(server?.transport ?? ''),
-    issues: auditServer(server, { secrets }),
+    issues: auditServer(server, { secrets, serverSecrets: secrets[String(server?.serverName ?? '')] || {} }),
   }))
+  // 顺带报告"还有多少内联凭据可迁移"，让用户知道什么时候该迁移
+  const migration = planSecretMigration({ dshHome, profile })
   for (const row of rows) {
     if (names.filter(name => name === row.name).length > 1) {
       row.issues.push({ rule: 'name.duplicate', level: 'error', message: `名称 "${row.name}" 重复`, auto: true })
@@ -238,6 +265,11 @@ export function audit({ dshHome, profile }) {
       warn: all.filter(issue => issue.level === 'warn').length,
       info: all.filter(issue => issue.level === 'info').length,
       autoFixable: all.filter(issue => issue.auto).length,
+    },
+    migration: {
+      pending: (migration.summary.move || 0) + (migration.summary.removeDuplicate || 0),
+      conflicts: migration.summary.conflicts || 0,
+      actions: migration.actions,
     },
     rows,
   }

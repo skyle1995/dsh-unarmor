@@ -77,3 +77,35 @@ test('get 返回整条原始配置（供面板编辑）', () => {
   assert.equal(result.ok, true)
   assert.equal(result.server.headers.Authorization.startsWith('Bearer '), true)
 })
+
+test('误报修正：配置类键不算凭据，内网 http 不告警', () => {
+  const scope = fixture([
+    { serverName: 'cfg', transport: 'stdio', command: '/bin/x', env: { PYTHONPATH: '/opt/lib', ZT_MCP_CONFIG: '{"a":1}' } },
+    { serverName: 'lan', transport: 'streamable-http', url: 'http://192.168.100.195:54345/mcp' },
+    { serverName: 'local', transport: 'streamable-http', url: 'http://127.0.0.1:8095/mcp' },
+    { serverName: 'ts', transport: 'streamable-http', url: 'http://100.73.9.62:9000/mcp' },
+    { serverName: 'public', transport: 'streamable-http', url: 'http://example.com/mcp' },
+  ])
+  const result = mcp.audit(scope)
+  const issueOf = name => result.rows.find(row => row.name === name).issues.map(issue => issue.rule)
+  const secretIssues = name => issueOf(name).filter(rule => rule.startsWith('secret.'))
+  assert.deepEqual(secretIssues('cfg'), [], 'PYTHONPATH / ZT_MCP_CONFIG 不该报明文凭据')
+  assert.deepEqual(issueOf('lan'), [], '192.168.x 属于内网，不该告警')
+  assert.deepEqual(issueOf('local'), [], '127.0.0.1 不该告警')
+  assert.deepEqual(issueOf('ts'), [], 'Tailscale 100.64/10 不该告警')
+  assert.ok(issueOf('public').includes('http.plaintext'), '公网 http 才告警')
+})
+
+test('误报修正：密钥文件里已有鉴权头时不再报"无鉴权头"', () => {
+  const scope = fixture([{ serverName: 'auth', transport: 'streamable-http', url: 'http://example.com/mcp' }], {
+    auth: { headers: { Authorization: 'Bearer tok' } },
+  })
+  const issues = mcp.audit(scope).rows[0].issues.map(issue => issue.rule)
+  assert.equal(issues.includes('http.plaintext'), false, '合并后的鉴权头应被识别')
+})
+
+test('audit 顺带报告待迁移数量', () => {
+  const scope = fixture([{ serverName: 'inline', transport: 'stdio', command: '/bin/x', env: { MY_SECRET_KEY: 'sk-abcdefghijklmnopqrstuvwx' } }])
+  const result = mcp.audit(scope)
+  assert.equal(result.migration.pending, 1)
+})
