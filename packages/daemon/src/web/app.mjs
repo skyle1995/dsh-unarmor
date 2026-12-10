@@ -145,7 +145,7 @@ async function refresh(){
   const pt = await api('patches.list',{});
   const patches = (pt.result?.patches)||[];
   document.getElementById('patchesBox').innerHTML='<table><tr><th>补丁</th><th>状态</th><th>说明</th></tr>'+
-    patches.map(r=>'<tr><td>'+esc(r.id)+'</td><td>'+badge(r.state==='applied'?'ok':r.state==='ready'?'info':'err')+' '+esc(r.state)+'</td><td class="muted">'+esc(r.detail)+'</td></tr>').join('')+'</table>'+
+    patches.map(r=>'<tr><td>'+esc(r.id)+'</td><td>'+badge(r.state==='applied'?'ok':r.state==='ready'?'info':'err')+' '+esc(r.state)+'</td><td class="muted">'+esc(r.detail)+'</td></tr>').join('')+'</table>';
   const pl = await api('plugins.verify',{});
   document.getElementById('pluginsBox').innerHTML='<table><tr><th>插件</th><th>版本</th><th>装载</th></tr>'+
     ((pl.result?.rows)||[]).map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.version)+'</td><td>'+(r.installed&&r.bundlePatchExists!==false?badge('ok'):badge('warn'))+'</td></tr>').join('')+'</table>';
