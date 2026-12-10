@@ -7,6 +7,7 @@ import { capabilityTable } from '../registry/capabilities.mjs'
 import { buildState } from '../state.mjs'
 import * as pluginsOps from './plugins.mjs'
 import * as skillsOps from './skills.mjs'
+import * as mcpOps from './mcp.mjs'
 import { list as listPlugins } from './plugins.mjs'
 import { probe as probeEngine } from '../engine/probe.mjs'
 import { doctor as runDoctor } from '../engine/doctor.mjs'
@@ -39,6 +40,12 @@ export const HANDLERS = {
     const aiScope = roots[0]?.aiScope || ''
     return probeEngine({ aiScope, dshHome: ctx.dshHome, profile: args.profile || ctx.profile, home: ctx.home })
   },
+  'mcp.list': (ctx, args = {}) => mcpOps.list({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
+  'mcp.setEnabled': (ctx, args) => mcpOps.setEnabled({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+  'mcp.add': (ctx, args) => mcpOps.add({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+  'mcp.update': (ctx, args) => mcpOps.update({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+  'mcp.remove': (ctx, args) => mcpOps.remove({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+
   'skills.list': ctx => ({ skills: skillsOps.list({ dshHome: ctx.dshHome }) }),
   'skills.archiveList': ctx => ({ skills: skillsOps.listArchive({ dshHome: ctx.dshHome }) }),
   'skills.doctor': ctx => skillsOps.doctor({ dshHome: ctx.dshHome }),

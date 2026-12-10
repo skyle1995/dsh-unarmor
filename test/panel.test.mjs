@@ -1,29 +1,45 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
+import path from 'node:path'
+import { readFileSync } from 'node:fs'
 import { PANEL_HTML } from '../packages/daemon/src/web/app.mjs'
+import { OPS_BY_NAME } from '../packages/core/src/protocol.mjs'
 
-/** 面板 JS 必须能被解析——之前删除代码行留下悬空 `+`，导致整页失效。 */
-function panelScript() {
-  const match = /<script>([\s\S]*)<\/script>/.exec(PANEL_HTML)
-  assert.ok(match, '面板必须包含 <script>')
-  return match[1]
-}
+const PANEL_JS = readFileSync(path.resolve(import.meta.dirname, '..', 'packages/daemon/src/web/panel.js'), 'utf8')
 
-test('面板脚本语法合法（否则整页按钮全部"禁用"）', () => {
-  assert.doesNotThrow(() => new vm.Script(panelScript()))
+test('HTML 外壳不含内联脚本，改为引用 /panel.js', () => {
+  assert.match(PANEL_HTML, /<script src="\/panel\.js"><\/script>/)
+  assert.equal(/<script>[\s\S]*?<\/script>/.test(PANEL_HTML), false, '不应再有内联脚本（转义踩过两次坑）')
 })
 
-test('面板包含全部页签与关键操作', () => {
-  for (const token of ['概览', '解甲效果', '姿态设置', '技能', '补丁', '插件', '诊断']) {
-    assert.ok(PANEL_HTML.includes(token), `缺少页签：${token}`)
+test('panel.js 是独立文件且语法合法', () => {
+  assert.doesNotThrow(() => new vm.Script(PANEL_JS))
+})
+
+test('HTML 有全部页签与关键元素 id', () => {
+  for (const tab of ['overview', 'capability', 'posture', 'mcp', 'skills', 'patches', 'plugins', 'doctor']) {
+    assert.ok(PANEL_HTML.includes(`data-tab="${tab}"`), `缺少页签 ${tab}`)
   }
-  // 操作名可能出现在 HTML 的 onclick 里，也可能在脚本里 → 整体搜索
-  for (const op of ['engine.doctor', 'posture.diff', 'posture.apply', 'posture.revert', 'posture.verify', 'patches.apply', 'patches.revert', 'skills.install', 'plugins.install']) {
-    assert.ok(PANEL_HTML.includes(op), `缺少操作：${op}`)
+  for (const id of ['skillsBox', 'skillPath', 'skillInstall', 'mcpBox', 'mcpName', 'mcpAdd', 'mcpSummary', 'patchesBox', 'pluginsBox', 'postureOut', 'doctorOut', 'toast']) {
+    assert.ok(PANEL_HTML.includes(`id="${id}"`), `缺少元素 #${id}`)
   }
+})
+
+test('panel.js 用到的 op 都已在协议里声明', () => {
+  const used = new Set([...PANEL_JS.matchAll(/api\(\s*'([a-zA-Z.]+)'/g)].map(match => match[1]))
+  used.add('engine.doctor')                                   // runDoctor 里也是 api('engine.doctor')
+  assert.ok(used.size >= 8, `panel 调用的 op 太少：${[...used].join(',')}`)
+  for (const op of used) assert.ok(OPS_BY_NAME.has(op), `协议里没有 ${op}`)
+})
+
+test('技能页包含归档列表与恢复/删除入口', () => {
+  assert.ok(PANEL_JS.includes('skills.archiveList'), '必须查询归档列表')
+  assert.ok(PANEL_JS.includes('skills.restore'), '必须能恢复')
+  assert.ok(PANEL_JS.includes('skills.remove'), '必须能彻底删除')
+  assert.ok(PANEL_JS.includes('已归档'), '必须显示"已归档（N）"区块')
 })
 
 test('面板不再出现旧引擎字样', () => {
-  assert.equal(/旧引擎|legacy/.test(PANEL_HTML), false)
+  assert.equal(/旧引擎|legacy/.test(PANEL_HTML + PANEL_JS), false)
 })
