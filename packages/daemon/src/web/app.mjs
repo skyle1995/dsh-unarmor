@@ -129,8 +129,6 @@ async function refresh(){
     + '<tr><td>安装根</td><td>' + (s.hosts.map(h=>esc(h.id)+' '+esc(h.aiScope||'')).join('<br>') || '无') + '</td></tr>'
     + '<tr><td>Profile</td><td>' + s.profiles.map(p=>esc(p.name)+'（插件 '+p.plugins.length+' / MCP '+p.mcp+'）').join('<br>') + '</td></tr>'
     + '<tr><td>解甲效果</td><td>full ' + (eff.full ?? '?') + '/' + (eff.total ?? '?') + ' · partial ' + (eff.partial ?? 0) + ' · none ' + (eff.none ?? 0) + '</td></tr>'
-    + '<tr><td>旧引擎</td><td>' + esc(s.legacy.fork || '无') + ' · ' + (s.legacy.available ? '已安装（仅对照）' : '未安装') + '</td></tr>'
-    + '<tr><td>旧引擎补丁</td><td class="muted">' + s.legacy.roots.map(r=>esc(r.root)+' '+(r.ok?r.applied+'/'+r.total:'失败')).join('<br>') + '</td></tr>'
     + '</table>';
 
   document.getElementById('capBox').innerHTML =
@@ -146,10 +144,8 @@ async function refresh(){
     rows.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.kind)+'</td><td>'+(r.broken?badge('error'):badge('ok'))+'</td><td><button class="ghost" onclick="skillOp(\\'skills.archive\\',\\''+esc(r.name)+'\\')">归档</button></td></tr>').join('')+'</table>';
   const pt = await api('patches.list',{});
   const patches = (pt.result?.patches)||[];
-  const legacy = pt.result?.legacy||{total:0,touched:0,hint:''};
   document.getElementById('patchesBox').innerHTML='<table><tr><th>补丁</th><th>状态</th><th>说明</th></tr>'+
     patches.map(r=>'<tr><td>'+esc(r.id)+'</td><td>'+badge(r.state==='applied'?'ok':r.state==='ready'?'info':'err')+' '+esc(r.state)+'</td><td class="muted">'+esc(r.detail)+'</td></tr>').join('')+'</table>'+
-    '<p class="muted">旧引擎残留：'+legacy.touched+'/'+legacy.total+' 个文件仍有差异 · '+esc(legacy.hint||'')+'</p>';
   const pl = await api('plugins.verify',{});
   document.getElementById('pluginsBox').innerHTML='<table><tr><th>插件</th><th>版本</th><th>装载</th></tr>'+
     ((pl.result?.rows)||[]).map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.version)+'</td><td>'+(r.installed&&r.bundlePatchExists!==false?badge('ok'):badge('warn'))+'</td></tr>').join('')+'</table>';

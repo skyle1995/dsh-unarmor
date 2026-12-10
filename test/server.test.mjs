@@ -41,7 +41,7 @@ test('/api/schema 下发 op 表', async () => {
   await withServer(async base => {
     const body = await (await fetch(`${base}/api/schema`)).json()
     assert.equal(body.version, 1)
-    assert.ok(body.ops.some(op => op.name === 'legacy.status'))
+    assert.ok(body.ops.some(op => op.name === 'patches.list'))
   })
 })
 

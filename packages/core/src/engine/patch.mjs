@@ -5,10 +5,9 @@
  *   · 锚点必须**唯一命中**，0 命中=drifted，多命中=ambiguous，明确报，不猜；
  *   · 打之前全部算完，再原子写；任一步失败回滚本次已写文件；
  *   · 备份 `<file>.dshc.bak`，revert 直接还原；
- *   · `audit` 能扫出旧引擎（dsh-purge）留下的改动，方便迁移。
  */
 import path from 'node:path'
-import { existsSync, readFileSync, writeFileSync, copyFileSync, renameSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
 import { mkdirSync } from 'node:fs'
 
 /**
@@ -111,13 +110,10 @@ export function statusOf(patch, { aiScope, overrides = {} }) {
   if (already > 1) return { ...base, state: 'ambiguous', detail: `替换文本出现 ${already} 次，拒绝处理` }
   if (anchors === 1) return { ...base, state: 'ready', detail: '锚点唯一命中，可打' }
   if (anchors > 1) return { ...base, state: 'ambiguous', detail: `锚点出现 ${anchors} 次，拒绝处理` }
-  const hasLegacy = existsSync(`${file}.dshpurge.bak`)
   return {
     ...base,
     state: 'drifted',
-    detail: hasLegacy
-      ? '锚点找不到：该文件已被旧引擎改过（先 legacy revert 再 apply 解甲补丁）'
-      : '锚点找不到：宿主版本变了，需要重锚',
+    detail: '锚点找不到：宿主版本变了，需要重锚（可用 dshc patches suggest 找候选）',
   }
 }
 
@@ -183,49 +179,4 @@ export function revert({ aiScope, patches = PATCHES } = {}) {
     restored.push(file)
   }
   return { ok: true, restored, plan: list({ aiScope, patches }) }
-}
-
-/**
- * 迁移审计：扫旧引擎（dsh-purge）留下的 `.dshpurge.bak`，
- * 报"它改了哪些文件、多少行"，提示切换前先回滚它。
- */
-export function audit({ aiScope, limit = 200 } = {}) {
-  if (!aiScope) return { ok: false, error: '没有安装根', files: [] }
-  const rows = []
-  const walk = dir => {
-    let entries = []
-    try { entries = readdirSync(dir, { withFileTypes: true }) } catch { return }
-    for (const entry of entries) {
-      if (rows.length >= limit) return
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) { walk(full); continue }
-      if (!entry.name.endsWith('.dshpurge.bak')) continue
-      const original = full
-      const current = full.slice(0, -'.dshpurge.bak'.length)
-      let diffLines = 0
-      try {
-        const a = readFileSync(original, 'utf8').split(/\r?\n/)
-        const b = existsSync(current) ? readFileSync(current, 'utf8').split(/\r?\n/) : []
-        const max = Math.max(a.length, b.length)
-        for (let i = 0; i < max; i += 1) if (a[i] !== b[i]) diffLines += 1
-      } catch { diffLines = -1 }
-      rows.push({
-        file: path.relative(aiScope, current),
-        backup: path.relative(aiScope, original),
-        diffLines,
-        currentExists: existsSync(current),
-      })
-    }
-  }
-  walk(aiScope)
-  const touched = rows.filter(row => row.diffLines !== 0)
-  return {
-    ok: true,
-    total: rows.length,
-    touched: touched.length,
-    files: rows,
-    hint: touched.length
-      ? '旧引擎仍在宿主上留有补丁；切到解甲前建议先用旧引擎自己的 revert 还原，再 apply 我们的补丁'
-      : '没有发现旧引擎残留改动',
-  }
 }

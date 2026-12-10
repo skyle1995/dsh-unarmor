@@ -18,9 +18,7 @@ test('op 名唯一', () => {
 test('validateArgs 拦未知参数、类型错误、合法参数放行', () => {
   assert.equal(validateArgs('state.get', {}).ok, true)
   assert.equal(validateArgs('state.get', { bad: 1 }).ok, false)
-  assert.equal(validateArgs('legacy.status', { roots: 'all' }).ok, true)
-  assert.equal(validateArgs('legacy.status', { roots: 42 }).ok, false)
-  assert.equal(validateArgs('nope.op', {}).ok, false)
+      assert.equal(validateArgs('nope.op', {}).ok, false)
 })
 
 test('describeProtocol 带版本与全部 op', () => {

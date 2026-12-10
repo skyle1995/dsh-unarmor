@@ -1,10 +1,9 @@
 /**
- * 补丁相关 op：状态 / 应用 / 还原 / 迁移审计，以及旧引擎的 apply|revert。
+ * 补丁相关 op：状态 / 应用 / 还原 / 重锚建议。
  */
 import { discoverRoots } from '../registry/roots.mjs'
 import { dumpConfigSmoke } from '../engine/smoke.mjs'
 import * as enginePatch from '../engine/patch.mjs'
-import { findLegacyBin } from './legacy.mjs'
 import { spawnSync } from 'node:child_process'
 
 function scopeOf(ctx, args) {
@@ -16,7 +15,7 @@ export const patchHandlers = {
   'patches.list': (ctx, args = {}) => {
     const { aiScope } = scopeOf(ctx, args)
     const overrides = enginePatch.readAnchors({ dshHome: ctx.dshHome })
-    return { aiScope, patches: enginePatch.list({ aiScope, overrides }), legacy: enginePatch.audit({ aiScope, limit: 500 }) }
+    return { aiScope, patches: enginePatch.list({ aiScope, overrides }) }
   },
 
   /** 重锚：写入锚点覆盖（不改代码）。anchor 传空表示清除覆盖。 */
@@ -35,11 +34,6 @@ export const patchHandlers = {
     const patch = enginePatch.PATCHES.find(item => item.id === args.id)
     if (!patch) return { ok: false, error: `未知补丁: ${args.id}` }
     return enginePatch.suggestAnchors({ aiScope, patch, keyword: args.keyword })
-  },
-
-  'patches.audit': (ctx, args = {}) => {
-    const { aiScope } = scopeOf(ctx, args)
-    return enginePatch.audit({ aiScope, limit: args.limit || 500 })
   },
 
   'patches.apply': (ctx, args = {}) => {
@@ -65,27 +59,5 @@ export const patchHandlers = {
     const { aiScope } = scopeOf(ctx, args)
     const overrides = enginePatch.readAnchors({ dshHome: ctx.dshHome })
     return enginePatch.revert({ aiScope, overrides })
-  },
-
-  /** 旧引擎的 apply/revert：只用于迁移（先把它的补丁清干净再上我们的）。 */
-  'legacy.run': (ctx, args = {}) => {
-    const { aiScope } = scopeOf(ctx, args)
-    const bin = findLegacyBin({ dshHome: ctx.dshHome, repoRoot: ctx.repoRoot, env: ctx.env })
-    if (!bin) return { ok: false, error: '未找到旧引擎（dsh-purge-*）' }
-    if (!aiScope) return { ok: false, error: '没有安装根' }
-    const flag = args.action === 'revert' ? '--revert' : '--apply'
-    const result = spawnSync(process.execPath, [bin, flag], {
-      env: { ...process.env, DSH_BASE: aiScope, DSH_HOME: ctx.dshHome },
-      encoding: 'utf8',
-      timeout: 600000,
-      windowsHide: true,
-    })
-    return {
-      ok: result.status === 0,
-      action: args.action || 'apply',
-      code: result.status,
-      stdout: String(result.stdout || '').slice(-2000),
-      stderr: String(result.stderr || '').slice(-2000),
-    }
   },
 }

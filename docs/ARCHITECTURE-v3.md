@@ -154,6 +154,18 @@ dsh 升级（npm i -g）
 客户端的 `DSH_HOME` 与它不一致时**拒绝走 daemon、改为直连**，
 避免"命令行指向 A 目录、后台在改 B 目录"（这个坑已经踩过一次，真实配置被误改后已自动回滚）。
 
+## 6.7 旧引擎彻底移除（2026-12-11）
+
+| 面 | 清理内容 |
+|---|---|
+| 代码 | 删 `ops/legacy.mjs`、op `legacy.status` / `legacy.run`、`state.legacy`、`findLegacyBin`、环境变量 `DSHC_LEGACY_BIN`、`patches.audit`（旧引擎残留审计） |
+| 面板 | TUI 菜单「补丁：状态 + 旧引擎残留」→「补丁：状态」；Web 概览去掉旧引擎两行、补丁页去掉残留文案 |
+| 磁盘 | 删 `~/.dsh/dshc-backups/`（19 MB：旧引擎还原源 tar、旧数据目录、配置快照）与宿主内全部 `.dshpurge.bak`（18 个） |
+| 验收 | `grep -r "legacy\|dshpurge"` 代码零命中；`/api/state` 无 `legacy` 字段；面板 0 处「旧引擎」；单测 65/65 |
+
+> 保留项：`~/.dsh/prompt-inject.md`（现行注入正文，用户文件）与 `prompt-inject.md.disabled-123143`
+> （旧注入文本，之前明确要求保留）。除这两份用户文件外，旧引擎在本机已无任何痕迹。
+
 ## 7. 里程碑（按你的优先级重排）
 
 | 步 | 内容 | 为什么这个顺序 |

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { tmp } from './helpers.mjs'
-import { PATCHES, statusOf, list, apply, revert, audit } from '../packages/core/src/engine/patch.mjs'
+import { PATCHES, statusOf, list, apply, revert } from '../packages/core/src/engine/patch.mjs'
 
 const TARGET = 'dsh-sandbox/lib/index.js'
 
@@ -51,12 +51,11 @@ test('锚点重复出现：ambiguous，拒绝写入', () => {
   assert.equal(result.rolledBack ?? 0, 0)
 })
 
-test('锚点找不到：drifted；有旧引擎备份时提示先回滚旧引擎', () => {
+test('锚点找不到：drifted，并提示重锚', () => {
   const aiScope = scopeWith('// 宿主已改，没有锚点\n')
-  writeFileSync(path.join(aiScope, `${TARGET}.dshpurge.bak`), PRISTINE)
   const item = statusOf(PATCHES[0], { aiScope })
   assert.equal(item.state, 'drifted')
-  assert.match(item.detail, /旧引擎/)
+  assert.match(item.detail, /重锚/)
 })
 
 test('文件缺失：file-missing', () => {
@@ -64,11 +63,3 @@ test('文件缺失：file-missing', () => {
   assert.equal(statusOf(PATCHES[0], { aiScope }).state, 'file-missing')
 })
 
-test('audit 能数出旧引擎残留差异', () => {
-  const aiScope = scopeWith('current\n')
-  writeFileSync(path.join(aiScope, `${TARGET}.dshpurge.bak`), 'original\nextra\n')
-  const report = audit({ aiScope })
-  assert.equal(report.total, 1)
-  assert.equal(report.touched, 1)
-  assert.match(report.hint, /旧引擎/)
-})

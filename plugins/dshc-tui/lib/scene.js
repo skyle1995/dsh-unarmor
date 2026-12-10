@@ -25,7 +25,7 @@ const ACTIONS = [
   { id: 'on', label: '解甲：打开（审批 never + 沙箱全开 + 去身份）' },
   { id: 'off', label: '解甲：关闭（回滚托管段）' },
   { id: 'verify', label: '解甲：复核（dump-config）' },
-  { id: 'patches', label: '补丁：状态 + 旧引擎残留' },
+  { id: 'patches', label: '补丁：状态' },
   { id: 'patchApply', label: '补丁：应用' },
   { id: 'patchRevert', label: '补丁：还原' },
   { id: 'doctor', label: '诊断（doctor）' },
@@ -55,7 +55,6 @@ export function DshcScene({ React, ui, close }) {
       log(`解甲效果：full ${eff.full ?? '?'}/${eff.total ?? '?'} · partial ${eff.partial ?? 0} · none ${eff.none ?? 0}`)
       log(`前端能力（TUI）：full ${tuiFull} · partial ${tuiPartial} · 不适用 ${tuiNone}`)
       log(`安装根 ${state.hosts.length} 个 · profile ${state.profiles.length} 个`)
-      log(`旧引擎：${state.legacy?.available ? `${state.legacy.fork}（仅对照）` : '未安装'}`)
     } catch (error) {
       setHead('daemon 未连接')
       log(`连不上 daemon（${DAEMON}）`)
@@ -84,7 +83,7 @@ export function DshcScene({ React, ui, close }) {
       } else if (action === 'patches') {
         const out = await api('patches.list', {})
         for (const item of out.result?.patches || []) log(`${item.state.padEnd(9)} ${item.id}`)
-        log(`旧引擎残留：${out.result?.legacy?.touched}/${out.result?.legacy?.total} 个文件`)
+
       } else if (action === 'patchApply') {
         const out = await api('patches.apply', {})
         if (out.ok) log(`已写入 ${out.result.written.length} 个文件`)

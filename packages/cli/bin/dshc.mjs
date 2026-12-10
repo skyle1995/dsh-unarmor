@@ -45,14 +45,6 @@ async function cmdStatus(args) {
     console.log(`作用域  ${root.aiScope || '缺失（解甲不可用）'}`)
   }
 
-  const legacyRow = state.legacy.roots[0]
-  if (!state.legacy.available) console.log('旧引擎  未安装（正常，v2 不依赖它）')
-  else if (!legacyRow?.ok) console.log(`旧引擎  ${legacyRow?.error || '状态未知'}`)
-  else console.log(`旧引擎  ${legacyRow.applied}/${legacyRow.total} 已清洗，${legacyRow.pending} 待清洗（仅对照）`)
-  if (state.legacy.available) {
-    const engineName = path.basename(path.dirname(path.dirname(state.legacy.bin)))
-    console.log(`引擎    ${engineName} ${state.legacy.fork || ''}`.trimEnd())
-  }
 
   console.log(`技能    ${countSkills(state.host.dshHome)} 个`)
   const profile = state.profiles.find(item => item.name === state.host.profile) || state.profiles[0]
@@ -90,14 +82,6 @@ async function cmdOps(args) {
 
 async function cmdPatches(args) {
   const sub = args._[1] || 'status'
-  if (sub === 'audit') {
-    const { result, error } = await sendCommand(ctx, 'patches.audit', {})
-    if (error) { console.log(error); return 1 }
-    console.log(`旧引擎残留：${result.total} 个备份，其中 ${result.touched} 个仍有差异`)
-    for (const row of result.files.filter(line => line.diffLines !== 0).slice(0, 10)) console.log(`  ${row.file}  ${row.diffLines} 行`)
-    console.log(result.hint)
-    return 0
-  }
   if (sub === 'apply' || sub === 'revert') {
     const out = await sendCommand(ctx, `patches.${sub}`, {})
     if (args.json) { console.log(JSON.stringify(out.result ?? out, null, 2)); return out.ok ? 0 : 1 }
@@ -108,28 +92,6 @@ async function cmdPatches(args) {
   const { result } = await sendCommand(ctx, 'patches.list', {})
   console.log(`工作区 ${result.aiScope}`)
   for (const item of result.patches) console.log(`${item.state === 'applied' ? '✔' : item.state === 'ready' ? '·' : '✖'} ${item.id.padEnd(32)} ${item.state.padEnd(10)} ${item.detail}`)
-  console.log(`旧引擎残留：${result.legacy.touched}/${result.legacy.total} 个文件仍有差异`)
-  if (result.legacy.touched) console.log(`  → ${result.legacy.hint}`)
-  return 0
-}
-
-async function cmdLegacy(args) {
-  const sub = args._[1] || 'status'
-  if (sub === 'apply' || sub === 'revert') {
-    const out = await sendCommand(ctx, 'legacy.run', { action: sub })
-    console.log(out.result?.ok ? `旧引擎 ${sub} 完成` : `旧引擎 ${sub} 失败: ${out.result?.stderr || out.error}`)
-    if (out.result?.stdout) console.log(out.result.stdout.split('\n').slice(-6).join('\n'))
-    return out.result?.ok ? 0 : 1
-  }
-  if (sub !== 'status') { console.log(`只支持 legacy status，收到: ${sub}`); return 1 }
-  const { source, result, ok, error } = await sendCommand(ctx, 'legacy.status', {})
-  if (!ok) { console.log(`旧引擎状态失败: ${error}`); return 1 }
-  if (args.json) { console.log(JSON.stringify({ source, ...result }, null, 2)); return 0 }
-  if (!result.available) { console.log('未找到旧引擎（dsh-purge-*，仅对照用）'); return 1 }
-  for (const row of result.roots) {
-    if (row.ok) console.log(`${String(row.root).padEnd(24)} ${row.applied}/${row.total} 已清洗  ${row.pending} 待清洗`)
-    else console.log(`${String(row.root).padEnd(24)} 失败: ${row.error}`)
-  }
   return 0
 }
 
@@ -240,7 +202,7 @@ async function cmdUninstall(args) {
     renameSync(posturePath, backup)
     console.log(`姿态文件已备份到：${backup}`)
   }
-  console.log('\n已还原到「无 dshc 改动」状态。旧引擎（dsh-purge-*，若装过）不受影响，用它自己的面板还原补丁。')
+  console.log('\n已还原到「无 dshc 改动」状态。')
   return 0
 }
 
@@ -358,8 +320,8 @@ function help() {
 设置类操作（姿态/技能/插件）全部在面板里完成：
   启动 dshc serve 后打开 http://127.0.0.1:7788/
 
-高级/调试命令（一般不用）: status state patches <status|apply|revert|audit> legacy <status|apply|revert> probe posture <子命令> skills <子命令> plugins <子命令> ops
-环境: DSHC_DAEMON=${DEFAULT_DAEMON} · DSH_HOME · DSHC_LEGACY_BIN（旧引擎路径，一般不用）`)
+高级/调试命令（一般不用）: status state patches <status|apply|revert|suggest|anchor> probe posture <子命令> skills <子命令> plugins <子命令> ops
+环境: DSHC_DAEMON=${DEFAULT_DAEMON} · DSH_HOME`)
 }
 
 const args = parseArgs(process.argv.slice(2))
@@ -375,7 +337,6 @@ else if (cmd === 'doctor') code = await cmdDoctor(args)
 else if (cmd === 'install') code = await cmdInstall(args)
 else if (cmd === 'repair') code = await cmdRepair(args)
 else if (cmd === 'uninstall') code = await cmdUninstall(args)
-else if (cmd === 'legacy') code = await cmdLegacy(args)
 else if (cmd === 'patches') code = await cmdPatches(args)
 else if (cmd === 'serve') code = await cmdServe(args)
 else if (cmd === 'version') console.log('dshc v2 0.1.0')

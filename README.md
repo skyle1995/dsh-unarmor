@@ -9,7 +9,7 @@
 |---|---|---|
 | **解甲 / Unarmor** | 产品名、面板、文档 | 本项目的正式名字 |
 | `dshc` | 命令行 | 可执行文件名，不变 |
-| `legacy` | 代码里的旧引擎部分 | op `legacy.status`、字段 `state.legacy`、环境变量 `DSHC_LEGACY_BIN` |
+| ~~legacy~~ | **已彻底移除** | 旧引擎（dsh-purge 系）的代码入口、op、字段、面板菜单、备份与磁盘痕迹全部清零 |
 | `posture` | 姿态（配置意图） | `posture.json` / `posture.*` op：审批、沙箱、身份等人设 |
 | ~~purge~~ | **不再使用** | 市面竞品同名（dsh-purge / jailbreak），本项目一律不用这个词命名 |
 
