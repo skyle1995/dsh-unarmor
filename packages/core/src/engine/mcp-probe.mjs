@@ -53,6 +53,13 @@ function probeStdio({ command, args = [], env = {}, cwd, timeout }) {
     }
     const timer = setTimeout(() => finish({ ok: false, stage: 'timeout', error: `${timeout}ms 内没有握手完成`, stderr: stderr.trim().slice(-300) }), timeout)
 
+    // 子进程一写完就退出时，往 stdin 写会 EPIPE；不接住这个事件会掀翻整个 daemon
+    // （服务端没人接手 → 'error' 事件 → 进程退出，踩过：探活一个 /bin/echo 就崩）
+    const send = payload => {
+      if (settled || !child?.stdin || child.stdin.destroyed || !child.stdin.writable) return
+      try { child.stdin.write(payload) } catch { /* 进程已经没了，交给 exit 分支收尾 */ }
+    }
+    child.stdin?.on('error', () => { /* EPIPE / ECONNRESET：忽略，结果由 exit/timeout 决定 */ })
     child.on('error', error => { clearTimeout(timer); finish({ ok: false, stage: 'spawn', error: String(error?.message || error) }) })
     child.on('exit', code => { if (!settled) { clearTimeout(timer); finish({ ok: false, stage: 'exit', error: `进程退出（code ${code}）`, stderr: stderr.trim().slice(-300) }) } })
     child.stderr.on('data', chunk => { stderr += chunk.toString() })
@@ -62,8 +69,8 @@ function probeStdio({ command, args = [], env = {}, cwd, timeout }) {
       const initialized = messages.find(message => message.id === 1)
       if (initialized && !child.__sentTools) {
         child.__sentTools = true
-        child.stdin.write(rpc(undefined, 'notifications/initialized') + '\n')
-        child.stdin.write(rpc(2, 'tools/list') + '\n')
+        send(rpc(undefined, 'notifications/initialized') + '\n')
+        send(rpc(2, 'tools/list') + '\n')
         return
       }
       const tools = messages.find(message => message.id === 2)
@@ -74,7 +81,7 @@ function probeStdio({ command, args = [], env = {}, cwd, timeout }) {
         finish({ ok: true, tools: list.length, toolNames: list.slice(0, 8).map(item => item.name), serverInfo })
       }
     })
-    child.stdin.write(rpc(1, 'initialize', { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: CLIENT_INFO }) + '\n')
+    send(rpc(1, 'initialize', { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: CLIENT_INFO }) + '\n')
   })
 }
 

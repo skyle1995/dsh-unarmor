@@ -43,7 +43,7 @@ export const HANDLERS = {
     const aiScope = roots[0]?.aiScope || ''
     return probeEngine({ aiScope, dshHome: ctx.dshHome, profile: args.profile || ctx.profile, home: ctx.home })
   },
-  'registry.status': ctx => registryOps.status({ dshHome: ctx.dshHome }),
+  'registry.status': ctx => registryOps.status({ dshHome: ctx.dshHome }, { env: ctx.env }),
   'registry.absorb': ctx => {
     const registry = registryOps.absorb({ dshHome: ctx.dshHome })
     const written = registryOps.write({ dshHome: ctx.dshHome }, registry)
@@ -80,7 +80,7 @@ export const HANDLERS = {
   'catalog.update': ctx => catalogOps.update({ dshHome: ctx.dshHome }),
   'catalog.syncSkillsRepo': (ctx, args) => catalogOps.syncSkillsRepo({ dshHome: ctx.dshHome }, args),
 
-  'mcp.list': (ctx, args = {}) => mcpOps.list({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
+  'mcp.list': (ctx, args = {}) => mcpOps.list({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile, env: ctx.env }),
   'mcp.setEnabled': (ctx, args) => mcpOps.setEnabled({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'mcp.add': (ctx, args) => mcpOps.add({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'mcp.update': (ctx, args) => mcpOps.update({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),

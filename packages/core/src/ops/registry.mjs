@@ -118,6 +118,14 @@ export function setSurfaces({ dshHome }, { kind, name, surfaces } = {}) {
   const wanted = (Array.isArray(surfaces) ? surfaces : String(surfaces || '').split(/[\s,]+/))
     .map(item => String(item).trim()).filter(item => SURFACES.includes(item))
   if (!wanted.length) return { ok: false, error: '至少选一个表面' }
+  // 守卫：条目自己声明的范围之外不许选（面板已置灰，这里再挡一层）
+  const allowed = kind === 'plugins'
+    ? (declaredSurfaces({ dshHome, name }) || [...SURFACES])
+    : kind === 'mcp' ? supportBySurface({ dshHome }).mcp : [...SURFACES]
+  const blocked = wanted.filter(surface => !allowed.includes(surface))
+  if (blocked.length) {
+    return { ok: false, error: `${name} 不支持 ${blocked.join(' / ')}（它支持 ${allowed.join(' / ')}）` }
+  }
   registry[kind][name].surfaces = [...new Set(wanted)].sort()
   const written = write({ dshHome }, registry)
   return { ok: true, kind, name, surfaces: registry[kind][name].surfaces, ...written }
@@ -200,6 +208,60 @@ export function removeEntry({ dshHome }, { kind, name } = {}) {
 }
 
 /**
+ * 目录里这条 MCP 的运行前提（"npx xxx" / "uvx xxx" / "本地服务 <主机>:54345"）。
+ * 只从商店目录读，不猜；查不到返回空串。
+ * @param {{ dshHome?: string, name: string }} options
+ * @returns {string}
+ */
+export function catalogDeps({ dshHome, name }) {
+  const file = path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'catalog-cache', 'mcp.json')
+  try {
+    const data = JSON.parse(readFileSync(file, 'utf8'))
+    return String((data?.servers || []).find(item => item.name === name)?.deps || '')
+  } catch { return '' }
+}
+
+/** 让 MCP 真正生效的加载器插件：哪个端装了它，MCP 才能在那个端跑。 */
+export const MCP_LOADER = '@local/dsh-mcp-bridge'
+
+/**
+ * 某个端当前支持哪些条目类型 —— 一律由代码/插件自己声明，不由用户选：
+ *   · plugins：看插件 package.json 的 dshc.surfaces
+ *   · mcp：看该端有没有装 MCP 加载器（dsh-mcp-bridge）
+ *   · skills：技能目录本来就是全局共享，两端都支持
+ * @param {{ dshHome?: string }} ctx
+ * @returns {{ mcp: string[], plugins: (), skills: string[] }}
+ */
+export function supportBySurface({ dshHome }) {
+  const profiles = profilesPresent({ dshHome })
+  const hasLoader = new Set()
+  for (const profile of profiles) {
+    const manifest = readJson(path.join(dshHome, 'profiles', profile.name, 'package.json')) || {}
+    if ((manifest.dependencies || {})[MCP_LOADER]) hasLoader.add(profile.surface)
+  }
+  return {
+    mcp: SURFACES.filter(surface => hasLoader.has(surface)),
+    skills: [...SURFACES],
+    plugins: [...SURFACES],
+  }
+}
+
+/**
+ * 插件自己声明的支持范围：读商店目录里的 plugins.json。
+ * 目录里查不到（比如手动装的）就返回 null，调用方按"两端都支持"处理。
+ * @param {{ dshHome?: string, name: string }} options
+ * @returns {string[] | null} 由 tui / web 组成的数组
+ */
+export function declaredSurfaces({ dshHome, name }) {
+  const file = path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'catalog-cache', 'plugins.json')
+  try {
+    const data = JSON.parse(readFileSync(file, 'utf8'))
+    const list = ((data?.plugins || []).find(item => item.name === name)?.surfaces || []).filter(item => SURFACES.includes(item))
+    return list.length ? list : null
+  } catch { return null }
+}
+
+/**
  * 渲染到各 profile。
  * @returns {{ok:boolean, files:Array, gaps:Array, unchanged:number}}
  */
@@ -244,9 +306,10 @@ export function render({ dshHome }, { dryRun = false } = {}) {
 }
 
 /** 现状对比：registry 期望 vs 各 profile 实际。 */
-export function status({ dshHome }) {
+export function status({ dshHome }, { env = process.env } = {}) {
   const registry = read({ dshHome })
   const render1 = render({ dshHome }, { dryRun: true })
+  const support = supportBySurface({ dshHome })
   return {
     ok: true,
     registryFile: registryFile({ dshHome }),
@@ -261,6 +324,10 @@ export function status({ dshHome }) {
     mcp: Object.entries(registry.mcp).map(([name, entry]) => ({
       name,
       surfaces: entry.surfaces,
+      supported: support.mcp,                     // 该端有没有 MCP 加载器
+      deps: catalogDeps({ dshHome, name }),        // 目录里写的运行前提（npx / uvx / 本地服务…）
+      binary: mcpOps.requiredBinary(entry.config || {}),
+      binaryFound: mcpOps.hasBinary(mcpOps.requiredBinary(entry.config || {}), { env }),
       transport: entry.config?.transport || '',
       target: entry.config?.transport === 'stdio'
         ? [entry.config?.command, ...(entry.config?.args || [])].filter(Boolean).join(' ')
@@ -274,14 +341,16 @@ export function status({ dshHome }) {
         const manifest = readJson(path.join(dshHome, 'profiles', profile.name, 'package.json')) || {}
         installedIn[profile.name] = Boolean((manifest.dependencies || {})[name])
       }
+      // 支持哪些端由插件自己声明（商店目录里的 surfaces）；面板据此限制作用域开关
       return {
         name,
         surfaces: entry.surfaces,
+        supported: declaredSurfaces({ dshHome, name }) || [...SURFACES],
         installedIn,
         installed: Object.values(installedIn).some(Boolean),
         missingIn: Object.entries(installedIn).filter(([, ok]) => !ok).map(([profile]) => profile),
       }
     }),
-    skills: Object.entries(registry.skills).map(([name, entry]) => ({ name, surfaces: entry.surfaces })),
+    skills: Object.entries(registry.skills).map(([name, entry]) => ({ name, surfaces: entry.surfaces, supported: support.skills })),
   }
 }

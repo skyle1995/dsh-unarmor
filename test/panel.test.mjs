@@ -127,17 +127,23 @@ test('规范校验结果在 MCP 页顶部，且带醒目状态', () => {
   assert.ok(PANEL_JS.includes("'规范校验通过'"), '通过时有明确文案')
 })
 
-test('作用域内联在各自列表页；没有单独的"统一清单"页', () => {
+test('作用域内联在各自列表页，且只读（由条目自己声明，不让人点）', () => {
   assert.equal(PANEL_HTML.includes('data-tab="registry"'), false, '不该再有统一清单页签')
-  assert.ok(PANEL_JS.includes('function scopeToggles'), '需要内联作用域开关')
+  assert.ok(PANEL_JS.includes('function scopeToggles'), '需要内联作用域展示')
   assert.ok(PANEL_JS.includes("scopeToggles('mcp'"), 'MCP 页内联作用域')
   assert.ok(PANEL_JS.includes("scopeToggles('skills'"), '技能页内联作用域')
   assert.ok(PANEL_JS.includes("scopeToggles('plugins'"), '插件页内联作用域')
-  assert.ok(PANEL_JS.includes('afterRegistryChange'), '改完自动渲染到两端')
-  // kind 只能传给 setSurfaces，否则 op 会拒绝参数
-  assert.ok(PANEL_JS.includes("api('registry.upsertSkill', { name, surfaces })"), 'upsertSkill 不能带 kind')
-  assert.ok(PANEL_JS.includes("api('registry.upsertPlugin', { name, surfaces })"), 'upsertPlugin 不能带 kind')
+  // 关键：作用域不是开关，点了会改配置、把条目从某端删掉（踩过）
+  assert.equal(PANEL_JS.includes('registry.scope'), false, '不该再有作用域开关按钮')
+  assert.equal(PANEL_JS.includes('registry.setSurfaces'), false, '面板不直接改作用域')
+  assert.ok(/scopeToggles[\s\S]{0,600}<span class="scope-chip/.test(PANEL_JS), '芯片要用 span 渲染，不是 button')
   assert.equal(PANEL_HTML.includes('id="profileSel"'), false, '顶部不再有 profile 选择器')
+})
+
+test('MCP 表以统一清单为准：作用域变化不会让条目从列表消失', () => {
+  assert.ok(PANEL_JS.includes("api('registry.status')"), '要读统一清单')
+  assert.ok(PANEL_JS.includes('const regRows'), '按清单行渲染')
+  assert.ok(PANEL_JS.includes('detail.get(row.name)'), '再合并 profile 明细')
 })
 
 test('插件商店：目录 + 安装 + 写入清单（插件页内分组，不是独立页签）', () => {
@@ -153,13 +159,28 @@ test('面板不再出现旧引擎字样', () => {
   assert.equal(/旧引擎|legacy/.test(PANEL_HTML + PANEL_JS), false)
 })
 
-test('没有"安装到"选择：装一次两端生效，作用域随时改', () => {
+test('没有"安装到"选择：装到哪端由插件自己声明', () => {
   assert.equal(PANEL_HTML.includes('id="pluginTarget"'), false, '不再有安装到下拉')
   assert.equal(PANEL_HTML.includes('id="pluginStoreTarget"'), false, '商店页也不再有安装到')
   assert.equal(PANEL_HTML.includes('id="profileSel"'), false, '顶部也没有 profile 切换')
-  // 安装调用不带 profile（默认两端）
-  assert.ok(/api\('catalog\.plugins\.install', \{ name \}\)/.test(PANEL_JS), '安装应默认两端')
-  assert.ok(PANEL_JS.includes("surfaces: ['tui', 'web']"), '安装后登记两端作用域')
+  // 安装调用不带 profile：core 按插件声明的 surfaces 决定装到哪几端
+  assert.ok(/api\('catalog\.plugins\.install', \{ name \}\)/.test(PANEL_JS), '安装不带 profile')
+  assert.ok(PANEL_JS.includes('response.result && response.result.surfaces'), '作用域取插件声明')
+  assert.equal(PANEL_JS.includes("surfaces: ['tui', 'web']"), false, '面板不许硬塞两端')
   assert.ok(PANEL_JS.includes("data-op=\"plugins.update\""), '插件要能更新')
   assert.ok(PANEL_JS.includes("data-op=\"plugins.remove\""), '插件要能卸载')
+})
+
+test('插件自己声明作用域：不支持的端划掉显示', () => {
+  assert.ok(PANEL_JS.includes('supportIndex'), '需要支持范围索引')
+  assert.ok(PANEL_JS.includes('class="scope-chip na"'), '不支持的端要单独样式')
+  assert.ok(PANEL_HTML.includes('.scope-chip.na'), '需要 .scope-chip.na 样式')
+  assert.ok(PANEL_JS.includes('row.supported'), '按每条自己声明的 supported 来渲染')
+})
+
+test('MCP 页显示依赖（缺哪个二进制一眼看到）', () => {
+  assert.ok(PANEL_JS.includes('function depCell'), '需要依赖列渲染')
+  assert.ok(PANEL_JS.includes("stateBadge('error', '缺 ' + row.binary)"), '本机缺那个可执行文件要标红')
+  assert.ok(PANEL_JS.includes('row.binaryFound === false'), '按 core 的检测结果来')
+  assert.ok(PANEL_JS.includes('entry.deps'), '商店表也要显示依赖，装之前就知道要什么')
 })

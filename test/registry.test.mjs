@@ -10,8 +10,11 @@ function fixture() {
   const dshHome = path.join(home, '.dsh')
   for (const name of ['dsh-tui', 'web', 'headless']) {
     mkdirSync(path.join(dshHome, 'profiles', name), { recursive: true })
+    // tui / web 都装了 MCP 加载器（桥接插件），所以 MCP 在这两端都能生效
+    const deps = name === 'headless' ? {} : { [registry.MCP_LOADER]: 'github:x#path:/plugins/dsh-mcp-bridge' }
     writeJson(path.join(dshHome, 'profiles', name, 'package.json'), {
       name: `p-${name}`,
+      dependencies: deps,
       dsh: { profile: { bundles: ['@deepseek-ai/dsh-base'] } },
     })
   }
@@ -44,6 +47,25 @@ test('setSurfaces：可加表面、拒绝非法表面、拒绝空值', () => {
   assert.equal(registry.setSurfaces(scope, { kind: 'mcp', name: 'shared-one', surfaces: ['desktop'] }).ok, false, 'desktop 不是受管表面')
   assert.equal(registry.setSurfaces(scope, { kind: 'mcp', name: 'shared-one', surfaces: [] }).ok, false)
   assert.equal(registry.setSurfaces(scope, { kind: 'mcp', name: 'nope', surfaces: ['tui'] }).ok, false)
+})
+
+test('没有 MCP 加载器的端，不许把 MCP 放到那里', () => {
+  const home = tmp()
+  const dshHome = path.join(home, '.dsh')
+  for (const name of ['dsh-tui', 'web']) {
+    mkdirSync(path.join(dshHome, 'profiles', name), { recursive: true })
+    writeJson(path.join(dshHome, 'profiles', name, 'package.json'), { name: `p-${name}`, dsh: { profile: { bundles: [] } } })
+  }
+  writeJson(path.join(dshHome, 'profiles', 'dsh-tui', 'mcp-servers.json'), {
+    version: 1, servers: [{ serverName: 'only', transport: 'stdio', command: '/bin/a' }],
+  })
+  const scope = { dshHome }
+  registry.write(scope, registry.absorb(scope))
+  const support = registry.supportBySurface(scope)
+  assert.deepEqual(support.mcp, [], '两端都没装加载器')
+  const verdict = registry.setSurfaces(scope, { kind: 'mcp', name: 'only', surfaces: ['web'] })
+  assert.equal(verdict.ok, false, '不该允许')
+  assert.match(verdict.error, /不支持/, '错误要说清原因')
 })
 
 test('render：一份清单按表面渲染到各 profile', () => {

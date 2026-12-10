@@ -108,7 +108,9 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
 .scope-chip.on{background:rgba(61,220,151,.16);border-color:#2f7f5c;color:#c7f7e2;font-weight:600}
 .scope-chip.on .dot{color:var(--ok)}
 .scope-chip.off{border-style:dashed;opacity:.6}
+.scope-chip.na{border-style:dotted;opacity:.35;cursor:not-allowed;text-decoration:line-through}
 .scope-chip:hover{filter:brightness(1.2);opacity:1}
+.scope-chip.na:hover{filter:none;opacity:.35}
 
 /* 校验状态块（顶部，避免被忽视） */
 .audit{border:1px solid var(--line);border-radius:12px;padding:12px 15px;margin:14px 0;background:var(--panel2)}

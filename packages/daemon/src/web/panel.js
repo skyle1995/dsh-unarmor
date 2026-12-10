@@ -424,21 +424,7 @@
       if (!yes) return
     }
     if (op === 'plugins.update') { toast('正在更新 ' + name + '…') }
-    if (op === 'registry.scope') {
-      const surfaces = String(button.dataset.surfaces || '').split(',').filter(Boolean)
-      const kind = button.dataset.kind
-      if (!surfaces.length) return toast('至少要留一个作用域')
-      const name = button.dataset.name
-      const response = kind === 'mcp'
-        ? await api('registry.setSurfaces', { kind, name, surfaces })
-        : kind === 'skills'
-          ? await api('registry.upsertSkill', { name, surfaces })
-          : await api('registry.upsertPlugin', { name, surfaces })
-      const verdict = outcome(response)
-      if (!verdict.ok) return toast('失败：' + verdict.message)
-      await afterRegistryChange('作用域已更新')
-      return
-    }
+
     if (op === 'reg.mcpToggle') {
       const response = await api('registry.setMcpEnabled', { name, enabled: button.dataset.enabled === 'true' })
       const verdict = outcome(response)
@@ -493,10 +479,12 @@
         const perProfile = Object.entries(raw.profiles || {}).map(([p, item]) => (p === 'web' ? 'dsh web' : p) + '：' + (item.ok ? 'OK' : (item.error || '失败'))).join('\n')
         return toast('安装失败：' + verdict.message + (perProfile ? '\n' + perProfile : ''))
       }
-      await api('registry.upsertPlugin', { name, surfaces: ['tui', 'web'] })
+      // 作用域按插件自己声明的来（catalog 里的 surfaces），面板不硬塞两端
+      const declared = (response.result && response.result.surfaces) || ['tui', 'web']
+      await api('registry.upsertPlugin', { name, surfaces: declared })
       const per = (response.result && response.result.profiles) || {}
       const detail = Object.entries(per).map(([profile, item]) => (profile === 'web' ? 'dsh web' : profile) + (item.ok ? ' ✔' : ' ✘')).join(' · ')
-      toast('已安装 ' + name + (detail ? '（' + detail + '）' : '') + '\n作用域已设为两端，可在「插件」页随时改')
+      toast('已安装 ' + name + (detail ? '（' + detail + '）' : '') + '\n作用域：' + declared.map(surface => (surface === 'web' ? 'dsh web' : surface)).join(' + '))
       await refresh()
       await renderPluginStore()
       return
@@ -539,18 +527,33 @@
   /* ── 作用域与清单同步（各列表页内联使用） ─────────── */
   const SURFACES = ['tui', 'web']
   let scopeIndex = { mcp: {}, skills: {}, plugins: {} }
+  /** 每项自己支持哪些端（插件在 package.json 的 dshc.surfaces 里声明；MCP/技能默认两端） */
+  let supportIndex = { mcp: {}, skills: {}, plugins: {} }
+
+  /** 依赖列：写清"跑起来要什么"，本机缺那个可执行文件就标红 */
+  function depCell(row) {
+    const parts = []
+    if (row.binary && row.binaryFound === false) parts.push(stateBadge('error', '缺 ' + row.binary))
+    if (row.deps) parts.push('<span class="muted">' + esc(row.deps) + '</span>')
+    if (!parts.length) return row.transport === 'stdio' ? '<span class="muted">需手工配置</span>' : '<span class="muted">远端</span>'
+    return parts.join(' ')
+  }
 
   function scopeToggles(kind, name, surfaces) {
     const list = surfaces || scopeIndex[kind]?.[name] || []
+    const supported = supportIndex[kind]?.[name] || SURFACES
     return SURFACES.map(surface => {
-      const on = list.includes(surface)
-      const next = on ? list.filter(item => item !== surface) : [...list, surface]
       const label = surface === 'tui' ? 'dsh-tui' : 'dsh web'
-      return '<button class="scope-chip ' + (on ? 'on' : 'off') + '"'
-        + ' data-op="registry.scope" data-kind="' + kind + '" data-name="' + esc(name) + '"'
-        + ' data-surfaces="' + esc(next.join(',')) + '"'
-        + ' title="' + (on ? '点一下取消 ' + label + ' 生效' : '点一下让它在 ' + label + ' 生效') + '">'
-        + '<span class="dot">' + (on ? '●' : '○') + '</span>' + label + '</button>'
+      // 该端不支持就不给点，免得勾了以为生效
+      if (!supported.includes(surface)) {
+        return '<span class="scope-chip na" title="' + label + ' 不支持这一项（由条目自己声明）">'
+          + '<span class="dot">×</span>' + label + '</span>'
+      }
+      // 只读：作用域由条目自己声明，用户不该在这里点来点去
+      const on = list.includes(surface)
+      return '<span class="scope-chip ' + (on ? 'on' : 'off') + '"'
+        + ' title="' + label + (on ? ' 生效（由条目自己声明）' : ' 不适用（由条目自己声明）') + '">'
+        + '<span class="dot">' + (on ? '●' : '○') + '</span>' + label + '</span>'
     }).join('')
   }
 
@@ -565,8 +568,12 @@
   async function reloadScopeIndex() {
     const data = (await api('registry.status')).result || {}
     scopeIndex = { mcp: {}, skills: {}, plugins: {} }
+    supportIndex = { mcp: {}, skills: {}, plugins: {} }
     for (const kind of ['mcp', 'skills', 'plugins']) {
-      for (const row of data[kind] || []) scopeIndex[kind][row.name] = row.surfaces || []
+      for (const row of data[kind] || []) {
+        scopeIndex[kind][row.name] = row.surfaces || []
+        if (Array.isArray(row.supported) && row.supported.length) supportIndex[kind][row.name] = row.supported
+      }
     }
     return data
   }
@@ -634,10 +641,11 @@
       (!category || entry.category === category)
       && (!keyword || (entry.name + ' ' + entry.purpose).toLowerCase().includes(keyword)))
     if (!rows.length) { $('storeBox').innerHTML = empty('没有匹配的条目'); return }
-    $('storeBox').innerHTML = wrap('<table><thead><tr><th style="width:190px">名称</th><th style="width:110px">分类</th><th style="width:150px">传输</th><th>用途</th><th style="width:170px">凭据</th><th style="width:88px">状态</th><th style="width:110px" class="ops">操作</th></tr></thead><tbody>'
+    $('storeBox').innerHTML = wrap('<table><thead><tr><th style="width:190px">名称</th><th style="width:110px">分类</th><th style="width:150px">传输</th><th>用途</th><th style="width:165px">依赖</th><th style="width:150px">凭据</th><th style="width:82px">状态</th><th style="width:110px" class="ops">操作</th></tr></thead><tbody>'
       + rows.map(entry =>
         '<tr><td class="name">' + esc(entry.name) + '</td><td class="meta">' + esc(entry.category) + '</td>'
         + '<td class="meta">' + esc(entry.transport) + '</td><td class="wrap">' + clamp(entry.purpose) + '</td>'
+        + '<td class="meta clip" title="' + esc(entry.deps || '') + '">' + esc(entry.deps || '-') + '</td>'
         + '<td class="meta clip" title="' + esc(entry.creds || '') + '">' + esc(entry.creds || '-') + '</td>'
         + '<td class="status">' + (entry.installed ? stateBadge('ok', '已装') : stateBadge('warn', '未装')) + '</td>'
         + '<td class="ops">' + (entry.installed ? '<span class="muted">—</span>'
@@ -723,13 +731,18 @@
       + ' · ' + state.fingerprint
 
     await reloadScopeIndex()
-    const [skills, mcp, patches, plugins] = await Promise.all([
-      api('skills.all'), api('mcp.list'), api('patches.list'), api('plugins.verify'),
+    const [skills, mcp, registryStatus, patches, plugins] = await Promise.all([
+      api('skills.all'), api('mcp.list'), api('registry.status'), api('patches.list'), api('plugins.verify'),
     ])
     const skillRows = (skills.result && skills.result.skills) || []
     const archiveRows = skillRows.filter(row => !row.enabled)
-    const mcpData = mcp.result || {}
-    const mcpRows = mcpData.servers || []
+    // MCP 表以统一清单为准（一份数据）：这样不管作用域怎么变，条目都不会从列表里消失
+    const detail = new Map(((mcp.result && mcp.result.servers) || []).map(row => [row.name, row]))
+    const regRows = (registryStatus.result && registryStatus.result.mcp) || []
+    const mcpRows = regRows.length
+      ? regRows.map(row => ({ ...row, ...(detail.get(row.name) || {}), surfaces: row.surfaces, supported: row.supported, deps: row.deps || (detail.get(row.name) || {}).deps || '', binary: row.binary, binaryFound: row.binaryFound }))
+      : ((mcp.result && mcp.result.servers) || [])
+    const mcpData = { total: mcpRows.length, enabled: mcpRows.filter(row => row.enabled !== false).length }
     const patchRows = (patches.result && patches.result.patches) || []
     const pluginRows = (plugins.result && plugins.result.rows) || []
     const eff = state.effectsSummary || {}
@@ -776,17 +789,18 @@
 
     /* MCP */
     $('mcpSummary').textContent = '共 ' + (mcpData.total || 0) + ' 条 · 启用 ' + (mcpData.enabled || 0)
-      + '　（改作用域会自动同步到两端）'
+      + '　（作用域由条目自己声明，自动同步到对应端）'
     const probeCache = ((await api('mcp.probeCache')).result || {}).cache || {}
     $('mcpBox').innerHTML = (mcpRows.length ? '' : '<div class="audit ok"><div class="audit-head">'
-      + stateBadge('warn', '该 profile 还没有 MCP 配置')
+      + stateBadge('warn', '统一清单里还没有 MCP')
       + '<span class="muted">可以从另一个 profile 复制过来，或用上面的「添加」手工加一条</span>'
       + '<button class="ghost" data-op="mcp.copyFromProfile" data-name="dsh-tui">从 dsh-tui 复制</button>'
       + '</div></div>') + wrap('<table><thead><tr><th style="width:200px">名称</th><th style="width:150px">传输</th><th>目标</th>'
-      + '<th style="width:88px">状态</th><th style="width:210px">作用域</th><th style="width:120px">探活</th><th style="width:80px">凭据</th><th style="width:230px" class="ops">操作</th></tr></thead><tbody>'
+      + '<th style="width:150px">依赖</th><th style="width:88px">状态</th><th style="width:200px">作用域</th><th style="width:116px">探活</th><th style="width:76px">凭据</th><th style="width:230px" class="ops">操作</th></tr></thead><tbody>'
       + mcpRows.map(row =>
         '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.transport) + '</td>'
         + '<td class="mono clip" title="' + esc(row.target) + '">' + esc(row.target) + '</td>'
+        + '<td class="meta clip" title="' + esc((row.deps || '') + (row.binary ? '｜可执行文件：' + row.binary : '')) + '">' + depCell(row) + '</td>'
         + '<td class="status">' + (row.enabled ? stateBadge('ok', '启用') : stateBadge('warn', '停用')) + '</td>'
         + '<td>' + scopeToggles('mcp', row.name) + '</td>'
         + '<td class="status">' + (() => {

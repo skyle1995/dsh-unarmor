@@ -245,15 +245,29 @@ function readInstalled({ dshHome, profile }) {
   return Object.keys(manifest.dependencies || {})
 }
 
-/** 从插件目录装插件；不传 profiles 就装到所有存在的端（一份清单，两端可用）。 */
+/**
+ * 从插件目录装插件。
+ * 装到哪几端由**插件自己声明**：package.json 的 `dshc.surfaces`（目录里已带过来），
+ * 没声明就两端都装。调用方传 profiles 只能收窄，不能扩到插件不支持的端。
+ */
 export async function installPlugin({ dshHome }, { name, profile, profiles, spec } = {}) {
   if (!name) return { ok: false, error: '缺插件名' }
-  const targets = (profiles && profiles.length ? profiles : (profile ? [profile] : listSurfaces()))
+  const data0 = readJsonFile(path.join(catalogDir({ dshHome }), 'plugins.json'))
+  const declared = (data0?.plugins || []).find(item => item.name === name)?.surfaces
+  const allowed = (Array.isArray(declared) && declared.length ? declared : listSurfaces())
+    .filter(item => listSurfaces().includes(item))
+  const wanted = (profiles && profiles.length ? profiles : (profile ? [profile] : allowed))
+    .filter(item => listSurfaces().includes(item))
+  const outside = wanted.filter(item => !allowed.includes(item))
+  if (outside.length) {
+    return { ok: false, name, profile: wanted[0], error: `${name} 只支持 ${allowed.join(' / ')}，不能装到 ${outside.join(' / ')}` }
+  }
+  const targets = wanted
     .filter(item => existsSync(path.join(dshHome, 'profiles', item, 'package.json')))
-  if (!targets.length) return { ok: false, error: '没有可安装的端' }
+  if (!targets.length) return { ok: false, error: `没有可安装的端（${name} 支持 ${allowed.join(' / ')}）` }
   if (targets.length > 1) {
     const results = []
-    for (const target of targets) results.push(await installPlugin({ dshHome }, { name, profile: target, spec }))
+    for (const target of targets) results.push(await installPlugin({ dshHome }, { name, profile: target, spec, profiles: [target] }))
     return {
       ok: results.every(item => item.ok),
       name,
@@ -271,7 +285,8 @@ export async function installPlugin({ dshHome }, { name, profile, profiles, spec
     if (!entry.rel) return { ok: false, name, profile: targets[0], error: `${name} 缺少 rel 路径，无法从仓库安装` }
     target = `${STORE_GH_SPEC}#path:/${entry.rel}`
   }
-  return pluginsOps.install({ dshHome, env: process.env }, { name: target, profile: targets[0] })
+  const result = await pluginsOps.install({ dshHome, env: process.env }, { name: target, profile: targets[0] })
+  return { ...result, surfaces: allowed.filter(item => targets.includes(item)) }
 }
 
 /** 把商店仓里的 catalog/*.json 导进缓存（一次同步齐活）。 */

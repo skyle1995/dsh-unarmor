@@ -28,6 +28,18 @@ const ctx = makeContext({ env: process.env, dshHome: args.dshHome, profile: args
 const { server } = createDshcServer({ ctx, host: args.host, port: args.port })
 server.listen(args.port, args.host)
 
+/**
+ * 兜底：daemon 是面板的唯一后端，任何一个 op 里漏掉的异常都不该让整条服务消失
+ * （踩过：探活一个立刻退出的子进程，EPIPE 掀翻进程，面板直接"连不上 daemon"）。
+ * 记下来继续跑，真正的 bug 仍能从日志里看到。
+ */
+process.on('uncaughtException', error => {
+  console.error('[dshc] 未捕获异常（已兜住，服务继续）:', error?.stack || error)
+})
+process.on('unhandledRejection', reason => {
+  console.error('[dshc] 未处理的 Promise 拒绝（已兜住，服务继续）:', reason?.stack || reason)
+})
+
 const shutdown = signal => {
   console.log(`[dshc] 收到 ${signal}，关闭 daemon`)
   server.close(() => process.exit(0))

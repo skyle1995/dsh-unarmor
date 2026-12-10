@@ -81,3 +81,18 @@ test('竞品基线：74 条、各层计数自洽且去重', () => {
   assert.equal(sum, 74)
   assert.equal(summary.counts.config + summary.counts.runtime + summary.counts.patch, 38)
 })
+
+test('stdio 探活：子进程立刻退出也不能把进程带走（EPIPE）', async () => {
+  const { probeServer } = await import('../packages/core/src/engine/mcp-probe.mjs')
+  // /bin/true 会读完就退出；以前写 stdin 触发 EPIPE，未处理会直接掀翻调用方进程
+  const result = await probeServer({ serverName: 'quick-exit', transport: 'stdio', command: '/bin/true' }, { timeout: 5000 })
+  assert.equal(result.ok, false, '握手不会成功')
+  assert.ok(['exit', 'timeout', 'spawn'].includes(result.stage), `应正常收尾，实际 stage=${result.stage}`)
+})
+
+test('stdio 探活：命令不存在时给 spawn 错误而不是崩', async () => {
+  const { probeServer } = await import('../packages/core/src/engine/mcp-probe.mjs')
+  const result = await probeServer({ serverName: 'nope', transport: 'stdio', command: '/definitely/not/here' }, { timeout: 5000 })
+  assert.equal(result.ok, false)
+  assert.equal(result.stage, 'spawn')
+})

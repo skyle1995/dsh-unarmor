@@ -61,9 +61,12 @@ export function writeConfig({ dshHome, profile }, { version, servers }) {
 }
 
 /** 脱敏后的清单。 */
-export function list({ dshHome, profile }) {
+export function list({ dshHome, profile, env = process.env }) {
   const { file, servers } = readConfig({ dshHome, profile })
   const secrets = readJson(path.join(dshHome, 'mcp-secrets.json')) || {}
+  // 商店目录里的"运行前提"（npx xxx / uvx xxx / 本地服务…），按名字对上就带上
+  const catalog = readJson(path.join(dshHome, 'dshc', 'catalog-cache', 'mcp.json')) || {}
+  const depsByName = new Map((catalog.servers || []).map(item => [item.name, String(item.deps || '')]))
   const rows = servers.map(server => {
     const own = secrets[String(server.serverName || '')] || {}
     const headerKeys = new Set([...Object.keys(server.headers || {}), ...Object.keys(own.headers || {})])
@@ -77,6 +80,10 @@ export function list({ dshHome, profile }) {
     enabled: server.disabled !== true,
     claude: server.claude !== false,
     note: String(server.note || ''),
+      // 依赖：目录里写的说明 + 真正要跑的那个可执行文件在不在本机
+      deps: depsByName.get(String(server.serverName || '')) || '',
+      binary: requiredBinary(server),
+      binaryFound: hasBinary(requiredBinary(server), { env }),
       headerCount: headerKeys.size,
       envCount: envKeys.size,
       secretCount: Object.keys(own.headers || {}).length + Object.keys(own.env || {}).length,
@@ -165,6 +172,54 @@ export function findMcpQuiet({ env = process.env } = {}) {
   if (home) candidates.push(path.join(home, '.local', 'bin', 'mcp-quiet'))
   if (env.DSHC_MCP_QUIET) candidates.unshift(env.DSHC_MCP_QUIET)
   return candidates.find(candidate => { try { return existsSync(candidate) } catch { return false } }) || ''
+}
+
+/**
+ * 这条 MCP 跑起来真正需要哪个可执行文件（用于"本机有没有"的检查）。
+ * 只拆一层包装：mcp-quiet <名字> <命令…>、cmd /c、wsl.exe … 都是外壳，
+ * 真正要装的是里面的那个（npx / uvx / docker / 自己的脚本）。
+ * @param {{command?:string, args?:string[], transport?:string}} config
+ * @returns {string} 可执行文件名；http 传输返回空串
+ */
+export function requiredBinary(config = {}) {
+  if (config.transport !== 'stdio' && config.url) return ''
+  const command = String(config.command || '')
+  const base = path.basename(command)
+  const args = (Array.isArray(config.args) ? config.args : []).map(item => String(item))
+  if (!base) return ''
+  // 写的是完整路径就原样返回（跨平台路径也能直接 existsSync），只拆一层外壳
+  const asIs = value => {
+    const text = String(value || '').trim().replace(/^["']|["']$/g, '')
+    if (!text) return ''
+    return /[/\\]/.test(text) ? text : path.basename(text)
+  }
+  if (/^mcp-quiet(\.cmd|\.exe)?$/i.test(base)) return asIs(args[1]) || base
+  if (/^cmd(\.exe)?$/i.test(base)) {
+    const i = args.findIndex(item => item === '/c' || item === '/C')
+    return i >= 0 ? (asIs(args[i + 1]) || base) : base
+  }
+  if (/^wsl(\.exe)?$/i.test(base)) {
+    const start = args.findIndex(item => item === '--')
+    const rest = (start >= 0 ? args.slice(start + 1) : args).filter(item => !item.startsWith('-'))
+    return asIs(rest[0]) || base
+  }
+  return asIs(command) || base
+}
+
+/**
+ * 本机有没有这个可执行文件（PATH + ~/.local/bin，Windows 额外看 .exe/.cmd）。
+ * @param {string} binary - 可执行文件名
+ * @param {{ env?: object }} [options]
+ * @returns {boolean}
+ */
+export function hasBinary(binary, { env = process.env } = {}) {
+  if (!binary) return true
+  if (binary.includes('/') || binary.includes('\\')) return existsSync(binary)
+  const dirs = String(env.PATH || env.Path || '').split(path.delimiter).filter(Boolean)
+  const home = env.HOME || env.USERPROFILE || ''
+  if (home) dirs.push(path.join(home, '.local', 'bin'))
+  const exts = process.platform === 'win32' ? ['', '.exe', '.cmd', '.bat'] : ['']
+  return dirs.some(dir => exts.some(ext => { try { return existsSync(path.join(dir, binary + ext)) } catch { return false } }))
 }
 
 const STDIO_KEYS = new Set(['serverName', 'transport', 'command', 'args', 'env', 'cwd', 'disabled', 'claude', 'note'])

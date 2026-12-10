@@ -4,9 +4,26 @@
   "description": "解甲（dshc）TUI 面板：/dshc 打开全屏菜单，操作与 Web 面板同一套 daemon API",
   "type": "module",
   "main": "./lib/index.js",
-  "exports": { ".": "./lib/index.js" },
-  "files": ["lib", "cordis.patch.yml", "README.md"],
+  "exports": {
+    ".": "./lib/index.js"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md"
+  ],
   "license": "MIT",
-  "engines": { "node": ">=22.13" },
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshc": {
+    "surfaces": [
+      "tui"
+    ]
+  }
 }

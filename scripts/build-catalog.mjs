@@ -179,13 +179,20 @@ let pluginCount = 0
       const name = meta.name || entry
       if (seen.has(name) || PLUGIN_EXCLUDE.has(name)) continue
       seen.add(name)
-      // rel：相对商店仓根的路径（换机器也能解析）；spec：本机绝对路径
+      // rel：相对商店仓根的路径（换机器也能解析）；安装时从 git 克隆里取
       const rel = `plugins/${entry}`
+      // surfaces：作用域由插件自己在 package.json 的 dshc.surfaces 里声明，
+      // 没写就是两端都支持；写了就按它来（比如底栏插件=tui、浏览器半区插件=web）。
+      const declared = meta?.dshc?.surfaces
+      const surfaces = (Array.isArray(declared) ? declared : ['tui', 'web'])
+        .map(item => String(item).trim())
+        .filter(item => item === 'tui' || item === 'web')
       plugins.push({
         name,
         version: meta.version || '',
         description: String(meta.description || '').replace(/\s+/g, ' ').slice(0, 240),
-        rel,                                    // 相对商店仓的路径；安装时从 git 克隆里取
+        rel,
+        surfaces: surfaces.length ? surfaces : ['tui', 'web'],
       })
     }
   }
