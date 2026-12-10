@@ -118,17 +118,27 @@ version = 1
   `引擎 <包名> <版本>`；需要指定时用 `DSHC_PURGE_BIN`。M1 做输出对齐时按这个口径核对。
 - **偏差**：事件流用 SSE（零依赖）而不是 WS；需要双向推送时再补 WS 通道。
 
+### 竞品借鉴（2026-12-11 调研）
+详见 [`RESEARCH-jailbreak-plugins.md`](./RESEARCH-jailbreak-plugins.md)。已确认要吸收的三块：
+
+- **插件体检**：依赖 / `dsh.profile.bundles` / `cordis insert` 三项分开报（两个主流项目都踩过"装了不加载"）；
+  所有 op 的错误带 `stage`（mount / match / emit），前端按 stage 给建议。
+- **破甲四态 + 漂移**：`applied / pending / drifted / carrier_missing` 四态；
+  锚点覆盖走 daemon 单一来源；写操作 fail-closed（原子写 + 失败回滚计数 + `baseline_lost` 单列）。
+- **注入通道互斥**：配置里 `injection = patch | fetch | none`，UI 禁止两边同开；
+  另提供"当前注入装配快照"视图（分段 + 体积），不用抓包。
+
 ### M1 — CLI 走 daemon（输出不变）
 - [ ] `dshc status` 优先走 `/api/state`，daemon 不可达时降级直连 core
 - [ ] `dshc purge status` 同形迁移
 - 验收：与现仓库 `dshc status` 逐行对比一致
 
-### M2 — TUI 客户端化
+### M2 — TUI 客户端化（含破甲四态）
 - [ ] 菜单由 `/api/schema` 生成
 - [ ] 多开 5 个 TUI，daemon 侧 `purge --status` 只跑一次（缓存 TTL）
 - 验收：`ps` 里不出现 N 份探测进程
 
-### M3 — Web SPA（只读 → 写）
+### M3 — Web SPA（只读 → 写，含注入通道互斥与装配快照）
 - [ ] 静态页 + `/api/state` 渲染（宿主/破甲/插件/能力矩阵）
 - [ ] 写操作（purge apply/revert、插件安装）走同一 op 表
 - 验收：浏览器与 TUI 状态实时一致
