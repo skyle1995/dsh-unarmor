@@ -66,7 +66,7 @@ test('MCP 凭据：面板能看来源、缺变量、并写入密钥文件', () =
   assert.ok(PANEL_JS.includes('mcp.credentials'), '需要凭据视图 op')
   assert.ok(PANEL_JS.includes('mcp.secretSet'), '需要写入密钥 op')
   assert.ok(PANEL_JS.includes('mcp.secretRemove'), '需要删除密钥 op')
-  assert.ok(PANEL_JS.includes('缺失（整条会跳过）'), '要提示占位符缺失后果')
+  assert.ok(PANEL_JS.includes('整条会跳过'), '要提示占位符缺失后果')
   assert.ok(PANEL_JS.includes("title: '凭据 · '"), '凭据面板应为弹窗')
 })
 
@@ -74,7 +74,9 @@ test('技能页显示说明列（并做两行截断）', () => {
   assert.ok(PANEL_JS.includes('SKILL.md 里没有说明'), '缺说明时要有占位提示')
   assert.ok(PANEL_JS.includes('clamp('), '长文本要截断')
   assert.ok(PANEL_HTML.includes('.clamp{'), 'clamp 样式必须在（td 上 max-height 无效）')
-  assert.ok(PANEL_JS.includes("row.manifest ? badge('ok')"), '没有 SKILL.md 时应提示无清单')
+  assert.ok(PANEL_JS.includes("stateBadge('warn', '无清单')"), '没有 SKILL.md 时应提示无清单')
+  assert.ok(PANEL_JS.includes('stateBadge'), '状态用单徽章（颜色表级别、文字表状态）')
+  assert.equal(/badge\('ok'\) \+ ' /.test(PANEL_JS), false, '不应再出现 "ok + 文字" 的重复显示')
 })
 
 test('MCP 凭据迁移与明文开关都在面板上', () => {

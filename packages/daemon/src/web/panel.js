@@ -10,6 +10,13 @@
         : (level === 'error' || level === 'none') ? 'err' : 'info'
     return '<span class="badge b-' + kind + '">' + esc(level) + '</span>'
   }
+  /** 状态徽章：颜色表级别，文字直接写状态（避免 "ok 启用" 这种重复） */
+  const stateBadge = (level, text) => {
+    const kind = (level === 'ok' || level === 'full') ? 'ok'
+      : (level === 'warn' || level === 'partial') ? 'warn'
+        : (level === 'error' || level === 'none') ? 'err' : 'info'
+    return '<span class="badge b-' + kind + '">' + esc(text) + '</span>'
+  }
   const wrap = html => '<div class="table-wrap">' + html + '</div>'
   const empty = text => '<div class="table-wrap"><div class="empty">' + esc(text) + '</div></div>'
   /** 表格里的长文本：截到 n 行，hover 看全文 */
@@ -170,7 +177,7 @@
     const cell = (item, field) =>
       '<tr><td class="mono">' + esc(item.key) + '</td>'
       + '<td class="mono' + (revealPlain ? '' : ' muted') + '">' + esc(revealPlain ? (item.plain || '') : item.masked) + '</td>'
-      + '<td>' + (item.from === 'secrets' ? badge('ok') + ' 密钥文件' : badge('info') + ' 内联') + '</td>'
+      + '<td>' + (item.from === 'secrets' ? stateBadge('ok', '密钥文件') : stateBadge('info', '内联')) + '</td>'
       + '<td class="ops"><button class="ghost danger" data-op="mcp.secretRemove" data-name="' + esc(name)
       + '" data-field="' + field + '" data-key="' + esc(item.key) + '">删除</button></td></tr>'
     const section = (title, list, field) => list.length
@@ -190,7 +197,7 @@
         ? '<h4>环境变量占位符</h4>' + wrap('<table><thead><tr><th>变量</th><th>字段</th><th>来源</th><th>状态</th></tr></thead><tbody>'
           + row.placeholders.map(item => '<tr><td class="mono">${' + esc(item.variable) + '}</td>'
             + '<td class="meta">' + esc(item.field + '.' + item.key) + '</td><td class="meta">' + esc(item.source) + '</td>'
-            + '<td>' + (item.set ? badge('ok') + ' 已设置' : badge('error') + ' 缺失（整条会跳过）') + '</td></tr>').join('')
+            + '<td>' + (item.set ? stateBadge('ok', '已设置') : stateBadge('error', '缺失·整条会跳过')) + '</td></tr>').join('')
           + '</tbody></table>')
         : '')
       + '<h4>写入 / 覆盖凭据（写到 mcp-secrets.json）</h4>'
@@ -320,8 +327,8 @@
             + '<td class="wrap' + (row.description ? '' : ' muted') + '">' + clamp(row.description || '（SKILL.md 里没有说明）') + '</td>'
             + '<td class="meta">' + (row.kind === 'archived' ? '已归档' : row.kind === 'link' ? '链接' : '目录') + '</td>'
             + '<td class="status">' + (row.enabled
-              ? (row.broken ? badge('error') + ' 断链' : (row.manifest ? badge('ok') + ' 启用' : badge('warn') + ' 无清单'))
-              : badge('warn') + ' 停用') + '</td>'
+              ? (row.broken ? stateBadge('error', '断链') : (row.manifest ? stateBadge('ok', '启用') : stateBadge('warn', '无清单')))
+              : stateBadge('warn', '停用')) + '</td>'
             + '<td class="ops">'
             + (row.enabled
               ? '<button class="ghost" data-op="skills.disable" data-name="' + esc(row.name) + '">停用</button> '
@@ -358,15 +365,16 @@
       (!category || entry.category === category)
       && (!keyword || (entry.name + ' ' + entry.purpose).toLowerCase().includes(keyword)))
     if (!rows.length) { $('storeBox').innerHTML = empty('没有匹配的条目'); return }
-    $('storeBox').innerHTML = wrap('<table><thead><tr><th>名称</th><th>分类</th><th>传输</th><th>用途</th><th>凭据</th><th>操作</th></tr></thead><tbody>'
+    $('storeBox').innerHTML = wrap('<table><thead><tr><th style="width:190px">名称</th><th style="width:110px">分类</th><th style="width:150px">传输</th><th>用途</th><th style="width:170px">凭据</th><th style="width:88px">状态</th><th style="width:110px" class="ops">操作</th></tr></thead><tbody>'
       + rows.map(entry =>
         '<tr><td class="name">' + esc(entry.name) + '</td><td class="meta">' + esc(entry.category) + '</td>'
         + '<td class="meta">' + esc(entry.transport) + '</td><td class="wrap">' + clamp(entry.purpose) + '</td>'
         + '<td class="meta clip" title="' + esc(entry.creds || '') + '">' + esc(entry.creds || '-') + '</td>'
-        + '<td class="ops"><span class="nowrap">' + (entry.installed ? badge('ok') + ' 已装'
+        + '<td class="status">' + (entry.installed ? stateBadge('ok', '已装') : stateBadge('warn', '未装')) + '</td>'
+        + '<td class="ops">' + (entry.installed ? '<span class="muted">—</span>'
           : (entry.installable
             ? '<button class="ghost" data-op="catalog.mcp.install" data-name="' + esc(entry.name) + '">安装</button>'
-            : '<span class="muted">需手工配置</span>')) + '</span></td></tr>').join('')
+            : '<span class="muted">需手工配置</span>')) + '</td></tr>').join('')
       + '</tbody></table>')
   }
 
@@ -383,12 +391,13 @@
     const keyword = $('skillFilter').value.trim().toLowerCase()
     const rows = skillStoreCache.filter(entry => !keyword || (entry.name + ' ' + entry.description).toLowerCase().includes(keyword))
     if (!rows.length) { $('skillStoreBox').innerHTML = empty('没有匹配的技能'); return }
-    $('skillStoreBox').innerHTML = wrap('<table><thead><tr><th>技能</th><th>说明</th><th>状态</th><th>操作</th></tr></thead><tbody>'
+    $('skillStoreBox').innerHTML = wrap('<table><thead><tr><th style="width:210px">技能</th><th>说明</th>'
+      + '<th style="width:96px">状态</th><th style="width:110px" class="ops">操作</th></tr></thead><tbody>'
       + rows.map(entry =>
         '<tr><td class="name">' + esc(entry.name) + '</td><td class="wrap">' + clamp(entry.description) + '</td>'
-        + '<td class="ops"><span class="nowrap">' + (entry.installed ? badge('ok') + ' 已装'
-          : (entry.sourceExists ? badge('warn') + ' 未装' : badge('err') + ' 源缺失')) + '</td>'
-        + '<td>' + (entry.installed ? '<span class="muted">—</span>'
+        + '<td class="status">' + (entry.installed ? stateBadge('ok', '已装')
+          : (entry.sourceExists ? stateBadge('warn', '未装') : stateBadge('err', '源缺失'))) + '</td>'
+        + '<td class="ops">' + (entry.installed ? '<span class="muted">—</span>'
           : (entry.sourceExists
             ? '<button class="ghost" data-op="catalog.skills.install" data-name="' + esc(entry.name) + '">安装</button>'
             : '<span class="muted">需先同步源</span>')) + '</td></tr>').join('')
@@ -460,7 +469,7 @@
       + mcpRows.map(row =>
         '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.transport) + '</td>'
         + '<td class="mono clip" title="' + esc(row.target) + '">' + esc(row.target) + '</td>'
-        + '<td class="status">' + (row.enabled ? badge('ok') + ' 启用' : badge('warn') + ' 停用') + '</td>'
+        + '<td class="status">' + (row.enabled ? stateBadge('ok', '启用') : stateBadge('warn', '停用')) + '</td>'
         + '<td class="meta">' + (row.hasSecret ? 'h' + row.headerCount + ' / e' + row.envCount : '—') + '</td>'
         + '<td class="ops"><button class="ghost" data-op="mcp.setEnabled" data-name="' + esc(row.name) + '" data-enabled="' + (row.enabled ? 'false' : 'true') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
         + '<button class="ghost" data-op="mcp.credentials" data-name="' + esc(row.name) + '">凭据</button> '
@@ -469,10 +478,13 @@
       + '</tbody></table>')
 
     /* 补丁 */
-    $('patchesBox').innerHTML = wrap('<table><thead><tr><th>补丁</th><th>状态</th><th>说明</th></tr></thead><tbody>'
+    $('patchesBox').innerHTML = wrap('<table><thead><tr><th style="width:300px">补丁</th><th style="width:96px">状态</th><th>说明</th></tr></thead><tbody>'
       + patchRows.map(row =>
         '<tr><td class="name">' + esc(row.id) + '</td>'
-        + '<td>' + badge(row.state === 'applied' ? 'ok' : row.state === 'ready' ? 'info' : 'err') + ' ' + esc(row.state) + '</td>'
+        + '<td class="status">' + stateBadge(
+          row.state === 'applied' ? 'ok' : row.state === 'ready' ? 'info' : 'err',
+          { applied: '已应用', ready: '可打', drifted: '漂移', 'file-missing': '文件缺失', unreadable: '不可读', ambiguous: '有歧义' }[row.state] || row.state,
+        ) + '</td>'
         + '<td class="wrap muted">' + esc(row.detail) + '</td></tr>').join('')
       + '</tbody></table>')
 
