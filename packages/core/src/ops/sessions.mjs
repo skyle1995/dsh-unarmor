@@ -15,6 +15,7 @@
  */
 import path from 'node:path'
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { zstdDecompressSync } from 'node:zlib'
 
 const SESSION_FILE = 'session.v4.jsonl.zstd'
@@ -35,6 +36,12 @@ export function projcacheDir({ dshHome } = {}) {
 export function archiveRoot({ dshHome } = {}) {
   const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
   return path.join(home, 'dshc', 'sessions-archive')
+}
+
+/** 回收站：删除不是真删，先整体挪到这里，留证据可找回。 */
+export function trashRoot({ dshHome } = {}) {
+  const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
+  return path.join(home, 'dshc', 'sessions-trash')
 }
 
 export function metaFile({ dshHome } = {}) {
@@ -77,6 +84,35 @@ function isLive(lockFile) {
     const stat = statSync(lockFile)
     return Date.now() - stat.mtimeMs < 120_000
   } catch { return false }
+}
+
+/** 会话 id 归一：workspace 记账里有的带 session- 前缀、有的不带。 */
+export function normalizeId(id) {
+  return String(id || '').replace(/^session-/, '')
+}
+
+/** workspace 记账文件。 */
+export function workspaceFile({ dshHome } = {}) {
+  const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
+  return path.join(home, 'storages', 'workspace.json')
+}
+
+/**
+ * 读 dsh 的工作区分组（workspaces 表：id → {path,title,sessionIds}）。
+ * @param {{ dshHome?: string }} ctx
+ * @returns {{ list: Array<{id:string,title:string,path:string,sessionIds:string[]}>, bySession: Map<string,string> }}
+ */
+export function readWorkspaces({ dshHome } = {}) {
+  let table = {}
+  try { table = JSON.parse(readFileSync(workspaceFile({ dshHome }), 'utf8'))?.tables?.workspaces || {} } catch { /* 没记过 */ }
+  const list = []
+  const bySession = new Map()
+  for (const [id, record] of Object.entries(table)) {
+    const sessionIds = (record?.sessionIds || []).map(String)
+    list.push({ id, title: String(record?.title || ''), path: String(record?.path || ''), sessionIds })
+    for (const sid of sessionIds) bySession.set(normalizeId(sid), id)
+  }
+  return { list, bySession }
 }
 
 /** 读某会话的投影缓存（标题、轮数、最后提问时间）。 */
@@ -129,9 +165,41 @@ export function messagesOf(events = []) {
   return out
 }
 
+/**
+ * 有没有正在运行的 dsh 进程。
+ * 为什么要查：会话仓归正在跑的宿主所有。我们在它眼皮底下挪目录，
+ * 它会把"对不上账"的目录当垃圾清掉——真发生过：归档再还原，20 条被它删了。
+ * @returns {{ running: boolean, processes: string[] }}
+ */
+export function runningHosts({ env = process.env } = {}) {
+  if (env.DSHC_SKIP_HOST_GUARD === '1') return { running: false, processes: [] }   // 仅测试用
+  try {
+    const out = execFileSync('ps', ['-eo', 'args'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    const processes = out.split('\n').map(line => line.trim())
+      .filter(line => line && !line.includes('dshc-daemon') && !line.includes('grep'))
+      .filter(line => /(?:^|\/)(dsh-tui|dsh-tui\.js|host-entry\.js)\b/.test(line) || /--profile (?:dsh-tui|web)\b/.test(line))
+    return { running: processes.length > 0, processes: processes.slice(0, 3) }
+  } catch { return { running: false, processes: [] } }
+}
+
+/**
+ * 动会话前的闸门：有 dsh 在跑就直接拒绝。
+ * @returns {{ ok: boolean, error?: string }}
+ */
+function guardHosts(env) {
+  const hosts = runningHosts({ env })
+  if (!hosts.running) return { ok: true }
+  return {
+    ok: false,
+    error: '有 dsh 正在运行，会话仓归它管：先关掉 dsh（TUI / Web）再来归档或删除，否则文件会被它清掉',
+  }
+}
+
 /** 扫描所有会话（含归档区），返回扁平列表。 */
 export function list({ dshHome } = {}) {
   const meta = readMeta({ dshHome })
+  const workspaces = readWorkspaces({ dshHome })
+  const workspaceById = new Map(workspaces.list.map(item => [item.id, item]))
   const rows = []
 
   const walk = (root, archived) => {
@@ -141,7 +209,7 @@ export function list({ dshHome } = {}) {
       let entries = []
       try { entries = readdirSync(projectDir) } catch { continue }
       for (const entry of entries) {
-        if (!entry.startsWith('session-')) continue
+        // 目录名两种都见过：session-<uuid> 和裸 <uuid>；认有正文文件的那种
         const dir = path.join(projectDir, entry)
         const file = path.join(dir, SESSION_FILE)
         if (!existsSync(file)) continue
@@ -155,7 +223,8 @@ export function list({ dshHome } = {}) {
         rows.push({
           id,
           dir,
-          archived,
+          archived: archived === 'archived',
+          trash: archived === 'trash',
           cwd: String(header?.cwd || decodeSegment(projectSlug)),
           createdAt: Number(header?.createdAt || 0),
           updatedAt: stat.mtimeMs,
@@ -165,15 +234,25 @@ export function list({ dshHome } = {}) {
           lastPromptAt: projection.lastPromptAt,
           locked: isLive(path.join(dir, LOCK_FILE)),
           unreadable: parsed === null,
+          workspace: workspaceById.get(workspaces.bySession.get(normalizeId(id))) || null,
         })
       }
     }
   }
 
   walk(sessionsRoot({ dshHome }), false)
-  walk(archiveRoot({ dshHome }), true)
+  walk(archiveRoot({ dshHome }), 'archived')
+  walk(trashRoot({ dshHome }), 'trash')
   rows.sort((a, b) => (b.lastPromptAt || b.updatedAt) - (a.lastPromptAt || a.updatedAt))
-  return { total: rows.length, active: rows.filter(row => !row.archived).length, archived: rows.filter(row => row.archived).length, sessions: rows }
+  return {
+    total: rows.length,
+    active: rows.filter(row => !row.archived && !row.trash).length,
+    archived: rows.filter(row => row.archived).length,
+    trash: rows.filter(row => row.trash).length,
+    workspaces: workspaces.list,
+    hosts: runningHosts(),          // 有 dsh 在跑时，归档/删除会被拒绝，面板要提示
+    sessions: rows,
+  }
 }
 
 /** 找某个会话的行（归档区与活跃区都找）。 */
@@ -210,7 +289,9 @@ export function rename({ dshHome } = {}, { id, title } = {}) {
 }
 
 /** 归档：把会话目录挪到我们的归档区（dsh 就看不见了）。 */
-export function archive({ dshHome } = {}, { id } = {}) {
+export function archive({ dshHome, env = process.env } = {}, { id } = {}) {
+  const gate = guardHosts(env)
+  if (!gate.ok) return { ok: false, error: gate.error }
   const row = locate({ dshHome, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
   if (row.archived) return { ok: false, error: '这个会话已经在归档里了' }
@@ -222,7 +303,9 @@ export function archive({ dshHome } = {}, { id } = {}) {
 }
 
 /** 还原：从归档区挪回原项目目录。 */
-export function restore({ dshHome } = {}, { id } = {}) {
+export function restore({ dshHome, env = process.env } = {}, { id } = {}) {
+  const gate = guardHosts(env)
+  if (!gate.ok) return { ok: false, error: gate.error }
   const row = locate({ dshHome, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
   if (!row.archived) return { ok: false, error: '这个会话不在归档里' }
@@ -235,15 +318,51 @@ export function restore({ dshHome } = {}, { id } = {}) {
 }
 
 /** 删除：真删目录 + 投影缓存。 */
-export function remove({ dshHome } = {}, { id } = {}) {
+export function remove({ dshHome, env = process.env } = {}, { id } = {}) {
+  const gate = guardHosts(env)
+  if (!gate.ok) return { ok: false, error: gate.error }
   const row = locate({ dshHome, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
   if (row.locked) return { ok: false, error: '该会话可能正在使用（有 session.lock），先在 dsh 里关掉它' }
-  try { rmSync(row.dir, { recursive: true, force: true }) } catch (error) { return { ok: false, error: `删除失败：${error?.message || error}` } }
+  // 先挪进回收站（不直接 rm）：会话说没就没过，得留条后路
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const to = path.join(trashRoot({ dshHome }), stamp, path.basename(path.dirname(row.dir)), path.basename(row.dir))
+  try {
+    mkdirSync(path.dirname(to), { recursive: true })
+    renameSync(row.dir, to)
+  } catch (error) {
+    return { ok: false, error: `移入回收站失败：${error?.message || error}` }
+  }
   try { rmSync(path.join(projcacheDir({ dshHome }), `${row.id}.json`), { force: true }) } catch { /* 缓存没有就算了 */ }
   const meta = readMeta({ dshHome })
   if (meta[row.id]) { delete meta[row.id]; writeMeta({ dshHome }, meta) }
-  return { ok: true, id: row.id, removed: row.dir, warn: 'dsh 的 workspace 记账里可能留一条空记录（宿主侧才清得掉）' }
+  return {
+    ok: true,
+    id: row.id,
+    movedTo: to,
+    warn: '会话已移入回收站（~/.dsh/dshc/sessions-trash/），需要时能手工找回；dsh 的 workspace 记账里可能留一条空记录',
+  }
+}
+
+/**
+ * 批量操作：一次处理多条（归档 / 还原 / 删除）。
+ * @param {{ dshHome?: string }} ctx
+ * @param {{ action: 'archive'|'restore'|'remove', ids: string[] }} args
+ * @returns {{ ok: boolean, action: string, done: string[], failed: Array<{id:string, error:string}> }}
+ */
+export function batch(ctx, { action, ids } = {}) {
+  const list0 = Array.isArray(ids) ? ids.map(String).filter(Boolean) : []
+  if (!list0.length) return { ok: false, action, done: [], failed: [], error: '没有选中任何会话' }
+  const runner = action === 'archive' ? archive : action === 'restore' ? restore : action === 'remove' ? remove : null
+  if (!runner) return { ok: false, action, done: [], failed: [], error: `不支持的批量操作：${action}` }
+  const done = []
+  const failed = []
+  for (const id of list0) {
+    const result = runner(ctx, { id })
+    if (result.ok) done.push(id)
+    else failed.push({ id, error: result.error })
+  }
+  return { ok: failed.length === 0, action, done, failed }
 }
 
 /** 导出成 Markdown（贴给别人看/存档）。 */

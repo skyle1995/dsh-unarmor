@@ -39,6 +39,7 @@ export const HANDLERS = {
   'sessions.restore': (ctx, args = {}) => sessionsOps.restore({ dshHome: ctx.dshHome }, args),
   'sessions.remove': (ctx, args = {}) => sessionsOps.remove({ dshHome: ctx.dshHome }, args),
   'sessions.export': (ctx, args = {}) => sessionsOps.exportMarkdown({ dshHome: ctx.dshHome }, args),
+  'sessions.batch': (ctx, args = {}) => sessionsOps.batch({ dshHome: ctx.dshHome }, args),
   'engine.livecheck': async (ctx, args = {}) => {
     if (!args.auto) return livecheck({ dshHome: ctx.dshHome, env: ctx.env }, args)
     const started = Date.now()

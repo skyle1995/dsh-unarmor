@@ -260,3 +260,28 @@ test('会话页：列表 + 查看/改名/导出/归档/删除', () => {
   assert.ok(PANEL_JS.includes("api('sessions.list'"), '读会话列表')
   assert.ok(PANEL_JS.includes("'sessions.remove'"), '删除走 op')
 })
+
+test('会话页：多选（勾选/全选/按组选）+ 批量归档/还原/删除 + 工作区分组', () => {
+  assert.ok(PANEL_HTML.includes('id="sessionAllActive"'), '全选当前列表')
+  assert.ok(PANEL_HTML.includes('id="sessionGroup"'), '按工作区分组开关')
+  assert.ok(PANEL_HTML.includes('id="sessionBatchArchive"'), '批量归档')
+  assert.ok(PANEL_HTML.includes('id="sessionBatchRestore"'), '批量还原')
+  assert.ok(PANEL_HTML.includes('id="sessionBatchRemove"'), '批量删除')
+  assert.ok(PANEL_JS.includes('sess.pick"'), '行内勾选框')
+  assert.ok(PANEL_JS.includes('sess.pickGroup'), '按组选')
+  assert.ok(PANEL_JS.includes("api('sessions.batch'"), '批量走 op')
+  assert.ok(PANEL_JS.includes('const groupOf'), '分组键（工作区，缺省按目录）')
+})
+
+test('会话选择：批量栏全选 / 表头全选 / 单条勾选 都走同一个选中集', () => {
+  assert.ok(PANEL_JS.includes('function toggleAll'), '统一的切换逻辑')
+  assert.ok(PANEL_JS.includes('sessionAllActive: () => toggleAll'), '批量栏全选接上了')
+  assert.ok(PANEL_JS.includes('header.indeterminate'), '表头半选状态')
+  assert.ok(PANEL_JS.includes("sync('sessionAllActive'"), '批量栏勾选框跟选中集同步')
+})
+
+test('宿主在跑时禁用会挪文件的按钮，并给出原因', () => {
+  assert.ok(PANEL_HTML.includes('id="sessionHostHint"'), '要有宿主提示位')
+  assert.ok(PANEL_JS.includes('el.disabled = hostsRunning'), '禁用归档/删除')
+  assert.ok(PANEL_JS.includes('先关掉正在运行的 dsh'), '要说清怎么解决')
+})

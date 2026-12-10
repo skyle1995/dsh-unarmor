@@ -33,6 +33,7 @@ export const OPS = [
   { name: 'sessions.archive', title: '归档会话（dsh 里不再显示）', group: 'sessions', readonly: false, args: { id: { type: 'string' } } },
   { name: 'sessions.restore', title: '还原归档会话', group: 'sessions', readonly: false, args: { id: { type: 'string' } } },
   { name: 'sessions.remove', title: '永久删除会话', group: 'sessions', readonly: false, args: { id: { type: 'string' } } },
+  { name: 'sessions.batch', title: '批量归档 / 还原 / 删除会话', group: 'sessions', readonly: false, args: { action: { type: 'string' }, ids: { type: 'string[]' } } },
   { name: 'sessions.export', title: '导出会话为 Markdown', group: 'sessions', readonly: true, args: { id: { type: 'string' } } },
   { name: 'engine.livecheckConfig', title: '演练配置（用哪个 profile / 有没有 key）', group: 'engine', readonly: true, args: {} },
   {

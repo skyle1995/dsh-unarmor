@@ -109,6 +109,12 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
 .audit .audit-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13.5px}
 .audit .audit-head strong{font-weight:600}
 /* 会话 */
+.batchbar{position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0}
+.batchbar.on{box-shadow:inset 0 -1px 0 var(--act)}
+tr.group td{background:rgba(255,255,255,.04);font-weight:600;padding:8px 10px}
+tr.group .muted{font-weight:400}
+input[type="checkbox"]{accent-color:var(--act);cursor:pointer}
+/* 会话 */
 .sess-msg{margin:10px 0}
 .sess-msg pre{margin:4px 0 0;padding:10px 12px;border-radius:8px;background:var(--panel);
   border:1px solid var(--line);white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.6;max-height:340px;overflow:auto}
@@ -157,9 +163,9 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
   <button data-tab="capability">解甲效果</button>
   <button data-tab="posture">姿态设置</button>
   <button data-tab="mcp">MCP</button>
-  <button data-tab="sessions">会话</button>
   <button data-tab="skills">技能</button>
   <button data-tab="plugins">插件</button>
+  <button data-tab="sessions">会话</button>
   <button data-tab="doctor">诊断</button>
 </nav>
 <main>
@@ -248,12 +254,34 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
     <div class="row">
       <input id="sessionFilter" placeholder="按标题 / 目录过滤" size="32">
       <button class="ghost" id="sessionRefresh">刷新</button>
+      <label class="muted" style="display:flex;align-items:center;gap:6px">
+        <input type="checkbox" id="sessionGroup" checked> 按工作区分组
+      </label>
       <span class="muted" id="sessionSummary"></span>
+    </div>
+    <div class="row" id="sessionHostHint"></div>
+    <div class="row batchbar">
+      <label class="muted" style="display:flex;align-items:center;gap:6px">
+        <input type="checkbox" id="sessionAllActive"> 全选当前列表
+      </label>
+      <span class="muted" id="sessionPickedCount">已选 0</span>
+      <button class="ghost" id="sessionBatchArchive">批量归档</button>
+      <button class="ghost danger" id="sessionBatchRemove">批量删除</button>
+      <button class="ghost" id="sessionBatchClear">取消选择</button>
     </div>
     <div id="sessionsBox">…</div>
   </div>
   <div id="sessions-archived" class="view">
     <p class="hint">归档=把会话目录挪到 <code>~/.dsh/dshc/sessions-archive/</code>，dsh 里就看不到了；随时可还原。</p>
+    <div class="row batchbar">
+      <label class="muted" style="display:flex;align-items:center;gap:6px">
+        <input type="checkbox" id="sessionAllArchived"> 全选归档
+      </label>
+      <span class="muted" id="sessionPickedArchived">已选 0</span>
+      <button class="ghost" id="sessionBatchRestore">批量还原</button>
+      <button class="ghost danger" id="sessionBatchRemoveArchived">批量删除</button>
+      <button class="ghost" id="sessionBatchClearArchived">取消选择</button>
+    </div>
     <div id="sessionsArchiveBox">…</div>
   </div>
 </section>

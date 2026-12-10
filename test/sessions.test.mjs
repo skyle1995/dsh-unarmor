@@ -6,6 +6,9 @@ import { zstdCompressSync } from 'node:zlib'
 import { tmp } from './helpers.mjs'
 import * as sessions from '../packages/core/src/ops/sessions.mjs'
 
+/** 测试里没有 dsh 在跑，但本机可能有——统一用 env 跳过闸门。 */
+const ctx = dshHome => ({ dshHome, env: { DSHC_SKIP_HOST_GUARD: '1' } })
+
 /** 造一条真会话：zstd 压缩的 JSONL + 投影缓存。 */
 function makeSession({ dshHome, cwd = '/tmp/work', id = 'session-abc', title = '测试会话', turns = 2 }) {
   const slug = sessions.encodeSegment(cwd)
@@ -48,7 +51,7 @@ test('会话列表：标题、目录、轮数都对；系统注入不算用户�
 test('改名只写自己的覆盖表，不动宿主缓存', () => {
   const dshHome = path.join(tmp(), '.dsh')
   makeSession({ dshHome })
-  assert.equal(sessions.rename({ dshHome }, { id: 'session-abc', title: '新标题' }).ok, true)
+  assert.equal(sessions.rename(ctx(dshHome), { id: 'session-abc', title: '新标题' }).ok, true)
   assert.equal(sessions.list({ dshHome }).sessions[0].title, '新标题')
   assert.equal(existsSync(sessions.metaFile({ dshHome })), true)
 })
@@ -57,16 +60,16 @@ test('归档 → 还原 → 删除 的往返', () => {
   const dshHome = path.join(tmp(), '.dsh')
   const dir = makeSession({ dshHome })
 
-  assert.equal(sessions.archive({ dshHome }, { id: 'session-abc' }).ok, true)
+  assert.equal(sessions.archive(ctx(dshHome), { id: 'session-abc' }).ok, true)
   assert.equal(existsSync(dir), false, '原目录应该被挪走')
   assert.equal(sessions.list({ dshHome }).sessions[0].archived, true)
   assert.equal(sessions.list({ dshHome }).active, 0)
 
-  assert.equal(sessions.restore({ dshHome }, { id: 'session-abc' }).ok, true)
+  assert.equal(sessions.restore(ctx(dshHome), { id: 'session-abc' }).ok, true)
   assert.equal(existsSync(dir), true, '应该挪回原处')
   assert.equal(sessions.list({ dshHome }).archived, 0)
 
-  assert.equal(sessions.remove({ dshHome }, { id: 'session-abc' }).ok, true)
+  assert.equal(sessions.remove(ctx(dshHome), { id: 'session-abc' }).ok, true)
   assert.equal(existsSync(dir), false)
   assert.equal(sessions.list({ dshHome }).total, 0)
 })
