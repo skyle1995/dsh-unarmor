@@ -80,6 +80,34 @@ async function cmdOps(args) {
   return 0
 }
 
+async function cmdRegistry(args) {
+  const sub = args._[1] || 'status'
+  if (sub === 'absorb') {
+    const { result, error } = await sendCommand(ctx, 'registry.absorb', {})
+    console.log(error || (result?.ok ? `已汇总：MCP ${result.counts.mcp} · 技能 ${result.counts.skills} · 插件 ${result.counts.plugins} → ${result.file}` : '失败'))
+    return result?.ok ? 0 : 1
+  }
+  if (sub === 'render') {
+    const dryRun = !args._.includes('--apply')
+    const { result, error } = await sendCommand(ctx, 'registry.render', { dryRun })
+    if (error || !result?.ok) { console.log(`渲染失败：${error || result?.error}`); return 1 }
+    for (const item of result.files) console.log(`  ${item.profile.padEnd(10)} → ${item.count} 条${dryRun ? '（试运行）' : ''}`)
+    if (!result.files.length) console.log('  （无变化）')
+    for (const gap of result.gaps) console.log(`  ! ${gap.profile} 缺插件 ${gap.name}`)
+    if (dryRun) console.log('（试运行，加 --apply 才写盘）')
+    return 0
+  }
+  const { result, error } = await sendCommand(ctx, 'registry.status', {})
+  if (error) { console.log(error); return 1 }
+  console.log(`统一清单：MCP ${result.counts.mcp} · 技能 ${result.counts.skills} · 插件 ${result.counts.plugins}　${result.registryFile}`)
+  for (const item of result.mcp.slice(0, 30)) console.log(`  ${item.name.padEnd(24)} ${item.transport.padEnd(16)} ${item.surfaces.join(' + ')}`)
+  if (result.pluginGaps.length) {
+    console.log('插件缺口（需在对应 profile 各装一次）：')
+    for (const gap of result.pluginGaps) console.log(`  ${gap.profile.padEnd(10)} ${gap.name}`)
+  }
+  return 0
+}
+
 async function cmdCatalog(args) {
   const kind = args._[1] || 'mcp'
   if (kind === 'update') {
@@ -419,7 +447,7 @@ function help() {
 设置类操作（姿态/技能/插件）全部在面板里完成：
   启动 dshc serve 后打开 http://127.0.0.1:7788/
 
-高级/调试命令（一般不用）: status state catalog <mcp|skills> [install <名>] mcp <list|creds|migrate|audit|fix> patches <status|apply|revert|suggest|anchor> probe posture <子命令> skills <子命令> plugins <子命令> ops
+高级/调试命令（一般不用）: status state registry <status|absorb|render [--apply]> catalog <mcp|skills> [install <名>] mcp <list|creds|migrate|audit|fix> patches <status|apply|revert|suggest|anchor> probe posture <子命令> skills <子命令> plugins <子命令> ops
 环境: DSHC_DAEMON=${DEFAULT_DAEMON} · DSH_HOME`)
 }
 
@@ -439,6 +467,7 @@ else if (cmd === 'uninstall') code = await cmdUninstall(args)
 else if (cmd === 'patches') code = await cmdPatches(args)
 else if (cmd === 'mcp') code = await cmdMcp(args)
 else if (cmd === 'catalog') code = await cmdCatalog(args)
+else if (cmd === 'registry') code = await cmdRegistry(args)
 else if (cmd === 'serve') code = await cmdServe(args)
 else if (cmd === 'version') console.log('dshc v2 0.1.0')
 else { console.log(`未知命令: ${cmd}`); help(); code = 1 }

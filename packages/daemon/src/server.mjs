@@ -128,7 +128,7 @@ export function createDshcServer({
       const check = validateArgs(op, args)
       if (!check.ok) return sendJson(res, 400, { id, ok: false, error: check.error })
 
-      const outcome = runOp(op, args, ctx)
+      const outcome = await runOp(op, args, ctx)
       if (!outcome.ok) return sendJson(res, 200, { id, op, ok: false, error: outcome.error })
 
       // 写操作完成后立刻刷新缓存并广播（M0 全是只读，这里提前留好通道）

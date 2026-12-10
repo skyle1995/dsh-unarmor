@@ -85,6 +85,7 @@
     if (tab === 'doctor') runDoctor()
     if (tab === 'mcp') runMcpAudit()
     if (tab === 'mcpstore' || tab === 'skillstore') renderStoreSources()
+    if (tab === 'registry') renderRegistry()
     if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab)
   }
 
@@ -381,6 +382,24 @@
       if (!yes) return
     }
     if (op === 'plugins.update') { toast('正在更新 ' + name + '…') }
+    if (op === 'registry.setSurfaces') {
+      const surfaces = String(button.dataset.surfaces || '').split(',').filter(Boolean)
+      if (!surfaces.length) return toast('至少要给这个条目留一个表面')
+      const response = await api('registry.setSurfaces', { kind: button.dataset.kind, name: button.dataset.name, surfaces })
+      const verdict = outcome(response)
+      toast(verdict.ok ? ('已设为 ' + surfaces.join(' + ')) : ('失败：' + verdict.message))
+      await renderRegistry()
+      return
+    }
+    if (op === 'mcp.probe') {
+      toast('正在探活 ' + name + '…')
+      const response = await api('mcp.probe', { name, timeout: 20000 })
+      const row = (response.result && response.result.rows && response.result.rows[0]) || {}
+      toast(row.ok ? (name + ' 可用，' + row.tools + ' 个工具：' + (row.toolNames || []).slice(0, 4).join(', '))
+        : (name + ' 探活失败：' + (row.error || '未知')))
+      await refresh()
+      return
+    }
     if (op === 'mcp.edit') { await openMcpEditor(name); return }
     if (op === 'skills.edit') { await openSkillEditor(name); return }
     if (op === 'mcp.credentials') { await openCredentials(name); return }
@@ -424,6 +443,56 @@
     toast(result.ok ? ((labels[op] || '完成 ') + name) : ((result.result && result.result.error) || result.error || '失败'))
     await refresh()
   })
+
+  /* ── 统一清单（registry） ─────────────────────────── */
+  const SURFACES = ['tui', 'web', 'headless']
+
+  function surfaceToggles(kind, name, surfaces) {
+    const list = surfaces || []
+    return SURFACES.map(surface => {
+      const on = list.includes(surface)
+      const next = on ? list.filter(item => item !== surface) : [...list, surface]
+      return '<button class="ghost' + (on ? '' : ' danger') + '"'
+        + ' data-op="registry.setSurfaces" data-kind="' + kind + '" data-name="' + esc(name) + '"'
+        + ' data-surfaces="' + esc(next.join(',')) + '"'
+        + ' style="padding:3px 9px;font-size:12px">' + (on ? '● ' : '○ ') + surface + '</button>'
+    }).join(' ')
+  }
+
+  async function renderRegistry() {
+    const data = (await api('registry.status')).result || {}
+    const counts = data.counts || {}
+    $('regSummary').textContent = 'MCP ' + (counts.mcp || 0) + ' · 技能 ' + (counts.skills || 0)
+      + ' · 插件 ' + (counts.plugins || 0) + '　' + (data.registryFile || '')
+    const table = (title, rows, kind, extra) =>
+      '<h4>' + title + '（' + rows.length + '）</h4>'
+      + wrap('<table><thead><tr><th style="width:280px">名称</th>' + (extra ? '<th style="width:110px">' + extra + '</th>' : '')
+        + '<th>适用表面</th></tr></thead><tbody>'
+        + rows.map(row => '<tr><td class="name">' + esc(row.name.replace('@local/', '')) + '</td>'
+          + (extra ? '<td class="meta">' + esc(row.transport || '') + '</td>' : '')
+          + '<td>' + surfaceToggles(kind, row.name, row.surfaces) + '</td></tr>').join('')
+        + '</tbody></table>')
+    $('regBox').innerHTML =
+      table('MCP', data.mcp || [], 'mcp', '传输')
+      + table('插件', data.plugins || [], 'plugins')
+      + table('技能', data.skills || [], 'skills')
+      + ((data.pluginGaps || []).length
+        ? '<h4>插件缺口（需要在对应 profile 各装一次）</h4>' + wrap('<table><thead><tr><th>profile</th><th>插件</th></tr></thead><tbody>'
+          + data.pluginGaps.map(gap => '<tr><td class="meta">' + esc(gap.profile) + '</td><td class="name">' + esc(gap.name) + '</td></tr>').join('')
+          + '</tbody></table>')
+        : '')
+  }
+
+  async function renderToProfiles(dryRun) {
+    if (!dryRun) {
+      const yes = await confirmDanger({ title: '渲染统一清单', message: '会用统一清单覆盖各 profile 的 mcp-servers.json（带备份）。', confirmText: '确认渲染' })
+      if (!yes) return
+    }
+    const data = (await api('registry.render', { dryRun })).result || {}
+    const lines = (data.files || []).map(item => item.profile + ' → ' + item.count + ' 条')
+    toast((dryRun ? '试运行：\n' : '已渲染：\n') + (lines.join('\n') || '（无变化）'))
+    await renderRegistry()
+  }
 
   /* ── 技能表 ───────────────────────────────────────── */
   let skillCache = []
@@ -618,17 +687,26 @@
 
     /* MCP */
     $('mcpSummary').textContent = '共 ' + (mcpData.total || 0) + ' 条 · 启用 ' + (mcpData.enabled || 0)
+    const probeCache = ((await api('mcp.probeCache')).result || {}).cache || {}
     $('mcpBox').innerHTML = (mcpRows.length ? '' : '<div class="audit ok"><div class="audit-head">'
       + stateBadge('warn', '该 profile 还没有 MCP 配置')
       + '<span class="muted">可以从另一个 profile 复制过来，或用上面的「添加」手工加一条</span>'
       + '<button class="ghost" data-op="mcp.copyFromProfile" data-name="dsh-tui">从 dsh-tui 复制</button>'
-      + '</div></div>') + wrap('<table><thead><tr><th>名称</th><th>传输</th><th>目标</th><th>状态</th><th>凭据</th><th>操作</th></tr></thead><tbody>'
+      + '</div></div>') + wrap('<table><thead><tr><th style="width:200px">名称</th><th style="width:150px">传输</th><th>目标</th>'
+      + '<th style="width:88px">状态</th><th style="width:120px">探活</th><th style="width:88px">凭据</th><th style="width:250px" class="ops">操作</th></tr></thead><tbody>'
       + mcpRows.map(row =>
         '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.transport) + '</td>'
         + '<td class="mono clip" title="' + esc(row.target) + '">' + esc(row.target) + '</td>'
         + '<td class="status">' + (row.enabled ? stateBadge('ok', '启用') : stateBadge('warn', '停用')) + '</td>'
+        + '<td class="status">' + (() => {
+            const hit = probeCache[row.name]
+            if (!hit) return '<span class="muted">—</span>'
+            return hit.ok ? stateBadge('ok', hit.tools + ' 工具')
+              : '<span title="' + esc(hit.error || '') + '">' + stateBadge('error', String(hit.error || '失败').slice(0, 10) + '…') + '</span>'
+          })() + '</td>'
         + '<td class="meta">' + (row.hasSecret ? 'h' + row.headerCount + ' / e' + row.envCount : '—') + '</td>'
-        + '<td class="ops"><button class="ghost" data-op="mcp.setEnabled" data-name="' + esc(row.name) + '" data-enabled="' + (row.enabled ? 'false' : 'true') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
+        + '<td class="ops"><button class="ghost" data-op="mcp.probe" data-name="' + esc(row.name) + '">探活</button> '
+        + '<button class="ghost" data-op="mcp.setEnabled" data-name="' + esc(row.name) + '" data-enabled="' + (row.enabled ? 'false' : 'true') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
         + '<button class="ghost" data-op="mcp.credentials" data-name="' + esc(row.name) + '">凭据</button> '
         + '<button class="ghost" data-op="mcp.edit" data-name="' + esc(row.name) + '">编辑</button> '
         + '<button class="ghost danger" data-op="mcp.remove" data-name="' + esc(row.name) + '">删除</button></td></tr>').join('')
@@ -681,8 +759,27 @@
     doctorRun: runDoctor,
     mcpRefresh: refresh,
     mcpAudit: runMcpAudit,
+    mcpProbeAll: async () => {
+      toast('正在探活全部启用的服务器（真握手，较慢）…')
+      const response = await api('mcp.probe', { all: true, timeout: 20000 })
+      const data = response.result || {}
+      if (!data.rows) return toast('探活失败：' + (response.error || '未知错误'))
+      toast('探活完成：通过 ' + data.passed + ' · 失败 ' + data.failed
+        + (data.failed ? '\n' + data.rows.filter(r => !r.ok).map(r => r.name + '：' + r.error).join('\n') : ''))
+      await refresh()
+    },
     mcpFixDry: () => runMcpFix(false),
     mcpFixApply: () => runMcpFix(true),
+    regStatus: renderRegistry,
+    regRenderDry: () => renderToProfiles(true),
+    regRender: () => renderToProfiles(false),
+    regAbsorb: async () => {
+      const yes = await confirmDanger({ title: '重新汇总', message: '会用各 profile 的现状重建统一清单（你手工改过的表面标签会被覆盖）。', confirmText: '确认汇总' })
+      if (!yes) return
+      const data = (await api('registry.absorb')).result || {}
+      toast('已汇总：MCP ' + (data.counts?.mcp || 0) + ' · 技能 ' + (data.counts?.skills || 0) + ' · 插件 ' + (data.counts?.plugins || 0))
+      await renderRegistry()
+    },
     storeReload: renderMcpStore,
     skillStoreReload: renderSkillStore,
     storeUpdate: () => updateStore('mcp'),

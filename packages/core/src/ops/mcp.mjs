@@ -6,6 +6,7 @@
 import path from 'node:path'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { readJson } from '../util/json.mjs'
+import { probeServer } from '../engine/mcp-probe.mjs'
 
 export function serversFile({ dshHome, profile }) {
   return path.join(dshHome, 'profiles', profile, 'mcp-servers.json')
@@ -645,5 +646,82 @@ export function migrateSecrets({ dshHome, profile }, { apply = false } = {}) {
     serversBackup: serversWritten.backup,
     nextSecrets: undefined,
     nextServers: undefined,
+  }
+}
+
+/* ── 探活：真握手，结果带缓存（面板进页面就能看到上次结果） ── */
+
+export function probeCacheFile({ dshHome }) {
+  return path.join(dshHome, 'dshc', 'mcp-probe-cache.json')
+}
+
+export function readProbeCache({ dshHome }) {
+  return readJson(probeCacheFile({ dshHome })) || {}
+}
+
+function writeProbeCache({ dshHome }, cache) {
+  const file = probeCacheFile({ dshHome })
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, `${JSON.stringify(cache, null, 2)}\n`, 'utf8')
+  return file
+}
+
+/** 合并后的服务器条目（内联 + 密钥文件），探活要用合并后的凭据。 */
+export function mergedServer({ dshHome, profile }, name) {
+  const { servers } = readConfig({ dshHome, profile })
+  const server = servers.find(item => item.serverName === name)
+  if (!server) return null
+  const own = readSecrets({ dshHome })[name] || {}
+  return {
+    ...server,
+    headers: { ...(server.headers || {}), ...(own.headers || {}) },
+    env: { ...(server.env || {}), ...(own.env || {}) },
+  }
+}
+
+/**
+ * 探活一个或全部（enabled）服务器。
+ * @param {{dshHome:string, profile:string}} scope
+ * @param {{name?:string, all?:boolean, timeout?:number, concurrency?:number}} options
+ */
+export async function probe({ dshHome, profile }, { name, all = false, timeout = 20000, concurrency = 4 } = {}) {
+  const { servers } = readConfig({ dshHome, profile })
+  const targets = all
+    ? servers.filter(server => server.disabled !== true).map(server => server.serverName)
+    : name ? [name] : []
+  if (!targets.length) return { ok: false, error: name ? `没有这个服务器：${name}` : '没有要探活的目标' }
+
+  const cache = readProbeCache({ dshHome })
+  const rows = []
+  let cursor = 0
+  const workers = Array.from({ length: Math.min(concurrency, targets.length) }, async () => {
+    while (cursor < targets.length) {
+      const current = targets[cursor++]
+      const merged = mergedServer({ dshHome, profile }, current)
+      if (!merged) { rows.push({ name: current, ok: false, stage: 'config', error: '配置里没有这条' }); continue }
+      const result = await probeServer(merged, { timeout })
+      rows.push(result)
+      cache[current] = {
+        at: new Date().toISOString(),
+        transport: result.transport,
+        ok: result.ok,
+        tools: result.tools || 0,
+        toolNames: result.toolNames || [],
+        error: result.error || '',
+        stage: result.stage || '',
+        durationMs: result.durationMs || 0,
+      }
+    }
+  })
+  await Promise.all(workers)
+  const file = writeProbeCache({ dshHome }, cache)
+  rows.sort((a, b) => targets.indexOf(a.name) - targets.indexOf(b.name))
+  return {
+    ok: rows.every(row => row.ok),
+    file,
+    probed: rows.length,
+    passed: rows.filter(row => row.ok).length,
+    failed: rows.filter(row => !row.ok).length,
+    rows,
   }
 }

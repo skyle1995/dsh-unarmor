@@ -9,6 +9,8 @@ import * as pluginsOps from './plugins.mjs'
 import * as skillsOps from './skills.mjs'
 import * as mcpOps from './mcp.mjs'
 import * as catalogOps from './catalog.mjs'
+import * as backupOps from './backup.mjs'
+import * as registryOps from './registry.mjs'
 import { list as listPlugins } from './plugins.mjs'
 import { probe as probeEngine } from '../engine/probe.mjs'
 import { doctor as runDoctor } from '../engine/doctor.mjs'
@@ -41,6 +43,24 @@ export const HANDLERS = {
     const aiScope = roots[0]?.aiScope || ''
     return probeEngine({ aiScope, dshHome: ctx.dshHome, profile: args.profile || ctx.profile, home: ctx.home })
   },
+  'registry.status': ctx => registryOps.status({ dshHome: ctx.dshHome }),
+  'registry.absorb': ctx => {
+    const registry = registryOps.absorb({ dshHome: ctx.dshHome })
+    const written = registryOps.write({ dshHome: ctx.dshHome }, registry)
+    return {
+      ok: true,
+      ...written,
+      counts: { mcp: Object.keys(registry.mcp).length, skills: Object.keys(registry.skills).length, plugins: Object.keys(registry.plugins).length },
+    }
+  },
+  'registry.setSurfaces': (ctx, args) => registryOps.setSurfaces({ dshHome: ctx.dshHome }, args),
+  'registry.render': (ctx, args = {}) => registryOps.render({ dshHome: ctx.dshHome }, { dryRun: args.dryRun === true }),
+
+  'backup.create': (ctx, args = {}) => backupOps.create({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+  'backup.list': ctx => backupOps.list({ dshHome: ctx.dshHome }),
+  'backup.restore': (ctx, args = {}) => backupOps.restore({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+  'backup.remove': (ctx, args = {}) => backupOps.remove({ dshHome: ctx.dshHome }, args),
+
   'catalog.mcp.list': (ctx, args = {}) => catalogOps.listMcp({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
   'catalog.mcp.install': (ctx, args) => catalogOps.installMcp({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'catalog.skills.list': ctx => catalogOps.listSkills({ dshHome: ctx.dshHome }),
@@ -57,6 +77,8 @@ export const HANDLERS = {
   'mcp.remove': (ctx, args) => mcpOps.remove({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'mcp.get': (ctx, args) => mcpOps.get({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'mcp.copyFromProfile': (ctx, args = {}) => mcpOps.copyFromProfile({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+  'mcp.probe': async (ctx, args = {}) => mcpOps.probe({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+  'mcp.probeCache': ctx => ({ cache: mcpOps.readProbeCache({ dshHome: ctx.dshHome }), file: mcpOps.probeCacheFile({ dshHome: ctx.dshHome }) }),
   'mcp.credentials': (ctx, args = {}) => mcpOps.credentials({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, { reveal: args.reveal === true }),
   'mcp.migrateSecrets': (ctx, args = {}) => mcpOps.migrateSecrets({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, { apply: args.apply === true }),
   'mcp.secretSet': (ctx, args) => mcpOps.secretSet({ dshHome: ctx.dshHome }, args),
@@ -89,12 +111,16 @@ export const HANDLERS = {
   },
 }
 
-/** 执行一个 op；未知 op / 参数错误都返回结构化错误，不抛。 */
-export function runOp(name, args, ctx) {
+/**
+ * 执行一个 op；未知 op / 参数错误都返回结构化错误，不抛。
+ * 支持异步 handler（例如 MCP 探活）——统一返回 Promise，调用方 await。
+ */
+export async function runOp(name, args, ctx) {
   const handler = HANDLERS[name]
   if (!handler) return { ok: false, error: `未知 op: ${name}` }
   try {
-    return { ok: true, result: handler(ctx, args || {}) }
+    const result = await handler(ctx, args || {})
+    return { ok: true, result }
   } catch (error) {
     return { ok: false, error: String(error?.message || error) }
   }

@@ -54,7 +54,7 @@ export async function readState(ctx, { daemon = DEFAULT_DAEMON, timeoutMs = 1200
 export async function sendCommand(ctx, op, args = {}, { daemon = DEFAULT_DAEMON, timeoutMs = 60000 } = {}) {
   const usable = await daemonUsable(daemon, ctx.dshHome, 1200)
   if (!usable.usable) {
-    const direct = runOp(op, args, ctx)
+    const direct = await runOp(op, args, ctx)
     const value = direct.result
     const failed = direct.ok === false || (value && typeof value === 'object' && (value.ok === false || value.error))
     return failed
