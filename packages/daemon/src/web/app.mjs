@@ -69,7 +69,13 @@ h4{margin:16px 0 6px;color:var(--dim);font-weight:500}
 </section>
 
 <section id="mcp">
-  <div class="row"><button class="ghost" id="mcpRefresh">刷新</button><span class="muted" id="mcpSummary"></span></div>
+  <div class="row">
+    <button class="ghost" id="mcpRefresh">刷新</button>
+    <button class="ghost" id="mcpAudit">规范校验</button>
+    <button class="ghost" id="mcpFixDry">修正（试运行）</button>
+    <button class="act" id="mcpFixApply">修正并写入</button>
+    <span class="muted" id="mcpSummary"></span>
+  </div>
   <div class="row">
     <input id="mcpName" placeholder="名称（小写+中划）" size="18">
     <select id="mcpTransport"><option value="stdio">stdio</option><option value="streamable-http">streamable-http</option></select>
@@ -77,6 +83,11 @@ h4{margin:16px 0 6px;color:var(--dim);font-weight:500}
     <button class="act" id="mcpAdd">添加</button>
   </div>
   <div id="mcpBox">…</div>
+  <h4>规范校验结果</h4>
+  <pre id="mcpAuditOut">（点「规范校验」查看）</pre>
+  <h4>编辑单条配置（JSON，含明文密钥，注意屏幕安全）</h4>
+  <textarea id="mcpEdit" rows="10" style="width:100%;background:#171b24;border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px;font:12px/1.5 ui-monospace,monospace"></textarea>
+  <div class="row"><button class="act" id="mcpEditSave">保存</button><button class="ghost" id="mcpEditCancel">取消</button><span class="muted" id="mcpEditName"></span></div>
 </section>
 
 <section id="skills">

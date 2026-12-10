@@ -45,6 +45,9 @@ export const HANDLERS = {
   'mcp.add': (ctx, args) => mcpOps.add({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'mcp.update': (ctx, args) => mcpOps.update({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'mcp.remove': (ctx, args) => mcpOps.remove({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+  'mcp.get': (ctx, args) => mcpOps.get({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+  'mcp.audit': (ctx, args = {}) => mcpOps.audit({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
+  'mcp.normalize': (ctx, args = {}) => mcpOps.normalize({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, { apply: args.apply === true }),
 
   'skills.list': ctx => ({ skills: skillsOps.list({ dshHome: ctx.dshHome }) }),
   'skills.archiveList': ctx => ({ skills: skillsOps.listArchive({ dshHome: ctx.dshHome }) }),

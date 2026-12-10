@@ -80,6 +80,34 @@ async function cmdOps(args) {
   return 0
 }
 
+async function cmdMcp(args) {
+  const sub = args._[1] || 'list'
+  if (sub === 'audit') {
+    const { result, error } = await sendCommand(ctx, 'mcp.audit', {})
+    if (error) { console.log(error); return 1 }
+    console.log(`MCP 规范校验：${result.total} 条 · error ${result.counts.error} / warn ${result.counts.warn} / info ${result.counts.info} · 可自动修 ${result.counts.autoFixable}`)
+    for (const row of result.rows) {
+      if (!row.issues.length) continue
+      console.log(`  ${row.name}（${row.transport}）`)
+      for (const issue of row.issues) console.log(`    ${issue.level.padEnd(5)} ${issue.rule.padEnd(20)} ${issue.message}${issue.auto ? '  [可自动修]' : ''}`)
+    }
+    return result.counts.error ? 1 : 0
+  }
+  if (sub === 'fix') {
+    const apply = args._.includes('--apply')
+    const { result, error } = await sendCommand(ctx, 'mcp.normalize', { apply })
+    if (error) { console.log(error); return 1 }
+    if (!result.planned.length) { console.log('没有需要修正的项，配置已符合规范'); return 0 }
+    for (const item of result.planned) console.log(`  ${item.name}: ${item.changes.join('; ')}`)
+    console.log(apply ? `已写入 ${result.changed} 条 → ${result.file}` : '（试运行，加 --apply 才写入）')
+    return 0
+  }
+  const { result } = await sendCommand(ctx, 'mcp.list', {})
+  console.log(`MCP ${result.total} 条（启用 ${result.enabled}）· ${result.file}`)
+  for (const row of result.servers) console.log(`  ${row.enabled ? '●' : '○'} ${row.name.padEnd(22)} ${row.transport.padEnd(16)} ${row.target.slice(0, 70)}`)
+  return 0
+}
+
 async function cmdPatches(args) {
   const sub = args._[1] || 'status'
   if (sub === 'apply' || sub === 'revert') {
@@ -320,7 +348,7 @@ function help() {
 设置类操作（姿态/技能/插件）全部在面板里完成：
   启动 dshc serve 后打开 http://127.0.0.1:7788/
 
-高级/调试命令（一般不用）: status state patches <status|apply|revert|suggest|anchor> probe posture <子命令> skills <子命令> plugins <子命令> ops
+高级/调试命令（一般不用）: status state mcp <list|audit|fix> patches <status|apply|revert|suggest|anchor> probe posture <子命令> skills <子命令> plugins <子命令> ops
 环境: DSHC_DAEMON=${DEFAULT_DAEMON} · DSH_HOME`)
 }
 
@@ -338,6 +366,7 @@ else if (cmd === 'install') code = await cmdInstall(args)
 else if (cmd === 'repair') code = await cmdRepair(args)
 else if (cmd === 'uninstall') code = await cmdUninstall(args)
 else if (cmd === 'patches') code = await cmdPatches(args)
+else if (cmd === 'mcp') code = await cmdMcp(args)
 else if (cmd === 'serve') code = await cmdServe(args)
 else if (cmd === 'version') console.log('dshc v2 0.1.0')
 else { console.log(`未知命令: ${cmd}`); help(); code = 1 }

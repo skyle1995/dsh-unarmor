@@ -124,6 +124,7 @@
     if (!button) return
     const op = button.dataset.op
     const name = button.dataset.name
+    if (op === 'mcp.edit') { await openMcpEditor(name); return }
     let args = { name }
     if (op === 'mcp.setEnabled') args = { name, enabled: button.dataset.enabled === 'true' }
     if (op === 'skills.remove' && button.dataset.hard === 'true') args.hard = true
@@ -165,6 +166,59 @@
     const result = await api('mcp.add', { server })
     toast(result.ok ? ('已写入 ' + name) : ((result.result && result.result.error) || result.error || '失败'))
     await refresh()
+  })
+
+  /* ── MCP 规范校验 / 修正 / 编辑 ────────────────────────── */
+  async function runMcpAudit() {
+    const result = await api('mcp.audit')
+    const data = result.result || {}
+    const counts = data.counts || {}
+    const lines = [
+      '共 ' + (data.total || 0) + ' 条 · error ' + (counts.error || 0) + ' / warn ' + (counts.warn || 0) +
+      ' / info ' + (counts.info || 0) + ' · 可自动修 ' + (counts.autoFixable || 0),
+    ]
+    for (const row of data.rows || []) {
+      if (!row.issues.length) continue
+      lines.push('')
+      lines.push(row.name + '（' + row.transport + '）')
+      for (const issue of row.issues) {
+        lines.push('  ' + issue.level.padEnd(5) + ' ' + issue.rule.padEnd(20) + ' ' + issue.message + (issue.auto ? '  [可自动修]' : ''))
+      }
+    }
+    $('mcpAuditOut').textContent = lines.join('\n')
+  }
+
+  async function runMcpFix(apply) {
+    const result = await api('mcp.normalize', { apply: !!apply })
+    const data = result.result || {}
+    const planned = data.planned || []
+    if (!planned.length) { toast('没有需要修正的项，配置已符合规范'); return }
+    const text = planned.map(item => item.name + '：' + item.changes.join('; ')).join('\n')
+    if (apply) {
+      toast('已写入 ' + (data.changed || 0) + ' 条\n' + text)
+      await refresh()
+      await runMcpAudit()
+    } else {
+      toast('试运行（未写入）\n' + text)
+    }
+  }
+
+  async function openMcpEditor(name) {
+    const result = await api('mcp.get', { name })
+    if (!result.ok) return toast(result.error || '读取失败')
+    $('mcpEdit').value = JSON.stringify(result.result.server, null, 2)
+    $('mcpEditName').textContent = '正在编辑：' + name
+  }
+
+  $('mcpEditSave').addEventListener('click', async () => {
+    const raw = $('mcpEdit').value.trim()
+    if (!raw) return toast('没有内容可保存')
+    let server
+    try { server = JSON.parse(raw) } catch (error) { return toast('JSON 解析失败：' + error.message) }
+    const result = await api('mcp.add', { server })      // add 同名即整条替换
+    toast(result.ok ? ('已保存 ' + (server.serverName || '')) : ((result.result && result.result.error) || result.error || '失败'))
+    await refresh()
+    await runMcpAudit()
   })
 
   /* ── 渲染 ───────────────────────────────────────────── */
@@ -225,6 +279,7 @@
           + '<td>' + (row.enabled ? badge('ok') + ' 启用' : badge('warn') + ' 停用') + '</td>'
           + '<td class="muted">' + (row.hasSecret ? 'headers ' + row.headerCount + ' / env ' + row.envCount : '无') + '</td>'
           + '<td><button class="ghost" data-op="mcp.setEnabled" data-name="' + esc(row.name) + '" data-enabled="' + (row.enabled ? 'false' : 'true') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
+          + '<button class="ghost" data-op="mcp.edit" data-name="' + esc(row.name) + '">编辑</button> '
           + '<button class="ghost" data-op="mcp.remove" data-name="' + esc(row.name) + '">删除</button></td></tr>').join('')
       + '</table>'
 
@@ -257,6 +312,10 @@
     patchesRevert: () => act('patches.revert'),
     doctorRun: runDoctor,
     mcpRefresh: refresh,
+    mcpAudit: runMcpAudit,
+    mcpFixDry: () => runMcpFix(false),
+    mcpFixApply: () => runMcpFix(true),
+    mcpEditCancel: () => { $('mcpEdit').value = ''; $('mcpEditName').textContent = '' },
     patchesRefresh: refresh,
   }
   Object.keys(bindings).forEach(id => {

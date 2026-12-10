@@ -122,3 +122,189 @@ export function remove({ dshHome, profile }, { name } = {}) {
   const written = writeConfig({ dshHome, profile }, { version, servers: next })
   return { ok: true, name, removed: true, ...written }
 }
+
+/* ────────────────────────────────────────────────────────────
+ * MCP 规范校验与规范化
+ *
+ * 依据：MCP 规范定义的两种传输 —— stdio（子进程，stdout 只走 JSON-RPC，
+ * 日志必须走 stderr）与 Streamable HTTP（单一 endpoint，POST + SSE）；
+ * 以及 dsh 侧对 serverName 的约束（[a-z0-9-]+）。
+ * 规则分三级：error（必须修）/ warn（建议修）/ info（提示）。
+ * 可自动修的标 auto:true，其余只报告。
+ * ──────────────────────────────────────────────────────────── */
+
+const STDIO_KEYS = new Set(['serverName', 'transport', 'command', 'args', 'env', 'cwd', 'disabled', 'claude', 'note'])
+const HTTP_KEYS = new Set(['serverName', 'transport', 'url', 'headers', 'disabled', 'claude', 'note'])
+
+/** 单条服务器体检。 */
+export function auditServer(server, { secrets = {} } = {}) {
+  const issues = []
+  const add = (rule, level, message, auto = false) => issues.push({ rule, level, message, auto })
+  const name = String(server?.serverName ?? '')
+  const transport = String(server?.transport ?? '')
+
+  if (!name) add('name.missing', 'error', '缺少 serverName')
+  else if (!/^[a-z0-9-]+$/.test(name)) add('name.format', 'warn', `名称 "${name}" 含非法字符（应只用小写字母/数字/中划线）`, true)
+  if (transport !== 'stdio' && transport !== 'streamable-http') {
+    add('transport.unknown', 'error', `transport "${transport}" 不是 stdio 或 streamable-http`)
+  }
+
+  if (transport === 'stdio') {
+    if (!server?.command) add('stdio.command', 'error', 'stdio 传输必须给 command')
+    if (server?.url || server?.headers) add('stdio.extra', 'error', 'stdio 传输不该有 url/headers', true)
+    if (server?.args !== undefined && !Array.isArray(server.args)) add('stdio.args', 'warn', 'args 应为数组', true)
+    if (server?.env !== undefined && (typeof server.env !== 'object' || Array.isArray(server.env))) add('stdio.env', 'warn', 'env 应为对象', true)
+    if (typeof server?.env === 'object' && server.env) {
+      for (const [key, value] of Object.entries(server.env)) {
+        if (typeof value !== 'string') add('stdio.env-value', 'warn', `env ${key} 应为字符串`, true)
+      }
+    }
+    const command = String(server?.command || '')
+    if (command && !command.includes('mcp-quiet')) {
+      add('stdio.stderr', 'info', '未用 mcp-quiet 包一层：stdio 服务的日志会直冲 TUI 通知（规范要求日志走 stderr，包装器负责过滤）')
+    }
+  }
+
+  if (transport === 'streamable-http') {
+    const url = String(server?.url || '').trim()
+    if (!url) add('http.url', 'error', 'streamable-http 传输必须给 url')
+    else if (!/^https?:\/\//.test(url)) add('http.url-scheme', 'error', `url 必须是 http(s)：${url}`)
+    else {
+      if (/\/sse\/?$/.test(url)) add('http.legacy-sse', 'warn', '用的是旧 SSE 端点；MCP 现行规范是 Streamable HTTP（通常路径为 /mcp）')
+      if (url.startsWith('http://') && !server?.headers) {
+        add('http.plaintext', 'warn', 'http:// 明文且无任何鉴权头；远程服务建议 https + Authorization: Bearer')
+      }
+    }
+    if (server?.command || server?.args) add('http.extra', 'error', 'streamable-http 传输不该有 command/args', true)
+    if (server?.headers !== undefined && (typeof server.headers !== 'object' || Array.isArray(server.headers))) {
+      add('http.headers', 'warn', 'headers 应为对象', true)
+    }
+    const auth = server?.headers && (server.headers.Authorization || server.headers.authorization)
+    if (auth && !/^Bearer\s+/i.test(String(auth))) add('http.auth-scheme', 'info', 'Authorization 不是 Bearer 形式（规范推荐 Bearer）')
+  }
+
+  if ('disabled' in (server || {}) && typeof server.disabled !== 'boolean') add('disabled.type', 'warn', 'disabled 应为布尔', true)
+
+  // 明文密钥：env/headers 的值如果同时出现在 mcp-secrets.json 里，说明可以引用而不必硬编码
+  const secretValues = new Set()
+  for (const entry of Object.values(secrets || {})) {
+    for (const value of Object.values(entry?.headers || {})) if (typeof value === 'string') secretValues.add(value.replace(/^Bearer\s+/i, ''))
+  }
+  for (const source of ['headers', 'env']) {
+    for (const [key, value] of Object.entries(server?.[source] || {})) {
+      if (typeof value !== 'string') continue
+      const raw = value.replace(/^Bearer\s+/i, '')
+      if (secretValues.has(raw)) add('secret.duplicate', 'info', `${source}.${key} 的明文也存在于 mcp-secrets.json（可统一走密钥文件）`)
+      if (raw.length >= 16 && !raw.includes('${')) add('secret.plaintext', 'info', `${source}.${key} 是明文凭据（建议放 mcp-secrets.json 或环境变量占位）`)
+    }
+  }
+
+  const allowed = transport === 'stdio' ? STDIO_KEYS : HTTP_KEYS
+  for (const key of Object.keys(server || {})) {
+    if (!allowed.has(key)) add('field.unknown', 'info', `字段 ${key} 不在该传输的规范集合里（dsh 可能忽略）`)
+  }
+  return issues
+}
+
+/** 全量体检。 */
+export function audit({ dshHome, profile }) {
+  const { file, servers } = readConfig({ dshHome, profile })
+  const secrets = readJson(path.join(dshHome, 'mcp-secrets.json')) || {}
+  const names = servers.map(server => String(server?.serverName ?? ''))
+  const rows = servers.map(server => ({
+    name: String(server?.serverName ?? ''),
+    transport: String(server?.transport ?? ''),
+    issues: auditServer(server, { secrets }),
+  }))
+  for (const row of rows) {
+    if (names.filter(name => name === row.name).length > 1) {
+      row.issues.push({ rule: 'name.duplicate', level: 'error', message: `名称 "${row.name}" 重复`, auto: true })
+    }
+  }
+  const all = rows.flatMap(row => row.issues)
+  return {
+    file,
+    total: rows.length,
+    ok: all.filter(issue => issue.level === 'error').length === 0,
+    counts: {
+      error: all.filter(issue => issue.level === 'error').length,
+      warn: all.filter(issue => issue.level === 'warn').length,
+      info: all.filter(issue => issue.level === 'info').length,
+      autoFixable: all.filter(issue => issue.auto).length,
+    },
+    rows,
+  }
+}
+
+/** 单条规范化（只做 auto 修复）。 */
+export function normalizeServer(server, { usedNames } = {}) {
+  const next = { ...server }
+  const changes = []
+
+  if (typeof next.serverName === 'string' && !/^[a-z0-9-]+$/.test(next.serverName)) {
+    const fixed = next.serverName.trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '')
+    if (fixed) { changes.push(`名称 ${next.serverName} → ${fixed}`); next.serverName = fixed }
+  }
+  if (usedNames && usedNames.has(next.serverName)) {
+    let index = 2
+    let candidate = `${next.serverName}-${index}`
+    while (usedNames.has(candidate)) { index += 1; candidate = `${next.serverName}-${index}` }
+    changes.push(`重名 ${next.serverName} → ${candidate}`)
+    next.serverName = candidate
+  }
+
+  if (next.transport === 'stdio') {
+    if ('url' in next) { delete next.url; changes.push('去掉 stdio 的 url') }
+    if ('headers' in next) { delete next.headers; changes.push('去掉 stdio 的 headers') }
+    if (typeof next.args === 'string') {
+      next.args = next.args.split(/\s+/).filter(Boolean)
+      changes.push('args 字符串 → 数组')
+    }
+    if (next.env && typeof next.env === 'object' && !Array.isArray(next.env)) {
+      for (const [key, value] of Object.entries(next.env)) {
+        if (typeof value !== 'string') { next.env[key] = String(value); changes.push(`env ${key} → 字符串`) }
+      }
+    }
+  } else if (next.transport === 'streamable-http') {
+    if ('command' in next) { delete next.command; changes.push('去掉 http 的 command') }
+    if ('args' in next) { delete next.args; changes.push('去掉 http 的 args') }
+    if (typeof next.url === 'string') next.url = next.url.trim()
+  }
+
+  if ('disabled' in next && typeof next.disabled !== 'boolean') {
+    next.disabled = Boolean(next.disabled)
+    changes.push('disabled → 布尔')
+  }
+  return { server: next, changes }
+}
+
+/**
+ * 批量规范化。
+ * @param {{dshHome:string, profile:string}} scope
+ * @param {{apply?:boolean}} options apply=false 时只返回计划
+ */
+export function normalize({ dshHome, profile }, { apply = false } = {}) {
+  const { version, servers } = readConfig({ dshHome, profile })
+  const usedNames = new Set()
+  const planned = []
+  const next = servers.map(original => {
+    const { server, changes } = normalizeServer(original, { usedNames })
+    usedNames.add(server.serverName)
+    if (changes.length) planned.push({ name: String(original.serverName || ''), changes, server })
+    return server
+  })
+
+  if (!planned.length) return { ok: true, applied: false, changed: 0, planned }
+  if (!apply) return { ok: true, applied: false, changed: 0, planned, dryRun: true }
+
+  const written = writeConfig({ dshHome, profile }, { version, servers: next })
+  return { ok: true, applied: true, changed: planned.length, planned, ...written }
+}
+
+/** 取单条原始配置（供面板编辑；调用方负责提示可能含明文）。 */
+export function get({ dshHome, profile }, { name } = {}) {
+  const { servers } = readConfig({ dshHome, profile })
+  const found = servers.find(server => server.serverName === name)
+  if (!found) return { ok: false, error: `没有这个 MCP 服务器: ${name}` }
+  return { ok: true, server: found }
+}

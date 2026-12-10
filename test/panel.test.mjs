@@ -21,7 +21,7 @@ test('HTML 有全部页签与关键元素 id', () => {
   for (const tab of ['overview', 'capability', 'posture', 'mcp', 'skills', 'patches', 'plugins', 'doctor']) {
     assert.ok(PANEL_HTML.includes(`data-tab="${tab}"`), `缺少页签 ${tab}`)
   }
-  for (const id of ['skillsBox', 'skillPath', 'skillInstall', 'mcpBox', 'mcpName', 'mcpAdd', 'mcpSummary', 'patchesBox', 'pluginsBox', 'postureOut', 'doctorOut', 'toast']) {
+  for (const id of ['skillsBox', 'skillPath', 'skillInstall', 'mcpBox', 'mcpName', 'mcpAdd', 'mcpSummary', 'mcpAudit', 'mcpFixDry', 'mcpFixApply', 'mcpEdit', 'mcpEditSave', 'mcpAuditOut', 'patchesBox', 'pluginsBox', 'postureOut', 'doctorOut', 'toast']) {
     assert.ok(PANEL_HTML.includes(`id="${id}"`), `缺少元素 #${id}`)
   }
 })
@@ -31,6 +31,7 @@ test('panel.js 用到的 op 都已在协议里声明', () => {
   used.add('engine.doctor')                                   // runDoctor 里也是 api('engine.doctor')
   assert.ok(used.size >= 8, `panel 调用的 op 太少：${[...used].join(',')}`)
   for (const op of used) assert.ok(OPS_BY_NAME.has(op), `协议里没有 ${op}`)
+  for (const op of ['mcp.audit', 'mcp.normalize', 'mcp.get']) assert.ok(OPS_BY_NAME.has(op))
 })
 
 test('技能页包含归档列表与恢复/删除入口', () => {
