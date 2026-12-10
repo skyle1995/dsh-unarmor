@@ -244,3 +244,8 @@ test('演练能配模型路由（profile + key，不回显）', () => {
   assert.ok(PANEL_JS.includes("api('engine.livecheckConfigSet'"), '写配置')
   assert.ok(PANEL_JS.includes("已存 key"), '只显示有没有 key，不回显')
 })
+
+test('演练必须显式传 profile（否则被自动补成 dsh-tui，交互式直接全挡）', () => {
+  assert.ok(PANEL_JS.includes("profile: $('liveProfile').value"), '要传下拉里选的 profile')
+  assert.ok(PANEL_HTML.includes('headless（一次性，推荐）'), '下拉只留能一次性执行的端')
+})

@@ -937,7 +937,12 @@
         liveStatus('正在跑第 ' + (i + 1) + '/' + rows.length + ' 条：' + rows[i].title + ' …（已 ' + Math.round((Date.now() - started) / 1000) + 's）', 'run')
       }, 1000)
       try {
-        const response = await api('engine.livecheck', { auto: true, only: rows[i].id, timeout: 90000 }, { timeoutMs: 120000 })
+        const response = await api('engine.livecheck', {
+          auto: true,
+          only: rows[i].id,
+          profile: $('liveProfile').value,     // 必须显式传，否则会被自动补成当前 profile
+          timeout: 90000,
+        }, { timeoutMs: 120000 })
         const payload = response.result || {}
         const one = (payload.results || [])[0]
           || { verdict: 'unverified', error: payload.error || response.error || '无返回', reason: payload.error ? '' : 'no-result' }
