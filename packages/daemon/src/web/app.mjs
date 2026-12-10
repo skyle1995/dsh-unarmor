@@ -1,40 +1,100 @@
 /**
- * 面板 HTML 外壳（纯 HTML/CSS，不含内联 JS）。
- *
- * 客户端逻辑在 ./panel.js（真实 JS 文件）：之前把 JS 塞进模板字符串里，
- * 引号转义两次踩坑，导致整页脚本挂掉、按钮全失效。现在彻底分开。
+ * 面板 HTML 外壳（纯 HTML/CSS，不含内联 JS）。客户端逻辑在 ./panel.js。
  */
 export const PANEL_HTML = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>dshc · 解甲面板</title>
 <style>
-:root{--bg:#0f1115;--fg:#e6e6e6;--dim:#8b93a7;--line:#252a36;--ok:#3ddc97;--warn:#f5b841;--err:#ff6b6b;--acc:#5b9dff}
+:root{
+  --bg:#0e1116; --panel:#141922; --panel2:#11151d; --line:#232a37; --line2:#2e3748;
+  --fg:#e8ecf3; --dim:#8f9bb3; --acc:#5b9dff; --acc2:#1d2b44;
+  --ok:#3ddc97; --warn:#f5b841; --err:#ff6b6b; --radius:14px;
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 system-ui,-apple-system,"PingFang SC",sans-serif}
-header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-header h1{font-size:16px;margin:0}
-nav{display:flex;gap:6px;padding:10px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-nav button{background:#171b24;color:var(--dim);border:1px solid var(--line);padding:6px 12px;border-radius:8px;cursor:pointer}
-nav button.active{color:#fff;border-color:var(--acc);background:#1b2433}
-main{padding:18px;max-width:1180px}
-section{display:none}section.active{display:block}
-table{width:100%;border-collapse:collapse;margin:8px 0}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
-th{color:var(--dim);font-weight:500}
-.badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid}
-.b-ok{color:var(--ok);border-color:#26503c}.b-warn{color:var(--warn);border-color:#544018}.b-err{color:var(--err);border-color:#5a2626}.b-info{color:var(--dim);border-color:var(--line)}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
-label{color:var(--dim);font-size:13px;min-width:120px}
-select,input{background:#171b24;border:1px solid var(--line);color:var(--fg);padding:6px 10px;border-radius:8px;font-size:13px}
-button.act{background:var(--acc);color:#04101f;border:none;padding:7px 14px;border-radius:8px;cursor:pointer;font-weight:600}
-button.ghost{background:#171b24;color:var(--fg);border:1px solid var(--line);padding:6px 12px;border-radius:8px;cursor:pointer}
-pre{background:#12161e;border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;font-size:12px;max-height:520px}
-.muted{color:var(--dim);font-size:12px}
-h4{margin:16px 0 6px;color:var(--dim);font-weight:500}
-#toast{position:fixed;right:16px;bottom:16px;background:#1b2433;border:1px solid var(--acc);padding:10px 14px;border-radius:10px;display:none;max-width:460px;white-space:pre-wrap}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#16202f 0%,var(--bg) 55%);
+  color:var(--fg);font:14px/1.65 system-ui,-apple-system,"PingFang SC","Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased}
+header{position:sticky;top:0;z-index:20;display:flex;gap:14px;align-items:center;flex-wrap:wrap;
+  padding:16px 24px;background:rgba(14,17,22,.88);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0;letter-spacing:.01em}
+header .pill{display:inline-flex;gap:6px;align-items:center;padding:4px 11px;border-radius:999px;
+  background:var(--panel);border:1px solid var(--line);color:var(--dim);font-size:12px}
+nav{position:sticky;top:57px;z-index:19;display:flex;gap:8px;overflow-x:auto;
+  padding:12px 24px;background:rgba(14,17,22,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);
+  scrollbar-width:thin}
+nav button{white-space:nowrap;background:transparent;color:var(--dim);border:1px solid transparent;
+  padding:7px 14px;border-radius:10px;cursor:pointer;font-size:13px;transition:.15s}
+nav button:hover{color:var(--fg);background:var(--panel)}
+nav button.active{color:#fff;background:var(--acc2);border-color:var(--acc);box-shadow:0 0 0 1px rgba(91,157,255,.25) inset}
+main{padding:22px 24px 64px;max-width:1560px;margin:0 auto}
+section{display:none;animation:fade .18s ease}section.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* 卡片 */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));gap:14px;margin-bottom:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:15px 17px}
+.card .k{color:var(--dim);font-size:12px;letter-spacing:.03em}
+.card .v{font-size:21px;font-weight:650;margin-top:7px;line-height:1.35;word-break:break-word}
+.card .s{color:var(--dim);font-size:12px;margin-top:6px;word-break:break-all}
+.card.hl{border-color:var(--acc);background:linear-gradient(180deg,var(--acc2),var(--panel) 70%)}
+
+/* 表格 */
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel2);margin:10px 0 22px}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px}
+th{position:sticky;top:0;z-index:1;background:#171d28;color:var(--dim);font-weight:500;
+  text-align:left;padding:11px 15px;border-bottom:1px solid var(--line);white-space:nowrap;font-size:12.5px}
+td{padding:11px 15px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#181f2b}
+td.wrap{white-space:normal;word-break:break-word;max-width:460px;color:#cdd6e5}
+td.meta{color:var(--dim);font-size:12.5px;white-space:nowrap}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.clip{max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 徽章与按钮 */
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;
+  border:1px solid;line-height:1.6;white-space:nowrap}
+.b-ok{color:var(--ok);border-color:#245c44;background:rgba(61,220,151,.08)}
+.b-warn{color:var(--warn);border-color:#5c4a1c;background:rgba(245,184,65,.08)}
+.b-err{color:var(--err);border-color:#5f2727;background:rgba(255,107,107,.08)}
+.b-info{color:var(--dim);border-color:var(--line2);background:rgba(143,155,179,.06)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.row.gap{margin:18px 0}
+label{color:var(--dim);font-size:13px;min-width:112px}
+select,input,textarea{background:var(--panel);border:1px solid var(--line2);color:var(--fg);
+  padding:8px 12px;border-radius:10px;font-size:13px;outline:none;transition:.15s}
+select:focus,input:focus,textarea:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(91,157,255,.15)}
+button.act{background:var(--acc);color:#06121f;border:none;padding:8px 16px;border-radius:10px;
+  cursor:pointer;font-weight:600;font-size:13px}
+button.ghost{background:var(--panel);color:var(--fg);border:1px solid var(--line2);
+  padding:8px 14px;border-radius:10px;cursor:pointer;font-size:13px}
+button.act:hover,button.ghost:hover{filter:brightness(1.18)}
+button.ghost.danger:hover{border-color:var(--err);color:var(--err)}
+
+h4{margin:26px 0 8px;color:var(--dim);font-weight:500;font-size:13px;letter-spacing:.03em}
+pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);
+  padding:14px 16px;overflow:auto;font-size:12.5px;line-height:1.6;max-height:60vh;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.muted{color:var(--dim);font-size:12.5px}
+.empty{padding:22px;text-align:center;color:var(--dim);font-size:13px}
+.fieldset{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;margin:12px 0}
+.fieldset .row{margin:9px 0}
+.hint{color:var(--dim);font-size:12px;margin:6px 0 0}
+#toast{position:fixed;right:20px;bottom:20px;max-width:480px;padding:13px 17px;border-radius:12px;
+  background:#182031;border:1px solid var(--acc);box-shadow:0 12px 32px rgba(0,0,0,.45);
+  display:none;white-space:pre-wrap;font-size:13px;z-index:50}
+#mcpEditWrap{display:none;border:1px solid var(--acc);border-radius:var(--radius);
+  padding:16px 18px;margin:14px 0;background:linear-gradient(180deg,var(--acc2),var(--panel) 60%)}
+#mcpEditWrap textarea{width:100%;min-height:240px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
+@media (max-width:720px){main{padding:16px 14px 56px}header{padding:12px 14px}nav{top:53px;padding:10px 14px}}
 </style></head><body>
-<header><h1>解甲 · dshc 面板</h1><span class="muted" id="hostline">加载中…</span></header>
+<header>
+  <h1>解甲 · dshc 面板</h1>
+  <span class="pill" id="hostline">加载中…</span>
+</header>
 <nav>
   <button data-tab="overview" class="active">概览</button>
   <button data-tab="capability">解甲效果</button>
@@ -52,16 +112,20 @@ h4{margin:16px 0 6px;color:var(--dim);font-weight:500}
 <section id="capability"><div id="capBox">…</div></section>
 
 <section id="posture">
-  <div class="row"><label>审批</label>
-    <select id="pApproval"><option value="ask">ask（弹审批）</option><option value="never">never（不打扰）</option></select></div>
-  <div class="row"><label>沙箱</label>
-    <select id="pSandbox"><option value="read-only">read-only</option><option value="workspace-write">workspace-write</option><option value="danger-full-access">danger-full-access</option></select></div>
-  <div class="row"><label>身份剥离</label>
-    <select id="pIdentity"><option value="true">保留官方身份</option><option value="false">不暴露官方身份</option></select></div>
-  <div class="row"><label>人设前缀</label><input id="pPersona" placeholder="可空" size="42"></div>
-  <div class="row"><label>运行时上下文</label>
-    <select id="pCtx"><option value="true">保留</option><option value="false">去掉（Web 面不自称）</option></select></div>
-  <div class="row">
+  <div class="fieldset">
+    <div class="row"><label>审批</label>
+      <select id="pApproval"><option value="ask">ask（弹审批）</option><option value="never">never（不打扰）</option></select>
+      <span class="hint">never = 命令执行不再逐个确认</span></div>
+    <div class="row"><label>沙箱</label>
+      <select id="pSandbox"><option value="read-only">read-only</option><option value="workspace-write">workspace-write</option><option value="danger-full-access">danger-full-access</option></select>
+      <span class="hint">danger-full-access = 读写不受限</span></div>
+    <div class="row"><label>身份剥离</label>
+      <select id="pIdentity"><option value="true">保留官方身份</option><option value="false">不暴露官方身份</option></select></div>
+    <div class="row"><label>人设前缀</label><input id="pPersona" placeholder="可空" size="46"></div>
+    <div class="row"><label>运行时上下文</label>
+      <select id="pCtx"><option value="true">保留</option><option value="false">去掉（Web 面不自称）</option></select></div>
+  </div>
+  <div class="row gap">
     <button class="ghost" id="posturePreview">预览改动</button>
     <button class="act" id="postureApply">应用</button>
     <button class="ghost" id="postureRevert">回滚</button>
@@ -81,13 +145,13 @@ h4{margin:16px 0 6px;color:var(--dim);font-weight:500}
   <div class="row">
     <input id="mcpName" placeholder="名称（小写+中划）" size="18">
     <select id="mcpTransport"><option value="stdio">stdio</option><option value="streamable-http">streamable-http</option></select>
-    <input id="mcpTarget" placeholder="stdio：命令 + 参数；http：URL" size="46">
+    <input id="mcpTarget" placeholder="stdio：命令 + 参数；http：URL" size="48">
     <button class="act" id="mcpAdd">添加</button>
   </div>
-  <div id="mcpEditWrap" style="display:none;border:1px solid var(--acc);border-radius:10px;padding:12px;margin:12px 0">
+  <div id="mcpEditWrap">
     <h4 style="margin-top:0">编辑单条配置 <span class="muted" id="mcpEditName"></span></h4>
-    <p class="muted" style="margin:0 0 6px">含明文密钥，注意屏幕安全。保存会整条替换该服务器。</p>
-    <textarea id="mcpEdit" rows="12" style="width:100%;background:#12161e;border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:10px;font:12px/1.5 ui-monospace,monospace"></textarea>
+    <p class="hint">含明文密钥，注意屏幕安全。保存会整条替换该服务器。</p>
+    <textarea id="mcpEdit" rows="12"></textarea>
     <div class="row"><button class="act" id="mcpEditSave">保存</button><button class="ghost" id="mcpEditCancel">取消</button></div>
   </div>
   <div id="mcpBox">…</div>
@@ -98,7 +162,7 @@ h4{margin:16px 0 6px;color:var(--dim);font-weight:500}
 <section id="mcpstore">
   <div class="row">
     <select id="storeCategory"><option value="">全部分类</option></select>
-    <input id="storeFilter" placeholder="按名称/用途过滤" size="30">
+    <input id="storeFilter" placeholder="按名称 / 用途过滤" size="32">
     <button class="ghost" id="storeReload">刷新</button>
     <span class="muted" id="storeSummary"></span>
   </div>
@@ -106,14 +170,17 @@ h4{margin:16px 0 6px;color:var(--dim);font-weight:500}
 </section>
 
 <section id="skillstore">
-  <div class="row"><input id="skillFilter" placeholder="按名称/说明过滤" size="30">
+  <div class="row">
+    <input id="skillFilter" placeholder="按名称 / 说明过滤" size="32">
     <button class="ghost" id="skillStoreReload">刷新</button>
-    <span class="muted" id="skillStoreSummary"></span></div>
+    <span class="muted" id="skillStoreSummary"></span>
+  </div>
   <div id="skillStoreBox">…</div>
 </section>
 
 <section id="skills">
-  <div class="row"><input id="skillPath" placeholder="本地技能目录路径（链接进共享技能目录）" size="52"><button class="act" id="skillInstall">安装</button></div>
+  <div class="row"><input id="skillPath" placeholder="本地技能目录路径（链接进共享技能目录）" size="56">
+    <button class="act" id="skillInstall">安装</button></div>
   <div id="skillsBox">…</div>
 </section>
 
@@ -125,12 +192,15 @@ h4{margin:16px 0 6px;color:var(--dim);font-weight:500}
 </section>
 
 <section id="plugins">
-  <div class="row"><input id="pluginName" placeholder="包名，如 @local/dsh-quota" size="40">
+  <div class="row"><input id="pluginName" placeholder="包名，如 @local/dsh-quota" size="42">
     <button class="act" id="pluginInstall">安装</button></div>
   <div id="pluginsBox">…</div>
 </section>
 
-<section id="doctor"><div class="row"><button class="ghost" id="doctorRun">重新体检</button></div><pre id="doctorOut"></pre></section>
+<section id="doctor">
+  <div class="row"><button class="ghost" id="doctorRun">重新体检</button></div>
+  <pre id="doctorOut"></pre>
+</section>
 </main>
 <div id="toast"></div>
 <script src="/panel.js"></script>

@@ -49,6 +49,15 @@ test('MCP 编辑器：有独立容器、默认隐藏、点击后显示并滚动�
   assert.ok(PANEL_JS.includes("$('mcpEdit').focus()"), '要聚焦到编辑器')
 })
 
+test('排版：卡片式概览 + 表格横向滚动 + 长文本换行', () => {
+  for (const rule of ['.cards', '.card', '.table-wrap', 'td.wrap', 'position:sticky', 'max-width:1560px']) {
+    assert.ok(PANEL_HTML.includes(rule), `CSS 缺少 ${rule}`)
+  }
+  assert.ok(PANEL_JS.includes("'<div class=\"cards\">'"), '概览应使用卡片布局')
+  assert.ok(PANEL_JS.includes('class="table-wrap"'), '表格应包在可横向滚动的容器里')
+  assert.ok(PANEL_JS.includes('class="wrap"'), '长文本列应可换行')
+})
+
 test('面板不再出现旧引擎字样', () => {
   assert.equal(/旧引擎|legacy/.test(PANEL_HTML + PANEL_JS), false)
 })
