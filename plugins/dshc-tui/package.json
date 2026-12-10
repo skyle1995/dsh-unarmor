@@ -1,6 +1,6 @@
 {
   "name": "@local/dshc-tui",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "解甲（dshc）TUI 面板：/dshc 打开全屏菜单，操作与 Web 面板同一套 daemon API",
   "type": "module",
   "main": "./lib/index.js",

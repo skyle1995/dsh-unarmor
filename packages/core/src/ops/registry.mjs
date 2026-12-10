@@ -224,6 +224,32 @@ export function removeEntry({ dshHome }, { kind, name } = {}) {
  * @param {{ dshHome?: string, name: string }} options
  * @returns {string}
  */
+/**
+ * 技能自己声明的作用域（SKILL.md front-matter 里的 surfaces）；没写返回 null。
+ * @param {{ dshHome?: string, name: string }} options
+ * @returns {string[] | null}
+ */
+export function declaredSkillSurfaces({ dshHome, name }) {
+  const dir = path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'skills', name)
+  const list = (skillsOps.readManifest(dir)?.surfaces || []).filter(item => SURFACES.includes(item))
+  return list.length ? list : null
+}
+
+/**
+ * 条目当前生效的作用域：一律以条目自己的声明为准，声明缺失才退回清单里记的值。
+ * @param {{ dshHome?: string, kind: string, name: string, entry?: object }} options
+ * @returns {string[]}
+ */
+export function effectiveSurfaces({ dshHome, kind, name, entry }) {
+  const declared = kind === 'plugins'
+    ? declaredSurfaces({ dshHome, name })
+    : kind === 'mcp'
+      ? catalogSurfaces({ dshHome, name })
+      : kind === 'skills' ? declaredSkillSurfaces({ dshHome, name }) : null
+  const stored = (entry?.surfaces || []).filter(item => SURFACES.includes(item))
+  return [...new Set(declared || stored || SURFACES)].sort()
+}
+
 export function catalogSurfaces({ dshHome, name }) {
   const file = path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'catalog-cache', 'mcp.json')
   try {
@@ -273,12 +299,20 @@ export function supportBySurface({ dshHome }) {
  * @returns {string[] | null} 由 tui / web 组成的数组
  */
 export function declaredSurfaces({ dshHome, name }) {
-  const file = path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'catalog-cache', 'plugins.json')
+  const home = dshHome || path.join(process.env.HOME || '', '.dsh')
+  // 1) 商店目录里带的声明
   try {
-    const data = JSON.parse(readFileSync(file, 'utf8'))
+    const data = JSON.parse(readFileSync(path.join(home, 'dshc', 'catalog-cache', 'plugins.json'), 'utf8'))
     const list = ((data?.plugins || []).find(item => item.name === name)?.surfaces || []).filter(item => SURFACES.includes(item))
-    return list.length ? list : null
-  } catch { return null }
+    if (list.length) return list
+  } catch { /* 没目录就看装好的包 */ }
+  // 2) 目录里没有（比如直接从代码仓装的）→ 读它自己装好的 package.json
+  for (const profile of ['dsh-tui', 'web']) {
+    const manifest = readJson(path.join(home, 'profiles', profile, 'node_modules', name, 'package.json'))
+    const list = ((manifest?.dshc?.surfaces) || []).filter(item => SURFACES.includes(item))
+    if (list.length) return list
+  }
+  return null
 }
 
 /**
@@ -294,7 +328,7 @@ export function render({ dshHome }, { dryRun = false } = {}) {
 
   for (const profile of profiles) {
     const wanted = Object.entries(registry.mcp)
-      .filter(([, entry]) => (entry.surfaces || []).includes(profile.surface))
+      .filter(([name, entry]) => effectiveSurfaces({ dshHome, kind: 'mcp', name, entry }).includes(profile.surface))
       .map(([name, entry]) => ({ ...(entry.config || {}), serverName: entry.config?.serverName || name }))
     const file = mcpOps.serversFile({ dshHome, profile: profile.name })
     const exists = existsSync(file)
@@ -343,7 +377,7 @@ export function status({ dshHome }, { env = process.env } = {}) {
     pluginGaps: render1.gaps,
     mcp: Object.entries(registry.mcp).map(([name, entry]) => ({
       name,
-      surfaces: entry.surfaces,
+      surfaces: effectiveSurfaces({ dshHome, kind: 'mcp', name, entry }),
       supported: support.mcp,                     // 该端有没有 MCP 加载器
       deps: catalogDeps({ dshHome, name }),        // 目录里写的运行前提（npx / uvx / 本地服务…）
       binary: mcpOps.requiredBinary(entry.config || {}),
@@ -364,13 +398,17 @@ export function status({ dshHome }, { env = process.env } = {}) {
       // 支持哪些端由插件自己声明（商店目录里的 surfaces）；面板据此限制作用域开关
       return {
         name,
-        surfaces: entry.surfaces,
+        surfaces: effectiveSurfaces({ dshHome, kind: 'plugins', name, entry }),
         supported: declaredSurfaces({ dshHome, name }) || [...SURFACES],
         installedIn,
         installed: Object.values(installedIn).some(Boolean),
         missingIn: Object.entries(installedIn).filter(([, ok]) => !ok).map(([profile]) => profile),
       }
     }),
-    skills: Object.entries(registry.skills).map(([name, entry]) => ({ name, surfaces: entry.surfaces, supported: support.skills })),
+    skills: Object.entries(registry.skills).map(([name, entry]) => ({
+      name,
+      surfaces: effectiveSurfaces({ dshHome, kind: 'skills', name, entry }),
+      supported: support.skills,
+    })),
   }
 }
