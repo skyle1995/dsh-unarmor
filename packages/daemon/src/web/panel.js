@@ -54,6 +54,7 @@
     const section = $(tab)
     if (section) section.classList.add('active')
     if (tab === 'doctor') runDoctor()
+    if (tab === 'mcp') runMcpAudit()
     if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab)
   }
 
@@ -161,8 +162,13 @@
   }
 
   /* ── MCP 规范校验 / 修正 / 编辑 ─────────────────────── */
+  /** 审计：自动跑，并把"可自动修"的按钮按需显示 */
   async function runMcpAudit() {
     const data = (await api('mcp.audit')).result || {}
+    const auto = (data.counts && data.counts.autoFixable) || 0
+    const show = auto > 0 ? '' : 'none'
+    if ($('mcpFixDry')) $('mcpFixDry').style.display = show
+    if ($('mcpFixApply')) $('mcpFixApply').style.display = show
     const counts = data.counts || {}
     const lines = ['共 ' + (data.total || 0) + ' 条 · error ' + (counts.error || 0) + ' · warn ' + (counts.warn || 0)
       + ' · info ' + (counts.info || 0) + ' · 可自动修 ' + (counts.autoFixable || 0)]
@@ -171,6 +177,7 @@
       lines.push('', '另有 ' + migration.pending + ' 项内联凭据可迁到密钥文件（终端执行 dshc mcp migrate --apply）')
     }
     if (!(data.rows || []).some(row => row.issues.length)) lines.push('', '没有问题：全部符合规范')
+    if (auto > 0) lines.push('', '有 ' + auto + ' 项可自动修：命名不合法、重名、传输字段混用、args 非数组、disabled 非布尔 —— 点上方「修正」写入')
     for (const row of data.rows || []) {
       if (!row.issues.length) continue
       lines.push('', row.name + '（' + row.transport + '）')
@@ -537,6 +544,9 @@
         ) + '</td>'
         + '<td class="wrap muted">' + esc(row.detail) + '</td></tr>').join('')
       + '</tbody></table>')
+
+    /* 审计跟着 MCP 页一起刷新，避免用户不点就看不到 */
+    if (document.getElementById('mcp') && document.getElementById('mcp').classList.contains('active')) runMcpAudit()
 
     /* 插件 */
     $('pluginsBox').innerHTML = wrap('<table><thead><tr><th>插件</th><th>版本</th><th>装载</th></tr></thead><tbody>'

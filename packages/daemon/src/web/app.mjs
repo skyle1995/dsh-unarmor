@@ -155,8 +155,8 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
   <div class="row">
     <button class="ghost" id="mcpRefresh">刷新</button>
     <button class="ghost" id="mcpAudit">规范校验</button>
-    <button class="ghost" id="mcpFixDry">修正（试运行）</button>
-    <button class="act" id="mcpFixApply">修正并写入</button>
+    <button class="ghost" id="mcpFixDry" style="display:none">修正（试运行）</button>
+    <button class="act" id="mcpFixApply" style="display:none">修正并写入</button>
     <span class="muted" id="mcpSummary"></span>
   </div>
   <div class="row">

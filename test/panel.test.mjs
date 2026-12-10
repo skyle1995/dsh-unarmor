@@ -102,6 +102,12 @@ test('技能有编辑功能（读写 SKILL.md）', () => {
   assert.ok(PANEL_JS.includes('data-op="skills.edit"'), '技能行要有编辑按钮')
 })
 
+test('修正按钮按需出现（可自动修 > 0 才显示）', () => {
+  assert.match(PANEL_HTML, /id="mcpFixApply"[^>]*style="display:none"/, '默认隐藏')
+  assert.ok(PANEL_JS.includes('counts.autoFixable'), '按审计结果决定显隐')
+  assert.ok(PANEL_JS.includes("if (tab === 'mcp') runMcpAudit()"), '进 MCP 页自动审计')
+})
+
 test('面板不再出现旧引擎字样', () => {
   assert.equal(/旧引擎|legacy/.test(PANEL_HTML + PANEL_JS), false)
 })
