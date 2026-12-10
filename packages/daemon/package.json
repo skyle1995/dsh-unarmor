@@ -1,0 +1,10 @@
+{
+  "name": "@dshc/daemon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "dshc 守护进程：HTTP + SSE，唯一状态源",
+  "main": "./src/index.mjs",
+  "dependencies": { "@dshc/core": "workspace:*" },
+  "engines": { "node": ">=22.13" }
+}

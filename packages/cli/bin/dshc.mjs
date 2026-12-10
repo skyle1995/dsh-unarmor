@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+/**
+ * dshc CLI（v2）：argv → daemon（不可达时直连 core）。
+ * 文本输出保持人类可读；--json 给脚本用。
+ */
+import { readdirSync } from 'node:fs'
+import path from 'node:path'
+import { makeContext } from '../../core/src/context.mjs'
+import { describeProtocol, OPS } from '../../core/src/protocol.mjs'
+import { isDir } from '../../core/src/util/json.mjs'
+import { readState, sendCommand, DEFAULT_DAEMON } from '../src/client.mjs'
+
+const ctx = makeContext({ env: process.env })
+
+function parseArgs(argv) {
+  const out = { _: [], json: false }
+  let expectPort = false
+  for (const arg of argv) {
+    if (expectPort) { out.port = Number(arg); expectPort = false; continue }
+    if (arg === '--json') out.json = true
+    else if (arg === '--refresh') out.refresh = true
+    else if (arg === '--port') expectPort = true
+    else if (arg.startsWith('--port=')) out.port = Number(arg.split('=')[1])
+    else out._.push(arg)
+  }
+  if (expectPort) out.port = 7788
+  return out
+}
+
+function countSkills(dshHome) {
+  const dir = path.join(dshHome, 'skills')
+  if (!isDir(dir)) return 0
+  return readdirSync(dir, { withFileTypes: true }).filter(entry => entry.isDirectory()).length
+}
+
+async function cmdStatus(args) {
+  const { source, state } = await readState(ctx)
+  if (args.json) { console.log(JSON.stringify({ source, ...state }, null, 2)); return 0 }
+
+  const root = state.hosts[0]
+  if (!root) console.log('未找到 npm 全局安装的 dsh（先 npm i -g @deepseek-ai/dsh）')
+  else {
+    console.log(`dsh     ${root.dshVersion || '?'}  ${root.path}`)
+    console.log(`作用域  ${root.aiScope || '缺失（破甲不可用）'}`)
+  }
+
+  const purgeRow = state.purge.roots[0]
+  if (!state.purge.available) console.log('破甲    未找到破甲内核（dsh-purge-self）')
+  else if (!purgeRow?.ok) console.log(`破甲    ${purgeRow?.error || '状态未知'}`)
+  else console.log(`破甲    ${purgeRow.applied}/${purgeRow.total} 已清洗，${purgeRow.pending} 待清洗`)
+  if (state.purge.available) {
+    const engineName = path.basename(path.dirname(path.dirname(state.purge.bin)))
+    console.log(`引擎    ${engineName} ${state.purge.fork || ''}`.trimEnd())
+  }
+
+  console.log(`技能    ${countSkills(state.host.dshHome)} 个`)
+  const profile = state.profiles.find(item => item.name === state.host.profile) || state.profiles[0]
+  console.log(profile ? `MCP     ${profile.mcp} 个（profile ${profile.name}）` : 'MCP     （没有 profile）')
+
+  const surfaces = [...new Set(state.hosts.flatMap(item => item.surfaces))]
+  console.log(`出口    ${surfaces.join(' / ') || '无'}`)
+  console.log(`数据源  ${source === 'daemon' ? 'daemon' : '直连 core（daemon 未运行）'} · 指纹 ${state.fingerprint}`)
+  return 0
+}
+
+async function cmdState(args) {
+  const { source, state } = await readState(ctx)
+  if (args.json) { console.log(JSON.stringify({ source, ...state }, null, 2)); return 0 }
+  console.log(`数据源: ${source}`)
+  console.log(`安装根: ${state.hosts.length} 个`)
+  for (const host of state.hosts) console.log(`  ${host.id}  ${host.dshVersion}  ${host.aiScope || '(无作用域)'}`)
+  console.log(`Profile: ${state.profiles.length} 个`)
+  for (const profile of state.profiles) {
+    console.log(`  ${profile.name.padEnd(10)} bundles=${profile.bundles.length} plugins=${profile.plugins.length} mcp=${profile.mcp}`)
+  }
+  return 0
+}
+
+async function cmdOps(args) {
+  const protocol = describeProtocol()
+  if (args.json) { console.log(JSON.stringify(protocol, null, 2)); return 0 }
+  console.log(`协议 v${protocol.version} · ${OPS.length} 个 op`)
+  for (const op of OPS) {
+    const argNames = Object.keys(op.args || {})
+    console.log(`  ${op.name.padEnd(18)} ${op.title}${argNames.length ? `  (${argNames.join(', ')})` : ''}`)
+  }
+  return 0
+}
+
+async function cmdPurge(args) {
+  const sub = args._[1] || 'status'
+  if (sub !== 'status') { console.log(`M0 只实现 purge status，收到: ${sub}`); return 1 }
+  const { source, result, ok, error } = await sendCommand(ctx, 'purge.status', {})
+  if (!ok) { console.log(`破甲状态失败: ${error}`); return 1 }
+  if (args.json) { console.log(JSON.stringify({ source, ...result }, null, 2)); return 0 }
+  if (!result.available) { console.log('未找到破甲内核（dsh-purge-self）'); return 1 }
+  for (const row of result.roots) {
+    if (row.ok) console.log(`${String(row.root).padEnd(24)} ${row.applied}/${row.total} 已清洗  ${row.pending} 待清洗`)
+    else console.log(`${String(row.root).padEnd(24)} 失败: ${row.error}`)
+  }
+  return 0
+}
+
+async function cmdServe(args) {
+  const { spawn } = await import('node:child_process')
+  const entry = new URL('../../daemon/src/index.mjs', import.meta.url)
+  const argv = [entry.pathname, '--port', String(args.port || 7788)]
+  const child = spawn(process.execPath, argv, { stdio: 'inherit' })
+  child.on('exit', code => process.exit(code ?? 0))
+  return 0
+}
+
+function help() {
+  console.log(`dshc v2 — DSH Controller（单守护进程 + 多前端）
+
+用法: dshc <命令> [--json]
+
+命令:
+  status              宿主 / 破甲 / profile 概览（daemon 优先，自动降级）
+  state               安装根与 profile 明细
+  purge status        破甲状态（按安装根分行）
+  ops                 协议 op 表（前端据此生成菜单）
+  serve [--port 7788] 启动 daemon
+  version             版本
+  help                本帮助
+
+环境: DSHC_DAEMON（默认 ${DEFAULT_DAEMON}）· DSH_HOME · DSHC_PURGE_BIN`)
+}
+
+const args = parseArgs(process.argv.slice(2))
+const cmd = args._[0]
+let code = 0
+if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') help()
+else if (cmd === 'status') code = await cmdStatus(args)
+else if (cmd === 'state') code = await cmdState(args)
+else if (cmd === 'ops') code = await cmdOps(args)
+else if (cmd === 'purge') code = await cmdPurge(args)
+else if (cmd === 'serve') code = await cmdServe(args)
+else if (cmd === 'version') console.log('dshc v2 0.1.0')
+else { console.log(`未知命令: ${cmd}`); help(); code = 1 }
+process.exit(code)

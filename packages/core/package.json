@@ -1,0 +1,10 @@
+{
+  "name": "@dshc/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DSH Controller 领域层：安装根 / profile / 能力矩阵 / 协议 / 状态聚合（零 IO 依赖注入）",
+  "main": "./src/index.mjs",
+  "exports": { ".": "./src/index.mjs" },
+  "engines": { "node": ">=22.13" }
+}

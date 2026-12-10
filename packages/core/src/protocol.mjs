@@ -1,0 +1,55 @@
+/**
+ * 协议：op 表是唯一契约。
+ *
+ * CLI 的参数解析、TUI 的菜单项、Web 的按钮全部由这张表生成，
+ * 禁止三端各写一遍——这是 v1 里 cli/index.mjs 膨胀到 1886 行的根因。
+ */
+export const PROTOCOL_VERSION = 1
+
+/**
+ * @typedef {{ type: 'string'|'number'|'boolean'|'string[]', optional?: boolean, default?: any, desc?: string }} ArgSpec
+ */
+
+export const OPS = [
+  { name: 'state.get', title: '状态快照', group: 'core', readonly: true, args: {} },
+  { name: 'hosts.list', title: '安装根', group: 'core', readonly: true, args: {} },
+  { name: 'profiles.list', title: 'Profile 列表', group: 'core', readonly: true, args: {} },
+  { name: 'capabilities.get', title: '能力矩阵', group: 'core', readonly: true, args: {} },
+  {
+    name: 'purge.status', title: '破甲状态 / 自检', group: 'purge', readonly: true,
+    args: { roots: { type: 'string', optional: true, desc: 'all 或 root id 列表（逗号分隔）' } },
+  },
+  {
+    name: 'plugins.list', title: '插件清单', group: 'plugins', readonly: true,
+    args: { surface: { type: 'string', optional: true, desc: 'tui | web | headless' } },
+  },
+]
+
+export const OPS_BY_NAME = new Map(OPS.map(op => [op.name, op]))
+
+/** 下发给前端的 schema（/api/schema）。 */
+export function describeProtocol() {
+  return { version: PROTOCOL_VERSION, ops: OPS }
+}
+
+/** 参数校验：未知参数、缺必填都报错（前端可据此提示）。 */
+export function validateArgs(opName, args = {}) {
+  const op = OPS_BY_NAME.get(opName)
+  if (!op) return { ok: false, error: `未知 op: ${opName}` }
+  const spec = op.args || {}
+  for (const key of Object.keys(args)) {
+    if (!(key in spec)) return { ok: false, error: `op ${opName} 不接受参数 ${key}` }
+  }
+  for (const [key, argSpec] of Object.entries(spec)) {
+    const value = args[key]
+    if (value === undefined || value === null || value === '') {
+      if (argSpec.optional) continue
+      return { ok: false, error: `op ${opName} 缺少必填参数 ${key}` }
+    }
+    if (argSpec.type === 'string[]' && !Array.isArray(value)) return { ok: false, error: `参数 ${key} 应为数组` }
+    if (argSpec.type === 'string' && typeof value !== 'string') return { ok: false, error: `参数 ${key} 应为字符串` }
+    if (argSpec.type === 'number' && typeof value !== 'number') return { ok: false, error: `参数 ${key} 应为数字` }
+    if (argSpec.type === 'boolean' && typeof value !== 'boolean') return { ok: false, error: `参数 ${key} 应为布尔` }
+  }
+  return { ok: true }
+}

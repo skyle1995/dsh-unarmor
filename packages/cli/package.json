@@ -1,0 +1,9 @@
+{
+  "name": "@dshc/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "dshc": "./bin/dshc.mjs" },
+  "dependencies": { "@dshc/core": "workspace:*" },
+  "engines": { "node": ">=22.13" }
+}

@@ -1,0 +1,43 @@
+/**
+ * op 分发：协议里声明的每个 op 都必须在这里有实现（测试会强制校验）。
+ */
+import { discoverRoots } from '../registry/roots.mjs'
+import { listProfiles } from '../registry/profiles.mjs'
+import { capabilityTable } from '../registry/capabilities.mjs'
+import { buildState } from '../state.mjs'
+import { findPurgeBin, status as purgeStatus } from './purge.mjs'
+import { list as listPlugins } from './plugins.mjs'
+
+/**
+ * @param {object} ctx { env, home, dshHome, profile, repoRoot }
+ */
+export const HANDLERS = {
+  'state.get': ctx => buildState(ctx),
+  'hosts.list': ctx => ({ hosts: discoverRoots({ env: ctx.env, home: ctx.home }) }),
+  'profiles.list': ctx => ({ profiles: listProfiles({ dshHome: ctx.dshHome }) }),
+  'capabilities.get': () => ({ capabilities: capabilityTable() }),
+  'purge.status': (ctx, args = {}) => {
+    const bin = findPurgeBin({ dshHome: ctx.dshHome, repoRoot: ctx.repoRoot, env: ctx.env })
+    const roots = discoverRoots({ env: ctx.env, home: ctx.home })
+    return {
+      available: Boolean(bin),
+      fork: bin ? undefined : undefined,
+      roots: purgeStatus({ bin, roots, dshHome: ctx.dshHome, only: args.roots }),
+    }
+  },
+  'plugins.list': (ctx, args = {}) => {
+    const profiles = listProfiles({ dshHome: ctx.dshHome })
+    return { plugins: listPlugins({ dshHome: ctx.dshHome, profiles, surface: args.surface }) }
+  },
+}
+
+/** 执行一个 op；未知 op / 参数错误都返回结构化错误，不抛。 */
+export function runOp(name, args, ctx) {
+  const handler = HANDLERS[name]
+  if (!handler) return { ok: false, error: `未知 op: ${name}` }
+  try {
+    return { ok: true, result: handler(ctx, args || {}) }
+  } catch (error) {
+    return { ok: false, error: String(error?.message || error) }
+  }
+}
