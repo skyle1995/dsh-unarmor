@@ -355,7 +355,7 @@ function help() {
   启动 dshc serve 后打开 http://127.0.0.1:7788/
 
 高级/调试命令（一般不用）: status state patches <status|apply|revert|audit> legacy <status|apply|revert> probe posture <子命令> skills <子命令> plugins <子命令> ops
-环境: DSHC_DAEMON=${DEFAULT_DAEMON} · DSH_HOME · DSHC_PURGE_BIN`)
+环境: DSHC_DAEMON=${DEFAULT_DAEMON} · DSH_HOME · DSHC_LEGACY_BIN（旧引擎路径，一般不用）`)
 }
 
 const args = parseArgs(process.argv.slice(2))
