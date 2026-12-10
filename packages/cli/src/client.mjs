@@ -19,17 +19,44 @@ async function fetchJson(url, options = {}, timeoutMs = 8000) {
   }
 }
 
-/** 读状态：daemon 优先，超时/未启动则直连 core。 */
-export async function readState(ctx, { daemon = DEFAULT_DAEMON, timeoutMs = 1200 } = {}) {
+let daemonChecked = null
+/** 检查 daemon 是否可用**且**操作同一个 DSH_HOME（否则必须直连，避免误改别的目录）。 */
+async function daemonUsable(daemon, expectedHome, timeoutMs) {
+  if (daemonChecked) return daemonChecked
   try {
-    const { ok, body } = await fetchJson(`${daemon}/api/state`, {}, timeoutMs)
-    if (ok && body?.fingerprint) return { source: 'daemon', state: body }
-  } catch { /* 落到直连 */ }
+    const { ok, body } = await fetchJson(`${daemon}/healthz`, {}, timeoutMs)
+    if (!ok || !body?.ok) { daemonChecked = { usable: false, reason: 'daemon 未运行' }; return daemonChecked }
+    if (expectedHome && body.dshHome && body.dshHome !== expectedHome) {
+      daemonChecked = { usable: false, reason: `daemon 的 DSH_HOME=${body.dshHome} 与本地 ${expectedHome} 不一致` }
+      console.error(`[dshc] 注意：${daemonChecked.reason}，本次直接操作本地目录`)
+      return daemonChecked
+    }
+    daemonChecked = { usable: true, reason: '' }
+  } catch {
+    daemonChecked = { usable: false, reason: 'daemon 不可达' }
+  }
+  return daemonChecked
+}
+
+/** 读状态：daemon 优先，超时/未启动/目录不一致则直连 core。 */
+export async function readState(ctx, { daemon = DEFAULT_DAEMON, timeoutMs = 1200 } = {}) {
+  const usable = await daemonUsable(daemon, ctx.dshHome, timeoutMs)
+  if (usable.usable) {
+    try {
+      const { ok, body } = await fetchJson(`${daemon}/api/state`, {}, timeoutMs)
+      if (ok && body?.fingerprint) return { source: 'daemon', state: body }
+    } catch { /* 落到直连 */ }
+  }
   return { source: 'direct', state: buildState(ctx) }
 }
 
 /** 发命令：daemon 优先，失败则本地执行同名 op。 */
 export async function sendCommand(ctx, op, args = {}, { daemon = DEFAULT_DAEMON, timeoutMs = 60000 } = {}) {
+  const usable = await daemonUsable(daemon, ctx.dshHome, 1200)
+  if (!usable.usable) {
+    const outcome = runOp(op, args, ctx)
+    return outcome.ok ? { source: 'direct', ok: true, op, result: outcome.result } : { source: 'direct', ok: false, op, error: outcome.error }
+  }
   try {
     const { status, body } = await fetchJson(`${daemon}/api/commands`, {
       method: 'POST',

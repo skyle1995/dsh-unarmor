@@ -18,6 +18,17 @@ async function withServer(run) {
   try { await run(base) } finally { await handle.close() }
 }
 
+test('面板页与 healthz（含 dshHome）', async () => {
+  await withServer(async base => {
+    const page = await fetch(`${base}/`)
+    assert.equal(page.status, 200)
+    const html = await page.text()
+    assert.match(html, /dshc 面板/)
+    const health = await (await fetch(`${base}/healthz`)).json()
+    assert.ok(health.dshHome, 'healthz 必须暴露 dshHome，避免连错目录')
+  })
+})
+
 test('/healthz 存活', async () => {
   await withServer(async base => {
     const response = await fetch(`${base}/healthz`)

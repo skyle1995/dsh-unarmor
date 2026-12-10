@@ -5,15 +5,20 @@
 
 零第三方依赖，只用 Node 内置模块。
 
-## 快速开始
+## 快速开始（终端只留三步）
 
 ```bash
-node packages/daemon/src/index.mjs --port 7788   # 起 daemon（唯一状态源）
-node packages/cli/bin/dshc.mjs status           # 客户端（自动连 daemon，连不上直连 core）
-node packages/cli/bin/dshc.mjs purge status
-node packages/cli/bin/dshc.mjs ops              # 协议 op 表（前端据此生成菜单）
-npm test                                         # 21 个单测
+dshc install     # 初始化：写姿态文件（跟随当前配置，不改行为）+ 体检
+dshc serve       # 起后台 + 面板 → http://127.0.0.1:7788/
+dshc repair      # 出问题：体检 + 自动修复并复核
+dshc uninstall   # 还原到"无 dshc 改动"
 ```
+
+**设置类操作全部在面板里**：破甲姿态、技能安装/归档、插件安装/三查、诊断。
+CLI 只是"装 / 修 / 卸 + 起服务"，其余走 `dshc serve` 的网页面板。
+
+高级/调试命令仍可用（不在 help 里）：`status` `state` `purge status` `probe`
+`posture show|set|diff|apply|revert|verify` `skills *` `plugins *` `ops`
 
 ## 架构
 
@@ -39,7 +44,8 @@ dshc-tui    dshc-web(SPA)    dshc-cli         客户端（可同时 N 个）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/healthz` | 存活探针 |
+| GET | `/` | 面板（单页，无构建） |
+| GET | `/healthz` | 存活探针（含 `dshHome`，客户端据此避免连错目录） |
 | GET | `/api/schema` | op 表（协议 v1） |
 | GET | `/api/state` | 全量状态快照（带 `fingerprint`） |
 | GET | `/api/events` | SSE：`hello` / `state.changed` |

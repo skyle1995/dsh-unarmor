@@ -6,6 +6,8 @@ import { listProfiles } from '../registry/profiles.mjs'
 import { capabilityTable } from '../registry/capabilities.mjs'
 import { buildState } from '../state.mjs'
 import { findPurgeBin, status as purgeStatus } from './purge.mjs'
+import * as pluginsOps from './plugins.mjs'
+import * as skillsOps from './skills.mjs'
 import { list as listPlugins } from './plugins.mjs'
 import { probe as probeEngine } from '../engine/probe.mjs'
 import { doctor as runDoctor } from '../engine/doctor.mjs'
@@ -45,6 +47,18 @@ export const HANDLERS = {
     const aiScope = roots[0]?.aiScope || ''
     return probeEngine({ aiScope, dshHome: ctx.dshHome, profile: args.profile || ctx.profile, home: ctx.home })
   },
+  'skills.list': ctx => ({ skills: skillsOps.list({ dshHome: ctx.dshHome }) }),
+  'skills.archiveList': ctx => ({ skills: skillsOps.listArchive({ dshHome: ctx.dshHome }) }),
+  'skills.doctor': ctx => skillsOps.doctor({ dshHome: ctx.dshHome }),
+  'skills.install': (ctx, args) => skillsOps.install({ dshHome: ctx.dshHome }, args),
+  'skills.archive': (ctx, args) => skillsOps.archive({ dshHome: ctx.dshHome }, args),
+  'skills.restore': (ctx, args) => skillsOps.restore({ dshHome: ctx.dshHome }, args),
+  'skills.remove': (ctx, args) => skillsOps.remove({ dshHome: ctx.dshHome }, args),
+
+  'plugins.install': (ctx, args) => pluginsOps.install({ dshHome: ctx.dshHome, env: ctx.env }, args),
+  'plugins.remove': (ctx, args) => pluginsOps.remove({ env: ctx.env }, args),
+  'plugins.verify': (ctx, args = {}) => pluginsOps.verify({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
+
   'plugins.list': (ctx, args = {}) => {
     const profiles = listProfiles({ dshHome: ctx.dshHome })
     return { plugins: listPlugins({ dshHome: ctx.dshHome, profiles, surface: args.surface }) }

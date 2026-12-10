@@ -122,6 +122,95 @@ async function cmdProbe(args) {
   return 0
 }
 
+async function cmdInstall(args) {
+  const dshHome = ctx.dshHome
+  // 首次安装：把姿态初始化为"跟随当前配置"（不改变任何行为），写入走 op 以保证同一个 DSH_HOME
+  const { existsSync } = await import('node:fs')
+  const posturePath = path.join(dshHome, 'dshc', 'posture.json')
+  if (!existsSync(posturePath)) {
+    const cur = await sendCommand(ctx, 'posture.show', {})
+    const current = cur.result?.current || {}
+    const literal = value => {
+      const text = String(value || '').replace(/^'|'$/g, '')
+      return /^[a-z-]+$/.test(text) ? text : undefined
+    }
+    const set = {
+      approval: literal(current.approval) || 'ask',
+      sandbox: literal(current.sandbox) || 'workspace-write',
+      includeHarnessIdentity: String(current.prompt?.includeHarnessIdentity ?? 'true') !== 'false',
+      includeRuntimeContext: true,
+      personaPrefix: '',
+    }
+    const written = await sendCommand(ctx, 'posture.set', { set })
+    if (!written.ok) { console.log(`初始化姿态失败: ${written.error}`); return 1 }
+    console.log(`已初始化姿态：${written.result.file}（= 跟随当前配置，行为不变）`)
+  } else {
+    console.log(`姿态已存在，保留：${posturePath}`)
+  }
+
+  const report = await sendCommand(ctx, 'engine.doctor', {})
+  const summary = report.result?.summary || {}
+  console.log(`体检：ok=${summary.ok} warn=${summary.warn} error=${summary.error}`)
+
+  console.log('')
+  console.log('下一步：')
+  console.log(`  1) 启动后台 + 面板：dshc serve        → http://127.0.0.1:${args.port || 7788}/`)
+  console.log('  2) 在面板里设置姿态、装技能/插件')
+  console.log('  3) 出问题跑：dshc repair')
+  return report.ok ? 0 : 1
+}
+
+async function cmdRepair(args) {
+  const before = await sendCommand(ctx, 'engine.doctor', {})
+  const checked = before.result?.checks || []
+  const actions = []
+
+  // 1) 姿态：文件存在但没写入 / 不匹配 → 重新落盘
+  const fileCheck = checked.find(check => check.id === 'posture.file')
+  const appliedCheck = checked.find(check => check.id === 'posture.applied')
+  const matchCheck = checked.find(check => check.id === 'posture.matches')
+  if (fileCheck?.level === 'ok' && (appliedCheck?.level !== 'ok' || matchCheck?.level !== 'ok')) {
+    const applied = await sendCommand(ctx, 'posture.apply', {})
+    actions.push(applied.ok ? `已重写姿态托管段（${(applied.result?.rows || []).join(', ')}）` : `姿态写入失败：${applied.error}`)
+  }
+
+  // 2) 复核
+  const verify = await sendCommand(ctx, 'posture.verify', {})
+  if (verify.result) actions.push(verify.result.ok ? '姿态复核通过' : '姿态复核未通过（可能是表达式，需重启 dsh）')
+
+  // 3) 技能断链 / 插件缺失：只报告，不擅自改
+  const skills = checked.find(check => check.id === 'skills.dir')
+  if (skills?.level === 'warn') actions.push(`技能需要处理：${skills.detail}`)
+  const plugins = checked.find(check => check.id === 'plugins.health')
+  if (plugins?.level === 'warn') actions.push(`插件需要处理：${plugins.detail}`)
+
+  const after = await sendCommand(ctx, 'engine.doctor', {})
+  const summary = after.result?.summary || {}
+  console.log('修复动作：')
+  for (const action of actions) console.log(`  · ${action}`)
+  if (!actions.length) console.log('  · 没有需要修的东西')
+  console.log(`\n修复后体检：ok=${summary.ok} warn=${summary.warn} error=${summary.error}`)
+  const remaining = (after.result?.checks || []).filter(check => check.level === 'error')
+  for (const check of remaining) console.log(`  ✖ ${check.title}：${check.detail}${check.fix ? ` → ${check.fix}` : ''}`)
+  return after.ok ? 0 : 1
+}
+
+async function cmdUninstall(args) {
+  const reverted = await sendCommand(ctx, 'posture.revert', {})
+  if (reverted.result?.removed) console.log(`已移除姿态托管段：${reverted.result.file}`)
+  else console.log('没有姿态托管段需要移除')
+
+  const { existsSync, renameSync } = await import('node:fs')
+  const posturePath = path.join(ctx.dshHome, 'dshc', 'posture.json')
+  if (existsSync(posturePath)) {
+    const backup = `${posturePath}.bak-${Date.now()}`
+    renameSync(posturePath, backup)
+    console.log(`姿态文件已备份到：${backup}`)
+  }
+  console.log('\n已还原到「无 dshc 改动」状态。旧破甲引擎（若装过）不受影响，用它的 /purge 面板还原补丁。')
+  return 0
+}
+
 async function cmdDoctor(args) {
   const { result, ok, error } = await sendCommand(ctx, 'engine.doctor', {})
   if (!ok) { console.log(`体检失败: ${error}`); return 1 }
@@ -217,28 +306,24 @@ async function cmdServe(args) {
 }
 
 function help() {
-  console.log(`dshc v2 — DSH Controller（单守护进程 + 多前端）
+  console.log(`dshc — 破甲/技能/插件 管理器（配置在面板里改）
 
-用法: dshc <命令> [--json]
+用法: dshc <命令>
 
 命令:
-  status              宿主 / 破甲 / profile 概览（daemon 优先，自动降级）
-  state               安装根与 profile 明细
-  purge status        破甲状态（按安装根分行）
-  doctor              体检：宿主 / 配置层 / 能力 / 姿态 / 技能 / 插件（维护主入口）
-  probe               破甲能力探测（竞品 74 条补丁 → 我们各走哪层）
-  posture show        当前姿态（期望 vs 实际配置）
-  posture set k=v     改姿态文件（approval=never sandbox=danger-full-access identity=false）
-  posture diff        预览会改哪些 profile 配置行
-  posture apply       写入（托管段，带备份）
-  posture revert      移除托管段
-  posture verify      用 dump-config 复核是否真生效
-  ops                 协议 op 表（前端据此生成菜单）
-  serve [--port 7788] 启动 daemon
-  version             版本
-  help                本帮助
+  install          初始化（写入姿态文件 + 体检），之后都在面板里操作
+  repair           体检 + 自动修复（重写姿态、复核生效）
+  uninstall        还原到"无 dshc 改动"状态
+  doctor [--json]  只体检不修
+  serve [--port]   启动后台 + 面板（http://127.0.0.1:7788/）
+  version          版本
+  help             本帮助
 
-环境: DSHC_DAEMON（默认 ${DEFAULT_DAEMON}）· DSH_HOME · DSHC_PURGE_BIN`)
+设置类操作（姿态/技能/插件）全部在面板里完成：
+  启动 dshc serve 后打开 http://127.0.0.1:7788/
+
+高级/调试命令（一般不用）: status state purge status probe posture <子命令> skills <子命令> plugins <子命令> ops
+环境: DSHC_DAEMON=${DEFAULT_DAEMON} · DSH_HOME · DSHC_PURGE_BIN`)
 }
 
 const args = parseArgs(process.argv.slice(2))
@@ -251,6 +336,9 @@ else if (cmd === 'ops') code = await cmdOps(args)
 else if (cmd === 'probe') code = await cmdProbe(args)
 else if (cmd === 'posture') code = await cmdPosture(args)
 else if (cmd === 'doctor') code = await cmdDoctor(args)
+else if (cmd === 'install') code = await cmdInstall(args)
+else if (cmd === 'repair') code = await cmdRepair(args)
+else if (cmd === 'uninstall') code = await cmdUninstall(args)
 else if (cmd === 'purge') code = await cmdPurge(args)
 else if (cmd === 'serve') code = await cmdServe(args)
 else if (cmd === 'version') console.log('dshc v2 0.1.0')

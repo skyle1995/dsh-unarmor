@@ -8,6 +8,7 @@ import http from 'node:http'
 import { runOp } from '../../core/src/ops/index.mjs'
 import { buildState } from '../../core/src/state.mjs'
 import { describeProtocol, validateArgs } from '../../core/src/protocol.mjs'
+import { PANEL_HTML } from './web/app.mjs'
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost'])
 const MAX_BODY = 256 * 1024
@@ -71,7 +72,12 @@ export function createDshcServer({
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`)
 
-    if (url.pathname === '/healthz') return sendJson(res, 200, { ok: true, pid: process.pid })
+    if (url.pathname === '/healthz') return sendJson(res, 200, { ok: true, pid: process.pid, dshHome: ctx.dshHome })
+
+    if (url.pathname === '/' || url.pathname === '/index.html') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+      return res.end(PANEL_HTML)
+    }
 
     if (url.pathname === '/api/schema') return sendJson(res, 200, describeProtocol())
 
