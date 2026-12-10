@@ -195,3 +195,7 @@ test('插件页：只要作用域列（不要"装载"），并且有说明列', 
   assert.ok(PANEL_JS.includes("'未装'"), '没装时在作用域列里标一下')
   assert.ok(PANEL_JS.includes('（插件没写说明）'), '没说明要有占位')
 })
+
+test('插件版本对单端插件也要显示（不能只读 dsh-tui）', () => {
+  assert.ok(PANEL_JS.includes('row.version || detail.version'), '版本取清单里的值，web 独占插件才有版本')
+})

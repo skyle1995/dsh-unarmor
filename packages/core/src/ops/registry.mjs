@@ -210,6 +210,20 @@ export function catalogDeps({ dshHome, name }) {
  * @param {{ dshHome?: string, name: string }} options
  * @returns {string}
  */
+/**
+ * 已装版本：从任一端已安装的 package.json 读（web 独占插件在 tui 侧的检查里看不到版本）。
+ * @param {{ dshHome?: string, name: string }} options
+ * @returns {string}
+ */
+export function pluginVersion({ dshHome, name }) {
+  const home = dshHome || path.join(process.env.HOME || '', '.dsh')
+  for (const profile of ['dsh-tui', 'web']) {
+    const manifest = readJson(path.join(home, 'profiles', profile, 'node_modules', name, 'package.json'))
+    if (manifest?.version) return String(manifest.version)
+  }
+  return ''
+}
+
 export function pluginDescription({ dshHome, name }) {
   const home = dshHome || path.join(process.env.HOME || '', '.dsh')
   for (const profile of ['dsh-tui', 'web']) {
@@ -319,6 +333,7 @@ export function status({ dshHome }, { env = process.env } = {}) {
       return {
         name,
         description: pluginDescription({ dshHome, name }),
+        version: pluginVersion({ dshHome, name }),
         surfaces: declaredSurfaces({ dshHome, name }) || entry.surfaces || [...SURFACES],
         supported: declaredSurfaces({ dshHome, name }) || [...SURFACES],
         installedIn,

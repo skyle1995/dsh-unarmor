@@ -739,7 +739,7 @@
           return {
             ...detail,
             name: row.name,
-            version: detail.version || '',
+            version: row.version || detail.version || '',
             installed: installedIn.length > 0,
             installedIn,
             description: row.description || '',
