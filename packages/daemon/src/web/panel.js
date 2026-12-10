@@ -55,6 +55,7 @@
     if (section) section.classList.add('active')
     if (tab === 'doctor') runDoctor()
     if (tab === 'mcp') runMcpAudit()
+    if (tab === 'mcpstore' || tab === 'skillstore') renderStoreSources()
     if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab)
   }
 
@@ -435,6 +436,28 @@
       + '</tbody></table>')
   }
 
+  /** 商店源信息（地址、缓存位置、技能源仓库） */
+  async function renderStoreSources() {
+    const data = (await api('catalog.sources')).result || {}
+    $('storeSourceLine').textContent = '目录源：' + (data.sources || []).join('、')
+      + '　生效目录：' + (data.activeDir || '') + (data.custom ? '（自定义）' : '（默认）')
+    if (document.activeElement !== $('skillsRepo')) $('skillsRepo').value = data.skillsRepo || ''
+  }
+
+  async function updateStore(label) {
+    toast('正在从在线源更新目录…')
+    const result = await api('catalog.update')
+    const data = result.result || {}
+    if (!data.ok) {
+      toast('更新失败：' + (data.error || result.error || '') + '\n' + (data.errors || []).map(item => item.source + ' → ' + item.error).join('\n'))
+      return
+    }
+    toast('已更新：' + (data.pulled || []).map(item => item.name).join('、') + '\n' + data.dir)
+    await renderStoreSources()
+    await renderMcpStore()
+    await renderSkillStore()
+  }
+
   let skillStoreCache = []
   async function renderSkillStore() {
     const data = (await api('catalog.skills.list')).result || {}
@@ -572,6 +595,21 @@
     mcpFixApply: () => runMcpFix(true),
     storeReload: renderMcpStore,
     skillStoreReload: renderSkillStore,
+    storeUpdate: () => updateStore('mcp'),
+    skillStoreUpdate: () => updateStore('skills'),
+    skillsRepoSave: async () => {
+      const result = await api('catalog.setSources', { skillsRepo: $('skillsRepo').value.trim() })
+      toast(result.ok ? '技能源仓库已保存' : ((result.result && result.result.error) || result.error || '失败'))
+      await renderStoreSources()
+      await renderSkillStore()
+    },
+    skillsRepoSync: async () => {
+      toast('正在同步技能源仓库…')
+      const result = await api('catalog.syncSkillsRepo', { repo: $('skillsRepo').value.trim() })
+      const data = result.result || {}
+      toast(data.ok ? ('已同步：' + data.dir) : ('同步失败：' + (data.error || result.error || '')))
+      await renderSkillStore()
+    },
     skillRefresh: refresh,
   }
   Object.keys(bindings).forEach(id => {
@@ -625,4 +663,5 @@
   runDoctor()
   renderMcpStore()
   renderSkillStore()
+  renderStoreSources()
 })()

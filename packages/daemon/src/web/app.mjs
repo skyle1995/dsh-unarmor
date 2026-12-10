@@ -175,6 +175,7 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
     <select id="storeCategory"><option value="">全部分类</option></select>
     <input id="storeFilter" placeholder="按名称 / 用途过滤" size="32">
     <button class="ghost" id="storeReload">刷新</button>
+    <button class="ghost" id="storeUpdate">更新目录（在线）</button>
     <span class="muted" id="storeSummary"></span>
   </div>
   <div id="storeBox">…</div>
@@ -184,8 +185,16 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
   <div class="row">
     <input id="skillFilter" placeholder="按名称 / 说明过滤" size="32">
     <button class="ghost" id="skillStoreReload">刷新</button>
+    <button class="ghost" id="skillStoreUpdate">更新目录（在线）</button>
     <span class="muted" id="skillStoreSummary"></span>
   </div>
+  <div class="row">
+    <label>技能源仓库</label>
+    <input id="skillsRepo" placeholder="git 地址，如 https://github.com/you/my-skills.git" size="58">
+    <button class="ghost" id="skillsRepoSave">保存</button>
+    <button class="ghost" id="skillsRepoSync">同步源仓库</button>
+  </div>
+  <p class="hint" id="storeSourceLine"></p>
   <div id="skillStoreBox">…</div>
 </section>
 

@@ -45,6 +45,10 @@ export const HANDLERS = {
   'catalog.mcp.install': (ctx, args) => catalogOps.installMcp({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'catalog.skills.list': ctx => catalogOps.listSkills({ dshHome: ctx.dshHome }),
   'catalog.skills.install': (ctx, args) => catalogOps.installSkill({ dshHome: ctx.dshHome }, args),
+  'catalog.sources': ctx => ({ ...catalogOps.readSources({ dshHome: ctx.dshHome }), cacheDir: catalogOps.cacheDir({ dshHome: ctx.dshHome }), activeDir: catalogOps.catalogDir({ dshHome: ctx.dshHome }), defaults: catalogOps.DEFAULT_SOURCES }),
+  'catalog.setSources': (ctx, args) => catalogOps.setSources({ dshHome: ctx.dshHome }, args),
+  'catalog.update': ctx => catalogOps.update({ dshHome: ctx.dshHome }),
+  'catalog.syncSkillsRepo': (ctx, args) => catalogOps.syncSkillsRepo({ dshHome: ctx.dshHome }, args),
 
   'mcp.list': (ctx, args = {}) => mcpOps.list({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
   'mcp.setEnabled': (ctx, args) => mcpOps.setEnabled({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),

@@ -30,10 +30,22 @@ test/             117 个用例（node --test）
 
 ## 在线商店（MCP / 技能）
 
-- 目录文件：`catalog/mcp.json`（56 条，15 分类）、`catalog/skills.json`（50 条）
-- 面板里直接浏览安装：**MCP 仓库**、**技能仓库** 两页
-- 目录可指向远端：`DSHC_CATALOG_DIR` 或面板内「更新目录」
-- 重新生成（会**自动脱敏**凭据与内网地址）：`npm run catalog`
+本仓库的 `catalog/` 就是商店的数据源，面板可在线拉取：
+
+```bash
+dshc catalog source                          # 看当前源与生效目录
+dshc catalog update                          # 从在线源更新目录（默认拉本仓库 raw）
+dshc catalog source --repo <git 技能仓库地址>  # 指定技能内容来源
+dshc catalog mcp                             # 浏览 MCP 仓库
+dshc catalog skills                          # 浏览技能仓库
+dshc catalog mcp install memory              # 一键安装
+```
+
+- **MCP 仓库**：`catalog/mcp.json`（56 条 / 15 分类），带 config 模板可直接装
+- **技能仓库**：`catalog/skills.json`（50 条索引）；技能内容不随本仓库分发，
+  在面板「技能仓库」页填一个 git 仓库地址即可按需克隆安装
+- 目录生成时**自动脱敏**：凭据 → `${占位符}`，内网地址 → `<主机>`（`npm run catalog`）
+- 源与缓存位置：`~/.dsh/dshc/catalog-sources.json`、`~/.dsh/dshc/catalog-cache/`
 
 ## 命名约定（重要）
 

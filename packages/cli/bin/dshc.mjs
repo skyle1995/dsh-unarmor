@@ -82,8 +82,29 @@ async function cmdOps(args) {
 
 async function cmdCatalog(args) {
   const kind = args._[1] || 'mcp'
+  if (kind === 'update') {
+    const { result, error } = await sendCommand(ctx, 'catalog.update', {})
+    if (error || !result?.ok) { console.log(`更新失败：${error || result?.error}`); for (const item of result?.errors || []) console.log(`  ${item.source} → ${item.error}`); return 1 }
+    console.log(`已更新目录：${result.pulled.map(item => item.name).join('、')} → ${result.dir}`)
+    return 0
+  }
+  if (kind === 'source') {
+    const repoFlag = args._.indexOf('--repo')
+    if (repoFlag >= 0) {
+      const repo = args._[repoFlag + 1] || ''
+      const { result, error } = await sendCommand(ctx, 'catalog.setSources', { skillsRepo: repo })
+      console.log(error || (result?.ok ? `技能源仓库已设为：${result.skillsRepo || '(空)'}` : result?.error))
+      return result?.ok ? 0 : 1
+    }
+    const { result, error } = await sendCommand(ctx, 'catalog.sources', {})
+    if (error) { console.log(error); return 1 }
+    console.log(`目录源：${result.sources.join(', ')}`)
+    console.log(`技能源仓库：${result.skillsRepo || '（未配置）'}`)
+    console.log(`生效目录：${result.activeDir}`)
+    return 0
+  }
   const action = args._[2] || 'list'
-  if (kind !== 'mcp' && kind !== 'skills') { console.log('用法: dshc catalog <mcp|skills> [list|install <name>]'); return 1 }
+  if (kind !== 'mcp' && kind !== 'skills') { console.log('用法: dshc catalog <mcp|skills|update|source> [...]'); return 1 }
   if (action === 'install') {
     const name = args._[3]
     if (!name) { console.log('缺名称'); return 1 }

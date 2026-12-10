@@ -5,14 +5,130 @@
  * 可用 DSHC_CATALOG_DIR 指向别处（例如从远端同步下来的目录）。
  */
 import path from 'node:path'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import * as mcpOps from './mcp.mjs'
 import * as skillsOps from './skills.mjs'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..')
 
-export function catalogDir() {
+export function bundledDir() {
   return process.env.DSHC_CATALOG_DIR || path.join(REPO_ROOT, 'catalog')
+}
+
+/** 在线商店缓存目录（catalog.update 下载到这里，优先于内置目录）。 */
+export function cacheDir({ dshHome } = {}) {
+  return path.join(dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'catalog-cache')
+}
+
+/** 实际生效的目录：缓存优先，其次内置。 */
+export function catalogDir({ dshHome } = {}) {
+  const cache = cacheDir({ dshHome })
+  if (existsSync(path.join(cache, 'mcp.json')) || existsSync(path.join(cache, 'skills.json'))) return cache
+  return bundledDir()
+}
+
+/** 商店源地址（默认指向本项目的 GitHub raw）。 */
+export const DEFAULT_SOURCES = ['https://raw.githubusercontent.com/skyle1995/dsh-unarmor/master/catalog/']
+
+export function sourcesFile({ dshHome }) {
+  return path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'catalog-sources.json')
+}
+
+export function readSources({ dshHome } = {}) {
+  const file = sourcesFile({ dshHome })
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8'))
+    const sources = Array.isArray(parsed?.sources) && parsed.sources.length ? parsed.sources : DEFAULT_SOURCES
+    return { sources, skillsRepo: parsed?.skillsRepo || '', file, custom: Boolean(parsed?.skillsRepo || parsed?.sources) }
+  } catch { /* 用默认值 */ }
+  return { sources: DEFAULT_SOURCES, skillsRepo: '', file, custom: false }
+}
+
+export function setSources({ dshHome }, { sources, skillsRepo } = {}) {
+  const current = readSources({ dshHome })
+  const list = sources === undefined
+    ? current.sources
+    : (Array.isArray(sources) ? sources : String(sources || '').split(/[\s,]+/)).map(item => String(item).trim()).filter(Boolean)
+  if (!list.length) return { ok: false, error: '至少要一个目录源地址' }
+  const repo = skillsRepo === undefined ? current.skillsRepo : String(skillsRepo || '').trim()
+  const file = sourcesFile({ dshHome })
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, `${JSON.stringify({ sources: list, skillsRepo: repo }, null, 2)}\n`, 'utf8')
+  return { ok: true, sources: list, skillsRepo: repo, file }
+}
+
+/** 技能源仓库的本地克隆目录（懒加载）。 */
+export function skillsRepoDir({ dshHome }) {
+  const { skillsRepo } = readSources({ dshHome })
+  const key = skillsRepo.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(-60) || 'default'
+  return path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'store', key)
+}
+
+/** 确保技能源仓库已在本地（clone 或 pull）。 */
+export function syncSkillsRepo({ dshHome }, { repo } = {}) {
+  const url = String(repo || readSources({ dshHome }).skillsRepo || '').trim()
+  if (!url) return { ok: false, error: '没有配置技能源仓库（面板「技能仓库」页或 dshc catalog source --repo <git 地址>）' }
+  const dir = skillsRepoDir({ dshHome })
+  const run = args => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 180000 })
+  try {
+    if (existsSync(path.join(dir, '.git'))) {
+      run(['-C', dir, 'fetch', '--depth', '1', 'origin'])
+      run(['-C', dir, 'reset', '--hard', 'origin/HEAD'])
+      return { ok: true, repo: url, dir, updated: true }
+    }
+    mkdirSync(path.dirname(dir), { recursive: true })
+    run(['clone', '--depth', '1', url, dir])
+    return { ok: true, repo: url, dir, updated: false }
+  } catch (error) {
+    return { ok: false, repo: url, dir, error: String(error?.stderr || error?.message || error).split('\n')[0].slice(0, 200) }
+  }
+}
+
+/** 取文本：支持 http(s) 与 file://，便于离线测试。 */
+function fetchText(url, timeout = 20000) {
+  if (url.startsWith('file://')) return readFileSync(url.slice(7), 'utf8')
+  const result = execFileSync(process.execPath, ['-e', `
+    const url = process.argv[1]
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), ${timeout})
+    fetch(url, { signal: controller.signal })
+      .then(async res => { clearTimeout(timer); if (!res.ok) { console.error('HTTP ' + res.status); process.exit(3) } process.stdout.write(await res.text()) })
+      .catch(error => { clearTimeout(timer); console.error(String(error && error.message || error)); process.exit(4) })
+  `, url], { encoding: 'utf8', timeout: timeout + 5000, stdio: ['ignore', 'pipe', 'pipe'] })
+  return result
+}
+
+/** 从远端拉取目录，写入缓存。 */
+export function update({ dshHome }) {
+  const { sources, file } = readSources({ dshHome })
+  const dir = cacheDir({ dshHome })
+  mkdirSync(dir, { recursive: true })
+  const pulled = []
+  const errors = []
+  for (const base of sources) {
+    const root = base.endsWith('/') ? base : `${base}/`
+    for (const name of ['mcp.json', 'skills.json']) {
+      try {
+        const text = fetchText(`${root}${name}`)
+        JSON.parse(text)                                     // 先校验，坏数据不落盘
+        writeFileSync(path.join(dir, name), text, 'utf8')
+        pulled.push({ source: `${root}${name}`, name })
+      } catch (error) {
+        errors.push({ source: `${root}${name}`, error: String(error?.message || error).split('\n')[0].slice(0, 160) })
+      }
+    }
+  }
+  if (!pulled.length) return { ok: false, error: '所有源都失败', sources, errors, file }
+  return {
+    ok: true,
+    dir,
+    sources,
+    sourcesFile: file,
+    pulled,
+    errors,
+    updatedAt: new Date().toISOString(),
+  }
 }
 
 function readJsonFile(file) {
@@ -21,7 +137,7 @@ function readJsonFile(file) {
 
 /** MCP 目录 + 已装状态。 */
 export function listMcp({ dshHome, profile }) {
-  const file = path.join(catalogDir(), 'mcp.json')
+  const file = path.join(catalogDir({ dshHome }), 'mcp.json')
   const data = readJsonFile(file)
   if (!data) return { ok: false, error: `目录文件不存在或损坏：${file}`, file, total: 0, entries: [] }
   const installed = new Set(mcpOps.readConfig({ dshHome, profile }).servers.map(server => server.serverName))
@@ -41,7 +157,7 @@ export function listMcp({ dshHome, profile }) {
 
 /** 从目录安装一个 MCP（用目录里的 config 模板）。 */
 export function installMcp({ dshHome, profile }, { name, force = false } = {}) {
-  const data = readJsonFile(path.join(catalogDir(), 'mcp.json'))
+  const data = readJsonFile(path.join(catalogDir({ dshHome }), 'mcp.json'))
   if (!data) return { ok: false, error: '目录文件不可用' }
   const entry = (data.servers || []).find(server => server.name === name)
   if (!entry) return { ok: false, error: `目录里没有 ${name}` }
@@ -53,18 +169,26 @@ export function installMcp({ dshHome, profile }, { name, force = false } = {}) {
 
 /** 技能目录 + 已装状态。 */
 export function listSkills({ dshHome }) {
-  const file = path.join(catalogDir(), 'skills.json')
+  const file = path.join(catalogDir({ dshHome }), 'skills.json')
   const data = readJsonFile(file)
   if (!data) return { ok: false, error: `目录文件不存在或损坏：${file}`, file, total: 0, entries: [] }
   const have = new Set(skillsOps.list({ dshHome }).map(skill => skill.name))
-  const entries = (data.skills || []).map(skill => ({
-    name: skill.name,
-    dir: skill.dir,
-    description: skill.description || '',
-    source: skill.path,
-    sourceExists: existsSync(skill.path),
-    installed: have.has(skill.name),
-  }))
+  const { skillsRepo } = readSources({ dshHome })
+  const repoDir = skillsRepo ? skillsRepoDir({ dshHome }) : ''
+  const entries = (data.skills || []).map(skill => {
+    const localOk = skill.path ? existsSync(skill.path) : false
+    const repoOk = repoDir && skill.dir ? existsSync(path.join(repoDir, skill.dir)) : false
+    return {
+      name: skill.name,
+      dir: skill.dir,
+      description: skill.description || '',
+      source: skill.path || '',
+      repo: skill.repo || skillsRepo || '',
+      sourceExists: localOk || repoOk,
+      fromRepo: !localOk && Boolean(repoOk),
+      installed: have.has(skill.name),
+    }
+  })
   return {
     ok: true,
     file,
@@ -76,10 +200,22 @@ export function listSkills({ dshHome }) {
 
 /** 从目录安装一个技能（默认软链到共享技能目录）。 */
 export function installSkill({ dshHome }, { name, copy = false } = {}) {
-  const data = readJsonFile(path.join(catalogDir(), 'skills.json'))
+  const data = readJsonFile(path.join(catalogDir({ dshHome }), 'skills.json'))
   if (!data) return { ok: false, error: '目录文件不可用' }
   const entry = (data.skills || []).find(skill => skill.name === name || skill.dir === name)
   if (!entry) return { ok: false, error: `目录里没有 ${name}` }
-  if (!existsSync(entry.path)) return { ok: false, error: `源目录不存在：${entry.path}（目录可能来自另一台机器，需先同步）` }
-  return skillsOps.install({ dshHome }, { path: entry.path, name: entry.dir || entry.name, copy })
+  let source = entry.path
+  if (source && existsSync(source)) {
+    return skillsOps.install({ dshHome }, { path: source, name: entry.dir || entry.name, copy })
+  }
+  // 本地没有 → 从技能源仓库拉
+  const repo = entry.repo || readSources({ dshHome }).skillsRepo
+  if (repo) {
+    const synced = syncSkillsRepo({ dshHome }, { repo })
+    if (!synced.ok) return { ok: false, error: `技能源仓库同步失败：${synced.error}` }
+    const fromRepo = path.join(synced.dir, entry.dir || entry.name)
+    if (!existsSync(fromRepo)) return { ok: false, error: `源仓库里没有 ${entry.dir || entry.name}` }
+    return skillsOps.install({ dshHome }, { path: fromRepo, name: entry.dir || entry.name, copy })
+  }
+  return { ok: false, error: `源目录不存在：${source || '(未配置)'}，也没有配置技能源仓库` }
 }

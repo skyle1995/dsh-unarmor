@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmp, writeJson } from './helpers.mjs'
 
 /** 每个用例用独立目录，通过 DSHC_CATALOG_DIR 指过去。 */
@@ -94,4 +95,75 @@ test('catalog 安装技能：链接进共享目录后可见', async () => {
     assert.equal(skills.list({ dshHome }).length, 1)
     assert.equal(catalog.installSkill({ dshHome }, { name: 'gone' }).ok, false, '源缺失要报错')
   })
+})
+
+/* ── 在线商店：源、更新、技能源仓库 ───────────────── */
+
+test('商店源：默认值、可自定义、持久化', async () => {
+  const home = tmp()
+  const dshHome = path.join(home, '.dsh')
+  const catalog = await import('../packages/core/src/ops/catalog.mjs')
+
+  const def = catalog.readSources({ dshHome })
+  assert.ok(def.sources[0].startsWith('https://'), '应有默认在线源')
+  assert.equal(def.custom, false)
+
+  const set = catalog.setSources({ dshHome }, { sources: 'https://a/catalog/ https://b/catalog/', skillsRepo: 'https://github.com/x/skills.git' })
+  assert.equal(set.ok, true)
+  const again = catalog.readSources({ dshHome })
+  assert.deepEqual(again.sources, ['https://a/catalog/', 'https://b/catalog/'])
+  assert.equal(again.skillsRepo, 'https://github.com/x/skills.git')
+  assert.equal(again.custom, true)
+})
+
+test('catalog.update 从 file:// 源拉取并写入缓存，列表改读缓存', async () => {
+  const home = tmp()
+  const dshHome = path.join(home, '.dsh')
+  const remote = path.join(home, 'remote')
+  mkdirSync(remote, { recursive: true })
+  writeJson(path.join(remote, 'mcp.json'), { version: 1, servers: [{ name: 'online-one', category: 'web', transport: 'stdio', purpose: '在线来的', config: { serverName: 'online-one', transport: 'stdio', command: '/bin/o' } }] })
+  writeJson(path.join(remote, 'skills.json'), { version: 1, skills: [{ name: 'online-skill', dir: 'online-skill', path: '', description: '在线技能' }] })
+  mkdirSync(path.join(dshHome, 'profiles', 'dsh-tui'), { recursive: true })
+  writeJson(path.join(dshHome, 'profiles', 'dsh-tui', 'mcp-servers.json'), { version: 1, servers: [] })
+
+  const catalog = await import('../packages/core/src/ops/catalog.mjs')
+  catalog.setSources({ dshHome }, { sources: [`file://${remote}/`] })
+  const result = catalog.update({ dshHome })
+  assert.equal(result.ok, true)
+  assert.equal(result.pulled.length, 2)
+
+  const mcp = catalog.listMcp({ dshHome, profile: 'dsh-tui' })
+  assert.equal(mcp.total, 1)
+  assert.equal(mcp.entries[0].name, 'online-one')
+  assert.match(mcp.file, /catalog-cache/)
+})
+
+test('技能安装：本地没有源码时从技能源仓库克隆', async () => {
+  const home = tmp()
+  const dshHome = path.join(home, '.dsh')
+  const repo = path.join(home, 'skills-repo')
+  mkdirSync(path.join(repo, 'my-skill'), { recursive: true })
+  writeFileSync(path.join(repo, 'my-skill', 'SKILL.md'), '---\nname: my-skill\ndescription: 来自源仓库\n---\n')
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { stdio: 'ignore' })
+  execFileSync('git', ['init', '-q', repo])
+  git('add', '-A')
+  execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'])
+
+  const catalog = path.join(home, 'catalog')
+  mkdirSync(catalog, { recursive: true })
+  writeJson(path.join(catalog, 'skills.json'), { version: 1, skills: [{ name: 'my-skill', dir: 'my-skill', path: '/nonexistent/path', description: '来自源仓库' }] })
+  process.env.DSHC_CATALOG_DIR = catalog
+  try {
+    const ops = await import('../packages/core/src/ops/catalog.mjs')
+    ops.setSources({ dshHome }, { skillsRepo: `file://${repo}` })
+
+    const listed = ops.listSkills({ dshHome })
+    assert.equal(listed.entries[0].sourceExists, false, '本地无源码')
+
+    const installed = ops.installSkill({ dshHome }, { name: 'my-skill' })
+    assert.equal(installed.ok, true, installed.error)
+    assert.ok(existsSync(path.join(dshHome, 'skills', 'my-skill')))
+  } finally {
+    delete process.env.DSHC_CATALOG_DIR
+  }
 })
