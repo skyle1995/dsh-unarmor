@@ -55,9 +55,16 @@ test('normalize 写入后：命名合法、重名去重、字段不混用、args
   assert.equal(new Set(names).size, names.length, '名称仍有重复')
 
   const first = servers.find(server => server.serverName === 'bad-name')
-  assert.deepEqual(first.args, ['--a', '--b'])
   assert.equal('url' in first, false, 'stdio 不该有 url')
   assert.equal(first.disabled, true)
+  // 有 mcp-quiet 时会自动包一层：args = [名字, 原命令, ...原参数]
+  const quiet = mcp.findMcpQuiet()
+  if (quiet) {
+    assert.equal(first.command, quiet)
+    assert.deepEqual(first.args, ['bad-name', 'x', '--a', '--b'])
+  } else {
+    assert.deepEqual(first.args, ['--a', '--b'])
+  }
 
   const http = servers.find(server => server.transport === 'streamable-http' && server.serverName.startsWith('dup'))
   assert.equal('command' in http, false, 'streamable-http 不该有 command')
