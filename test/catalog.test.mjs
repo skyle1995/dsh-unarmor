@@ -167,3 +167,32 @@ test('技能安装：本地没有源码时从技能源仓库克隆', async () =>
     delete process.env.DSHC_CATALOG_DIR
   }
 })
+
+test('目录模板缺 serverName 时用条目名兜底（老格式兼容）', async () => {
+  const home = tmp()
+  const dshHome = path.join(home, '.dsh')
+  const catalogDirPath = path.join(home, 'catalog')
+  mkdirSync(catalogDirPath, { recursive: true })
+  mkdirSync(path.join(dshHome, 'profiles', 'dsh-tui'), { recursive: true })
+  writeJson(path.join(dshHome, 'profiles', 'dsh-tui', 'mcp-servers.json'), { version: 1, servers: [] })
+  writeJson(path.join(catalogDirPath, 'mcp.json'), {
+    version: 1,
+    servers: [{ name: 'legacy-shape', category: 'data', transport: 'stdio', config: { transport: 'stdio', command: 'npx', args: ['-y', 'x'] } }],
+  })
+  process.env.DSHC_CATALOG_DIR = catalogDirPath
+  try {
+    const catalog = await import('../packages/core/src/ops/catalog.mjs')
+    const installed = catalog.installMcp({ dshHome, profile: 'dsh-tui' }, { name: 'legacy-shape' })
+    assert.equal(installed.ok, true, installed.error)
+    assert.equal(installed.serverName, 'legacy-shape')
+    const servers = JSON.parse(readFileSync(path.join(dshHome, 'profiles', 'dsh-tui', 'mcp-servers.json'), 'utf8')).servers
+    assert.equal(servers[0].serverName, 'legacy-shape', '必须写进配置')
+    assert.equal(servers[0].transport, 'stdio')
+
+    const again = catalog.installMcp({ dshHome, profile: 'dsh-tui' }, { name: 'legacy-shape' })
+    assert.equal(again.ok, false)
+    assert.equal(again.existed, true, '重复安装要能识别"已存在"')
+  } finally {
+    delete process.env.DSHC_CATALOG_DIR
+  }
+})

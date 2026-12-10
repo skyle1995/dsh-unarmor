@@ -206,9 +206,16 @@ export function installMcp({ dshHome, profile }, { name, force = false } = {}) {
   const entry = (data.servers || []).find(server => server.name === name)
   if (!entry) return { ok: false, error: `目录里没有 ${name}` }
   if (!entry.config) return { ok: false, error: `${name} 没有可安装的 config 模板（需要手工配置凭据）` }
-  const exists = mcpOps.readConfig({ dshHome, profile }).servers.some(server => server.serverName === entry.config.serverName)
-  if (exists && !force) return { ok: false, error: `${entry.config.serverName} 已存在（force=true 可覆盖）` }
-  return mcpOps.add({ dshHome, profile }, { server: entry.config })
+
+  // 目录模板可能来自旧格式（缺 serverName），用条目名兜底
+  const server = { ...entry.config }
+  server.serverName = server.serverName || entry.name
+  server.transport = server.transport || entry.transport || 'stdio'
+  const exists = mcpOps.readConfig({ dshHome, profile }).servers.some(item => item.serverName === server.serverName)
+  if (exists && !force) return { ok: false, error: `${server.serverName} 已存在（勾选覆盖或先删掉）`, existed: true }
+
+  const added = mcpOps.add({ dshHome, profile }, { server })
+  return added.ok ? { ...added, serverName: server.serverName } : added
 }
 
 /** 技能目录 + 已装状态。 */

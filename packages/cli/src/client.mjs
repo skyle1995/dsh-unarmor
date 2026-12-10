@@ -54,8 +54,12 @@ export async function readState(ctx, { daemon = DEFAULT_DAEMON, timeoutMs = 1200
 export async function sendCommand(ctx, op, args = {}, { daemon = DEFAULT_DAEMON, timeoutMs = 60000 } = {}) {
   const usable = await daemonUsable(daemon, ctx.dshHome, 1200)
   if (!usable.usable) {
-    const outcome = runOp(op, args, ctx)
-    return outcome.ok ? { source: 'direct', ok: true, op, result: outcome.result } : { source: 'direct', ok: false, op, error: outcome.error }
+    const direct = runOp(op, args, ctx)
+    const value = direct.result
+    const failed = direct.ok === false || (value && typeof value === 'object' && (value.ok === false || value.error))
+    return failed
+      ? { source: 'direct', ok: false, op, result: value, error: (value && value.error) || direct.error || '操作失败' }
+      : { source: 'direct', ok: true, op, result: value }
   }
   try {
     const { status, body } = await fetchJson(`${daemon}/api/commands`, {
@@ -63,7 +67,14 @@ export async function sendCommand(ctx, op, args = {}, { daemon = DEFAULT_DAEMON,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: `c-${Date.now()}`, op, args }),
     }, timeoutMs)
-    if (status < 500 && body) return { source: 'daemon', ...body }
+    if (status < 500 && body) {
+      // daemon 的 ok 只代表"调用成功"；操作本身的成败在 result.ok / result.error
+      const inner = body.result
+      if (inner && typeof inner === 'object' && (inner.ok === false || inner.error)) {
+        return { source: 'daemon', ...body, ok: false, error: inner.error || '操作失败' }
+      }
+      return { source: 'daemon', ...body }
+    }
     if (status >= 500) throw new Error(body?.error || `daemon 返回 ${status}`)
   } catch { /* 落到本地执行 */ }
   const outcome = runOp(op, args, ctx)

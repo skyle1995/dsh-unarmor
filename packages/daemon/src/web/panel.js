@@ -17,6 +17,18 @@
         : (level === 'error' || level === 'none') ? 'err' : 'info'
     return '<span class="badge b-' + kind + '">' + esc(text) + '</span>'
   }
+  /**
+   * 统一判定：daemon 的 ok 只代表"调用成功"，操作结果在 result.ok / result.error 里。
+   * 任何地方提示成功/失败都必须走这里，否则会出现"提示成功其实没装上"。
+   */
+  const outcome = response => {
+    const body = response && response.result
+    if (body && typeof body === 'object') {
+      if (body.ok === false || body.error) return { ok: false, message: String(body.error || '操作失败') }
+    }
+    if (!response || response.ok === false) return { ok: false, message: String((response && response.error) || '调用失败') }
+    return { ok: true, message: '' }
+  }
   const wrap = html => '<div class="table-wrap">' + html + '</div>'
   const empty = text => '<div class="table-wrap"><div class="empty">' + esc(text) + '</div></div>'
   /** 表格里的长文本：截到 n 行，hover 看全文 */

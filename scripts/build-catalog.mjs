@@ -29,6 +29,15 @@ function redactValue(key, value) {
   return value
 }
 
+/** 把某个平台专属的绝对路径清成可移植写法（只留命令名）。 */
+function cleanCommand(value) {
+  if (typeof value !== 'string') return value
+  const windowsAbsolute = /^[A-Za-z]:\\/.test(value)
+  const homeAbsolute = /^(\/Users\/|\/home\/|C:\\Users\\)/i.test(value)
+  if (!windowsAbsolute && !homeAbsolute) return value
+  return value.split(/[\\/]/).pop().replace(/\.exe$/i, '')
+}
+
 function redactServer(server) {
   const cfg = server?.config
   if (!cfg || typeof cfg !== 'object') return server
@@ -38,6 +47,8 @@ function redactServer(server) {
     for (const [key, value] of Object.entries(next[field])) next[field][key] = redactValue(key, value)
   }
   if (typeof next.url === 'string') next.url = next.url.replace(PRIVATE_HOST, '<主机>')
+  if (next.command) next.command = cleanCommand(next.command)
+  if (!next.serverName) next.serverName = server.name          // 旧目录可能缺这个字段
   if (Array.isArray(next.args)) next.args = next.args.map(item => typeof item === 'string' ? item.replace(PRIVATE_HOST, '<主机>') : item)
   return { ...server, config: next }
 }
