@@ -187,3 +187,11 @@ test('MCP 页显示依赖（缺哪个二进制一眼看到）', () => {
   assert.ok(PANEL_JS.includes('row.binaryFound === false'), '按 core 的检测结果来')
   assert.ok(PANEL_JS.includes('entry.deps'), '商店表也要显示依赖，装之前就知道要什么')
 })
+
+test('插件页：只要作用域列（不要"装载"），并且有说明列', () => {
+  assert.ok(PANEL_JS.includes('>说明</th>'), '插件页要有说明列')
+  assert.equal(PANEL_JS.includes('>装载</th>'), false, '装载与作用域重复，去掉')
+  assert.ok(PANEL_JS.includes('scopeBadge(row.surfaces)'), '作用域列保留')
+  assert.ok(PANEL_JS.includes("'未装'"), '没装时在作用域列里标一下')
+  assert.ok(PANEL_JS.includes('（插件没写说明）'), '没说明要有占位')
+})

@@ -205,6 +205,24 @@ export function catalogDeps({ dshHome, name }) {
   } catch { return '' }
 }
 
+/**
+ * 插件的一句话说明：优先读已装包的 package.json，其次读商店目录。
+ * @param {{ dshHome?: string, name: string }} options
+ * @returns {string}
+ */
+export function pluginDescription({ dshHome, name }) {
+  const home = dshHome || path.join(process.env.HOME || '', '.dsh')
+  for (const profile of ['dsh-tui', 'web']) {
+    const manifest = readJson(path.join(home, 'profiles', profile, 'node_modules', name, 'package.json'))
+    if (manifest?.description) return String(manifest.description).replace(/\s+/g, ' ').trim()
+  }
+  try {
+    const data = JSON.parse(readFileSync(path.join(home, 'dshc', 'catalog-cache', 'plugins.json'), 'utf8'))
+    const entry = (data?.plugins || []).find(item => item.name === name)
+    return String(entry?.description || '').replace(/\s+/g, ' ').trim()
+  } catch { return '' }
+}
+
 export function declaredSurfaces({ dshHome, name }) {
   const home = dshHome || path.join(process.env.HOME || '', '.dsh')
   // 1) 商店目录里带的声明
@@ -298,9 +316,9 @@ export function status({ dshHome }, { env = process.env } = {}) {
         const manifest = readJson(path.join(dshHome, 'profiles', profile.name, 'package.json')) || {}
         installedIn[profile.name] = Boolean((manifest.dependencies || {})[name])
       }
-      // 支持哪些端由插件自己声明（商店目录里的 surfaces）；面板据此限制作用域开关
       return {
         name,
+        description: pluginDescription({ dshHome, name }),
         surfaces: declaredSurfaces({ dshHome, name }) || entry.surfaces || [...SURFACES],
         supported: declaredSurfaces({ dshHome, name }) || [...SURFACES],
         installedIn,

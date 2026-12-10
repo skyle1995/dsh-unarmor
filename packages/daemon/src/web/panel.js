@@ -742,6 +742,7 @@
             version: detail.version || '',
             installed: installedIn.length > 0,
             installedIn,
+            description: row.description || '',
             surfaces: row.surfaces,
             bundlePatchExists: detail.bundlePatchExists,
           }
@@ -834,18 +835,16 @@
 
     /* 插件（跟随当前 profile） */
     $('pluginsBox').innerHTML =
-      '<p class="hint">装载=实际装在哪几端（每个端各有独立 node_modules）；作用域是插件自己声明的适用范围，'
+      '<p class="hint">作用域是插件自己声明的适用范围（每个端 node_modules 独立）：'
       + '「安装」只装到声明的那几端，卸载则各端一起卸。</p>'
-      + wrap('<table><thead><tr><th style="width:280px">插件</th><th style="width:110px">版本</th>'
-        + '<th style="width:96px">装载</th><th style="width:84px">作用域</th><th style="width:180px" class="ops">操作</th></tr></thead><tbody>'
+      + wrap('<table><thead><tr><th style="width:250px">插件</th><th style="width:86px">版本</th>'
+        + '<th>说明</th><th style="width:84px">作用域</th><th style="width:170px" class="ops">操作</th></tr></thead><tbody>'
         + pluginRows.map(row =>
           '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.version) + '</td>'
-          + '<td class="status">' + (row.installed
-            ? (row.bundlePatchExists === false
-              ? stateBadge('warn', 'patch 缺失')
-              : stateBadge('ok', (row.installedIn || []).map(p2 => (p2 === 'web' ? 'web' : 'tui')).join('+')))
-            : stateBadge('warn', '未装')) + '</td>'
-          + '<td>' + scopeBadge(row.surfaces) + '</td>'
+          + '<td class="wrap' + (row.description ? ' muted' : ' muted') + '">' + clamp(row.description || '（插件没写说明）') + '</td>'
+          + '<td>' + scopeBadge(row.surfaces)
+          + (row.installed ? (row.bundlePatchExists === false ? ' ' + stateBadge('warn', 'patch 缺失') : '')
+            : ' ' + stateBadge('warn', '未装')) + '</td>'
           + '<td class="ops">' + (row.installed
             ? '<button class="ghost" data-op="plugins.update" data-name="' + esc(row.name) + '">更新</button> '
               + '<button class="ghost danger" data-op="plugins.remove" data-name="' + esc(row.name) + '">卸载</button>'
