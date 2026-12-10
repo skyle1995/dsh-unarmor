@@ -290,7 +290,7 @@
         ? wrap('<table><thead><tr><th style="width:200px">技能</th><th>说明</th>'
           + '<th style="width:76px">类型</th><th style="width:92px">状态</th><th style="width:168px" class="ops">操作</th></tr></thead><tbody>'
           + rows.map(row =>
-            '<tr class="' + (row.enabled ? '' : 'off') + '"><td class="name">' + esc(row.name) + '</td>'
+            '<tr><td class="name">' + esc(row.name) + '</td>'
             + '<td class="wrap' + (row.description ? '' : ' muted') + '">' + clamp(row.description || '（SKILL.md 里没有说明）') + '</td>'
             + '<td class="meta">' + (row.kind === 'archived' ? '已归档' : row.kind === 'link' ? '链接' : '目录') + '</td>'
             + '<td class="status">' + (row.enabled
