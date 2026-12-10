@@ -12,7 +12,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 
 const REPO = path.resolve(import.meta.dirname, '..')
 const MCP_SRC = process.env.DSHC_MCP_CATALOG_SRC || '/mnt/d/Projects/Nodejs/dsh-controller-tui/mcp/index.json'
-const SKILLS_SRC = process.env.DSHC_SKILLS_CATALOG_SRC || '/mnt/d/Projects/Nodejs/dsh-controller-tui/skills'
+const SKILLS_SRC = process.env.DSHC_SKILLS_CATALOG_SRC || '/mnt/d/Projects/Nodejs/dshc-store/skills'
+const PLUGINS_SRC = process.env.DSHC_PLUGINS_CATALOG_SRC || '/mnt/d/Projects/Nodejs/dsh-plugins/packages'
 const OUT = path.join(REPO, 'catalog')
 
 /* ── 去密：目录是要进公开仓库的，凭据与内网地址一律脱敏 ── */
@@ -122,4 +123,31 @@ if (existsSync(SKILLS_SRC)) {
   }, null, 2)}\n`, 'utf8')
 }
 
-console.log(`已生成 catalog/mcp.json（${mcpCount} 条）与 catalog/skills.json（${skillCount} 条）`)
+/* ── 插件目录 ─────────────────────────────── */
+let pluginCount = 0
+if (existsSync(PLUGINS_SRC)) {
+  const plugins = []
+  for (const entry of readdirSync(PLUGINS_SRC)) {
+    const manifest = path.join(PLUGINS_SRC, entry, 'package.json')
+    if (!existsSync(manifest)) continue
+    let meta = {}
+    try { meta = JSON.parse(readFileSync(manifest, 'utf8')) } catch { continue }
+    plugins.push({
+      name: meta.name || entry,
+      version: meta.version || '',
+      description: String(meta.description || '').replace(/\s+/g, ' ').slice(0, 240),
+      spec: path.join(PLUGINS_SRC, entry),          // 本地路径 / 包名 / git 地址都可
+    })
+  }
+  plugins.sort((a, b) => a.name.localeCompare(b.name))
+  pluginCount = plugins.length
+  mkdirSync(OUT, { recursive: true })
+  writeFileSync(path.join(OUT, 'plugins.json'), `${JSON.stringify({
+    version: 1,
+    generatedFrom: PLUGINS_SRC,
+    generatedAt: new Date().toISOString(),
+    plugins,
+  }, null, 2)}\n`, 'utf8')
+}
+
+console.log(`已生成 catalog/：mcp ${mcpCount} · skills ${skillCount} · plugins ${pluginCount}`)

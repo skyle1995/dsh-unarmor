@@ -128,13 +128,13 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
   <button data-tab="overview" class="active">概览</button>
   <button data-tab="capability">解甲效果</button>
   <button data-tab="posture">姿态设置</button>
-  <button data-tab="registry">统一清单</button>
   <button data-tab="mcp">MCP</button>
   <button data-tab="mcpstore">MCP 仓库</button>
   <button data-tab="skills">技能</button>
   <button data-tab="skillstore">技能仓库</button>
   <button data-tab="patches">补丁</button>
   <button data-tab="plugins">插件</button>
+  <button data-tab="pluginstore">插件商店</button>
   <button data-tab="doctor">诊断</button>
 </nav>
 <main>
@@ -162,18 +162,6 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
     <button class="ghost" id="postureVerify">复核</button>
   </div>
   <pre id="postureOut">（预览或复核结果显示在这里）</pre>
-</section>
-
-<section id="registry">
-  <div class="row">
-    <button class="ghost" id="regStatus">刷新</button>
-    <button class="ghost" id="regAbsorb">从各 profile 汇总</button>
-    <button class="ghost" id="regRenderDry">渲染（试运行）</button>
-    <button class="act" id="regRender">渲染到各 profile</button>
-    <span class="muted" id="regSummary"></span>
-  </div>
-  <p class="hint">一份清单，按表面派发：MCP 会渲染进对应 profile 的 mcp-servers.json；插件需要在每个表面各装一次（node_modules 只能按 profile 隔离）；技能本身是全局一份。</p>
-  <div id="regBox">…</div>
 </section>
 
 <section id="mcp">
@@ -245,6 +233,16 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
   <div class="row"><input id="pluginName" placeholder="包名，如 @local/dsh-quota" size="42">
     <button class="act" id="pluginInstall">安装</button></div>
   <div id="pluginsBox">…</div>
+</section>
+
+<section id="pluginstore">
+  <div class="row">
+    <button class="ghost" id="pluginStoreReload">刷新</button>
+    <button class="ghost" id="pluginStoreUpdate">更新目录（在线）</button>
+    <span class="muted" id="pluginStoreSummary"></span>
+  </div>
+  <p class="hint">插件在多端生效需要各端各装一次（node_modules 只能按端隔离）；安装时会写入统一清单并同步作用域。</p>
+  <div id="pluginStoreBox">…</div>
 </section>
 
 <section id="doctor">

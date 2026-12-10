@@ -84,8 +84,8 @@
     if (section) section.classList.add('active')
     if (tab === 'doctor') runDoctor()
     if (tab === 'mcp') runMcpAudit()
-    if (tab === 'mcpstore' || tab === 'skillstore') renderStoreSources()
-    if (tab === 'registry') renderRegistry()
+    if (tab === 'mcpstore' || tab === 'skillstore' || tab === 'pluginstore') renderStoreSources()
+    if (tab === 'pluginstore') renderPluginStore()
     if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab)
   }
 
@@ -423,15 +423,6 @@
       await refresh()
       return
     }
-    if (op === 'registry.setSurfaces') {
-      const surfaces = String(button.dataset.surfaces || '').split(',').filter(Boolean)
-      if (!surfaces.length) return toast('至少要给这个条目留一个表面')
-      const response = await api('registry.setSurfaces', { kind: button.dataset.kind, name: button.dataset.name, surfaces })
-      const verdict = outcome(response)
-      toast(verdict.ok ? ('已设为 ' + surfaces.join(' + ')) : ('失败：' + verdict.message))
-      await renderRegistry()
-      return
-    }
     if (op === 'mcp.probe') {
       toast('正在探活 ' + name + '…')
       const response = await api('mcp.probe', { name, timeout: 20000 })
@@ -485,12 +476,12 @@
     await refresh()
   })
 
-  /* ── 统一清单（registry）：唯一编辑入口，改完自动渲染 ── */
+  /* ── 作用域与清单同步（各列表页内联使用） ─────────── */
   const SURFACES = ['tui', 'web']
-  let registryCache = { mcp: [], skills: [], plugins: [] }
+  let scopeIndex = { mcp: {}, skills: {}, plugins: {} }
 
   function scopeToggles(kind, name, surfaces) {
-    const list = surfaces || []
+    const list = surfaces || scopeIndex[kind]?.[name] || []
     return SURFACES.map(surface => {
       const on = list.includes(surface)
       const next = on ? list.filter(item => item !== surface) : [...list, surface]
@@ -501,71 +492,21 @@
     }).join(' ')
   }
 
-  async function renderRegistry() {
-    const data = (await api('registry.status')).result || {}
-    const counts = data.counts || {}
-    registryCache = { mcp: data.mcp || [], skills: data.skills || [], plugins: data.plugins || [] }
-    $('regSummary').textContent = 'MCP ' + (counts.mcp || 0) + ' · 技能 ' + (counts.skills || 0)
-      + ' · 插件 ' + (counts.plugins || 0)
-
-    const mcpTable = wrap('<table><thead><tr><th style="width:210px">MCP</th><th style="width:150px">传输</th><th>目标</th>'
-      + '<th style="width:230px">作用域</th><th style="width:90px">状态</th><th style="width:210px" class="ops">操作</th></tr></thead><tbody>'
-      + registryCache.mcp.map(row =>
-        '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.transport) + '</td>'
-        + '<td class="mono clip" title="' + esc(row.target) + '">' + esc(row.target) + '</td>'
-        + '<td>' + scopeToggles('mcp', row.name, row.surfaces) + '</td>'
-        + '<td class="status">' + (row.enabled ? stateBadge('ok', '启用') : stateBadge('warn', '停用')) + '</td>'
-        + '<td class="ops">'
-        + '<button class="ghost" data-op="reg.mcpToggle" data-name="' + esc(row.name) + '" data-enabled="' + (row.enabled ? 'false' : 'true') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
-        + '<button class="ghost" data-op="mcp.edit" data-name="' + esc(row.name) + '">编辑</button> '
-        + '<button class="ghost danger" data-op="reg.mcpRemove" data-name="' + esc(row.name) + '">删除</button>'
-        + '</td></tr>').join('') + '</tbody></table>')
-
-    const skillTable = wrap('<table><thead><tr><th style="width:280px">技能</th><th>说明</th>'
-      + '<th style="width:230px">作用域</th><th style="width:130px" class="ops">操作</th></tr></thead><tbody>'
-      + registryCache.skills.map(row =>
-        '<tr><td class="name">' + esc(row.name) + '</td>'
-        + '<td class="wrap muted">' + clamp(row.description || '') + '</td>'
-        + '<td>' + scopeToggles('skills', row.name, row.surfaces) + '</td>'
-        + '<td class="ops"><button class="ghost danger" data-op="reg.skillRemove" data-name="' + esc(row.name) + '">删除</button></td></tr>').join('')
-      + '</tbody></table>')
-
-    const pluginTable = wrap('<table><thead><tr><th style="width:280px">插件</th><th style="width:230px">作用域</th>'
-      + '<th style="width:150px">安装状态</th><th style="width:130px" class="ops">操作</th></tr></thead><tbody>'
-      + registryCache.plugins.map(row =>
-        '<tr><td class="name">' + esc(row.name.replace('@local/', '')) + '</td>'
-        + '<td>' + scopeToggles('plugins', row.name, row.surfaces) + '</td>'
-        + '<td class="status">' + (row.installed ? stateBadge('ok', '已装') : stateBadge('warn', '待安装')) + '</td>'
-        + '<td class="ops"><button class="ghost danger" data-op="reg.pluginRemove" data-name="' + esc(row.name) + '">删除</button></td></tr>').join('')
-      + '</tbody></table>')
-
-    $('regBox').innerHTML =
-      '<p class="hint">唯一一份配置。勾选作用域后，点「渲染到各端」就生效：'
-      + '<b>MCP</b> 写进对应端的 mcp-servers.json；<b>技能</b>本身就是全局一份（作用域用于按端过滤）；'
-      + '<b>插件</b>的 node_modules 必须按端各装一次（下面会列出待安装）。</p>'
-      + '<h4>MCP（' + registryCache.mcp.length + '）</h4>' + mcpTable
-      + '<h4>技能（' + registryCache.skills.length + '）</h4>' + skillTable
-      + '<h4>插件（' + registryCache.plugins.length + '）</h4>' + pluginTable
-  }
-
-  async function renderToProfiles(dryRun) {
-    if (!dryRun) {
-      const yes = await confirmDanger({ title: '渲染到各端', message: '会按作用域把清单写进 dsh-tui / dsh web 的实际配置（带备份）。', confirmText: '确认渲染' })
-      if (!yes) return
-    }
-    const data = (await api('registry.render', { dryRun })).result || {}
-    const lines = (data.files || []).map(item => (item.surface === 'tui' ? 'dsh-tui' : 'dsh web') + ' ← ' + item.count + ' 条')
-    const gaps = (data.gaps || []).map(gap => gap.profile + ' 待装 ' + gap.name)
-    toast((dryRun ? '试运行：\n' : '已渲染：\n') + ((lines.concat(gaps)).join('\n') || '（无变化）'))
-    await renderRegistry()
-  }
-
-  /** 清单改动后：渲染 + 刷新 */
+  /** 清单改动后：自动渲染到各端 + 刷新 */
   async function afterRegistryChange(message) {
     const rendered = (await api('registry.render', {})).result || {}
     const applied = (rendered.files || []).map(item => (item.surface === 'tui' ? 'dsh-tui' : 'dsh web')).join(' / ')
     toast(message + (applied ? '（已同步 ' + applied + '）' : ''))
-    await renderRegistry()
+    await refresh()
+  }
+
+  async function reloadScopeIndex() {
+    const data = (await api('registry.status')).result || {}
+    scopeIndex = { mcp: {}, skills: {}, plugins: {} }
+    for (const kind of ['mcp', 'skills', 'plugins']) {
+      for (const row of data[kind] || []) scopeIndex[kind][row.name] = row.surfaces || []
+    }
+    return data
   }
 
   /* ── 技能表 ───────────────────────────────────────── */
@@ -583,7 +524,7 @@
       '<p class="hint">停用=移到 skills-archive（可随时启用）；删除=彻底移除。列表按名称排序，停用不会改变位置。</p>'
       + (rows.length
         ? wrap('<table><thead><tr><th style="width:200px">技能</th><th>说明</th>'
-          + '<th style="width:76px">类型</th><th style="width:92px">状态</th><th style="width:246px" class="ops">操作</th></tr></thead><tbody>'
+          + '<th style="width:76px">类型</th><th style="width:92px">状态</th><th style="width:210px">作用域</th><th style="width:200px" class="ops">操作</th></tr></thead><tbody>'
           + rows.map(row =>
             '<tr><td class="name">' + esc(row.name) + '</td>'
             + '<td class="wrap' + (row.description ? '' : ' muted') + '">' + clamp(row.description || '（SKILL.md 里没有说明）') + '</td>'
@@ -591,6 +532,7 @@
             + '<td class="status">' + (row.enabled
               ? (row.broken ? stateBadge('error', '断链') : (row.manifest ? stateBadge('ok', '启用') : stateBadge('warn', '无清单')))
               : stateBadge('warn', '停用')) + '</td>'
+            + '<td>' + scopeToggles('skills', row.name) + '</td>'
             + '<td class="ops">'
             + '<button class="ghost" data-op="skills.edit" data-name="' + esc(row.name) + '">编辑</button> '
             + (row.enabled
@@ -689,6 +631,25 @@
       + '</tbody></table>')
   }
 
+  /* ── 插件商店 ─────────────────────────────────────── */
+  async function renderPluginStore() {
+    const data = (await api('catalog.plugins.list')).result || {}
+    if (!data.ok) { $('pluginStoreBox').innerHTML = empty(data.error || '目录不可用'); return }
+    $('pluginStoreSummary').textContent = '共 ' + (data.total || 0) + ' 条 · 已装 ' + (data.installed || 0)
+      + '　（装到 ' + currentProfile() + '）'
+    $('pluginStoreBox').innerHTML = wrap('<table><thead><tr><th style="width:240px">插件</th><th style="width:100px">版本</th>'
+      + '<th>说明</th><th style="width:100px">状态</th><th style="width:150px" class="ops">操作</th></tr></thead><tbody>'
+      + (data.entries || []).map(entry =>
+        '<tr><td class="name">' + esc(entry.name) + '</td><td class="meta">' + esc(entry.version) + '</td>'
+        + '<td class="wrap muted">' + clamp(entry.description) + '</td>'
+        + '<td class="status">' + (entry.installed ? stateBadge('ok', '已装') : stateBadge('warn', '未装')) + '</td>'
+        + '<td class="ops">' + (entry.installed ? '<span class="muted">—</span>'
+          : (entry.specExists
+            ? '<button class="ghost" data-op="catalog.plugins.install" data-name="' + esc(entry.name) + '">安装</button>'
+            : '<span class="muted">源缺失</span>')) + '</td></tr>').join('')
+      + '</tbody></table>')
+  }
+
   /* ── 渲染 ─────────────────────────────────────────── */
   async function refresh() {
     let state
@@ -708,6 +669,7 @@
     $('hostline').textContent = 'dsh ' + ((state.hosts[0] && state.hosts[0].dshVersion) || '?')
       + ' · profile ' + state.host.profile + ' · ' + state.fingerprint
 
+    await reloadScopeIndex()
     const [skills, mcp, patches, plugins] = await Promise.all([
       api('skills.all'), api('mcp.list'), api('patches.list'), api('plugins.verify'),
     ])
@@ -761,18 +723,19 @@
 
     /* MCP */
     $('mcpSummary').textContent = '共 ' + (mcpData.total || 0) + ' 条 · 启用 ' + (mcpData.enabled || 0)
-      + '　（本页是渲染结果；新增/删除/作用域请在「统一清单」操作）'
+      + '　（改作用域会自动同步到两端）'
     const probeCache = ((await api('mcp.probeCache')).result || {}).cache || {}
     $('mcpBox').innerHTML = (mcpRows.length ? '' : '<div class="audit ok"><div class="audit-head">'
       + stateBadge('warn', '该 profile 还没有 MCP 配置')
       + '<span class="muted">可以从另一个 profile 复制过来，或用上面的「添加」手工加一条</span>'
       + '<button class="ghost" data-op="mcp.copyFromProfile" data-name="dsh-tui">从 dsh-tui 复制</button>'
       + '</div></div>') + wrap('<table><thead><tr><th style="width:200px">名称</th><th style="width:150px">传输</th><th>目标</th>'
-      + '<th style="width:88px">状态</th><th style="width:120px">探活</th><th style="width:88px">凭据</th><th style="width:250px" class="ops">操作</th></tr></thead><tbody>'
+      + '<th style="width:88px">状态</th><th style="width:210px">作用域</th><th style="width:120px">探活</th><th style="width:80px">凭据</th><th style="width:230px" class="ops">操作</th></tr></thead><tbody>'
       + mcpRows.map(row =>
         '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.transport) + '</td>'
         + '<td class="mono clip" title="' + esc(row.target) + '">' + esc(row.target) + '</td>'
         + '<td class="status">' + (row.enabled ? stateBadge('ok', '启用') : stateBadge('warn', '停用')) + '</td>'
+        + '<td>' + scopeToggles('mcp', row.name) + '</td>'
         + '<td class="status">' + (() => {
             const hit = probeCache[row.name]
             if (!hit) return '<span class="muted">—</span>'
@@ -782,7 +745,9 @@
         + '<td class="meta">' + (row.hasSecret ? 'h' + row.headerCount + ' / e' + row.envCount : '—') + '</td>'
         + '<td class="ops"><button class="ghost" data-op="mcp.probe" data-name="' + esc(row.name) + '">探活</button> '
         + '<button class="ghost" data-op="mcp.credentials" data-name="' + esc(row.name) + '">凭据</button> '
-        + '<button class="ghost" data-op="mcp.edit" data-name="' + esc(row.name) + '">编辑</button></td></tr>').join('')
+        + '<button class="ghost" data-op="mcp.edit" data-name="' + esc(row.name) + '">编辑</button> '
+        + '<button class="ghost" data-op="reg.mcpToggle" data-name="' + esc(row.name) + '" data-enabled="' + (row.enabled ? 'false' : 'true') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
+        + '<button class="ghost danger" data-op="reg.mcpRemove" data-name="' + esc(row.name) + '">删除</button></td></tr>').join('')
       + '</tbody></table>')
 
     /* 补丁 */
@@ -805,13 +770,13 @@
       '<p class="hint">当前 profile：<strong>' + esc(profileName) + '</strong> · '
       + pluginRows.filter(row => row.installed).length + ' / ' + pluginRows.length + ' 已装</p>'
       + wrap('<table><thead><tr><th style="width:280px">插件</th><th style="width:110px">版本</th>'
-        + '<th style="width:96px">装载</th><th style="width:110px">来源</th><th style="width:190px" class="ops">操作</th></tr></thead><tbody>'
+        + '<th style="width:96px">装载</th><th style="width:210px">作用域</th><th style="width:180px" class="ops">操作</th></tr></thead><tbody>'
         + pluginRows.map(row =>
           '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.version) + '</td>'
           + '<td class="status">' + (row.installed
             ? (row.bundlePatchExists !== false ? stateBadge('ok', '已装') : stateBadge('warn', 'patch 缺失'))
             : stateBadge('warn', '未装')) + '</td>'
-          + '<td class="meta">' + esc(row.source || (row.builtin ? '内置' : '—')) + '</td>'
+          + '<td>' + scopeToggles('plugins', row.name) + '</td>'
           + '<td class="ops">' + (row.installed
             ? '<button class="ghost" data-op="plugins.update" data-name="' + esc(row.name) + '">更新</button> '
               + '<button class="ghost danger" data-op="plugins.remove" data-name="' + esc(row.name) + '">卸载</button>'
@@ -843,7 +808,12 @@
     },
     mcpFixDry: () => runMcpFix(false),
     mcpFixApply: () => runMcpFix(true),
-    regStatus: renderRegistry,
+    pluginStoreReload: renderPluginStore,
+    pluginStoreUpdate: async () => {
+      const data = (await api('catalog.update')).result || {}
+      toast(data.ok ? ('目录已更新：' + (data.pulled || []).map(item => item.name).join('、')) : ('更新失败：' + (data.error || '')))
+      await renderPluginStore()
+    },
     regRenderDry: () => renderToProfiles(true),
     regRender: () => renderToProfiles(false),
     regAbsorb: async () => {
@@ -923,5 +893,6 @@
   runDoctor()
   renderMcpStore()
   renderSkillStore()
+  renderPluginStore()
   renderStoreSources()
 })()

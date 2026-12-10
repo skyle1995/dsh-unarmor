@@ -54,6 +54,8 @@ export const OPS = [
   { name: 'patches.revert', title: '还原补丁', group: 'patch', readonly: false, args: {} },
   { name: 'catalog.mcp.list', title: 'MCP 仓库（目录）', group: 'catalog', readonly: true, args: { profile: { type: 'string', optional: true } } },
   { name: 'catalog.mcp.install', title: '从仓库安装 MCP', group: 'catalog', readonly: false, args: { name: { type: 'string' }, force: { type: 'boolean', optional: true }, profile: { type: 'string', optional: true } } },
+  { name: 'catalog.plugins.list', title: '插件仓库（目录）', group: 'catalog', readonly: true, args: { profile: { type: 'string', optional: true } } },
+  { name: 'catalog.plugins.install', title: '从仓库安装插件', group: 'catalog', readonly: false, args: { name: { type: 'string' }, profile: { type: 'string' }, spec: { type: 'string', optional: true } } },
   { name: 'catalog.skills.list', title: '技能仓库（目录）', group: 'catalog', readonly: true, args: {} },
   { name: 'catalog.sources', title: '商店源地址', group: 'catalog', readonly: true, args: {} },
   { name: 'catalog.setSources', title: '设置商店源', group: 'catalog', readonly: false, args: { sources: { type: 'string', optional: true }, skillsRepo: { type: 'string', optional: true } } },

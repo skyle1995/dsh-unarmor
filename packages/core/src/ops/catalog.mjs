@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import * as mcpOps from './mcp.mjs'
 import * as skillsOps from './skills.mjs'
+import * as pluginsOps from './plugins.mjs'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..')
 
@@ -91,7 +92,7 @@ export function syncSkillsRepo({ dshHome }, { repo } = {}) {
   if (localPath && existsSync(path.join(localPath, 'skills'))) {
     const imported = []
     const cache = cacheDir({ dshHome })
-    for (const name of ['mcp.json', 'skills.json']) {
+    for (const name of ['mcp.json', 'skills.json', 'plugins.json']) {
       const from = path.join(localPath, 'catalog', name)
       if (!existsSync(from)) continue
       mkdirSync(cache, { recursive: true })
@@ -116,7 +117,7 @@ export function syncSkillsRepo({ dshHome }, { repo } = {}) {
     // 商店仓库自带 catalog/ 时，顺手把目录也导入缓存（一次同步齐活）
     const imported = []
     const cache = cacheDir({ dshHome })
-    for (const name of ['mcp.json', 'skills.json']) {
+    for (const name of ['mcp.json', 'skills.json', 'plugins.json']) {
       const from = path.join(dir, 'catalog', name)
       if (!existsSync(from)) continue
       mkdirSync(cache, { recursive: true })
@@ -152,7 +153,7 @@ export function update({ dshHome }) {
   const errors = []
   for (const base of sources) {
     const root = base.endsWith('/') ? base : `${base}/`
-    for (const name of ['mcp.json', 'skills.json']) {
+    for (const name of ['mcp.json', 'skills.json', 'plugins.json']) {
       try {
         const text = fetchText(`${root}${name}`)
         JSON.parse(text)                                     // 先校验，坏数据不落盘
@@ -247,6 +248,39 @@ export function listSkills({ dshHome }) {
     installed: entries.filter(entry => entry.installed).length,
     entries,
   }
+}
+
+/** 插件目录 + 该 profile 的安装状态。 */
+export function listPlugins({ dshHome, profile }) {
+  const file = path.join(catalogDir({ dshHome }), 'plugins.json')
+  const data = readJsonFile(file)
+  if (!data) return { ok: false, error: `目录文件不存在或损坏：${file}`, file, total: 0, entries: [] }
+  const installed = new Set(readInstalled({ dshHome, profile }))
+  const entries = (data.plugins || []).map(plugin => ({
+    name: plugin.name,
+    version: plugin.version || '',
+    description: plugin.description || '',
+    spec: plugin.spec || plugin.name,
+    specExists: plugin.spec ? existsSync(plugin.spec) : true,
+    installed: installed.has(plugin.name),
+  }))
+  return { ok: true, file, total: entries.length, installed: entries.filter(item => item.installed).length, entries }
+}
+
+/** 读某 profile 已装插件名（package.json dependencies）。 */
+function readInstalled({ dshHome, profile }) {
+  const manifest = readJsonFile(path.join(dshHome, 'profiles', profile, 'package.json')) || {}
+  return Object.keys(manifest.dependencies || {})
+}
+
+/** 从插件目录装到指定 profile（spec 可以是本地路径 / 包名 / git 地址）。 */
+export function installPlugin({ dshHome }, { name, profile, spec } = {}) {
+  if (!name) return { ok: false, error: '缺插件名' }
+  if (!profile) return { ok: false, error: '缺 profile' }
+  const data = readJsonFile(path.join(catalogDir({ dshHome }), 'plugins.json'))
+  const entry = (data?.plugins || []).find(item => item.name === name)
+  const target = spec || entry?.spec || name
+  return pluginsOps.install({ dshHome, env: process.env }, { name: target, profile })
 }
 
 /** 从目录安装一个技能（默认软链到共享技能目录）。 */

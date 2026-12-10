@@ -196,3 +196,31 @@ test('目录模板缺 serverName 时用条目名兜底（老格式兼容）', as
     delete process.env.DSHC_CATALOG_DIR
   }
 })
+
+test('插件目录：列出 + 已装状态', async () => {
+  const home = tmp()
+  const dshHome = path.join(home, '.dsh')
+  const catalogPath = path.join(home, 'catalog')
+  mkdirSync(catalogPath, { recursive: true })
+  mkdirSync(path.join(dshHome, 'profiles', 'dsh-tui'), { recursive: true })
+  writeJson(path.join(dshHome, 'profiles', 'dsh-tui', 'package.json'), { name: 'p', dependencies: { 'demo-plugin': '1.0.0' } })
+  writeJson(path.join(catalogPath, 'plugins.json'), {
+    version: 1,
+    plugins: [
+      { name: 'demo-plugin', version: '1.0.0', description: '已装的', spec: '/tmp/demo' },
+      { name: 'other-plugin', version: '2.0.0', description: '没装的', spec: '/nonexistent' },
+    ],
+  })
+  process.env.DSHC_CATALOG_DIR = catalogPath
+  try {
+    const catalog = await import('../packages/core/src/ops/catalog.mjs')
+    const result = catalog.listPlugins({ dshHome, profile: 'dsh-tui' })
+    assert.equal(result.total, 2)
+    assert.equal(result.installed, 1)
+    const other = result.entries.find(entry => entry.name === 'other-plugin')
+    assert.equal(other.installed, false)
+    assert.equal(other.specExists, false, '源不存在的要标出来')
+  } finally {
+    delete process.env.DSHC_CATALOG_DIR
+  }
+})

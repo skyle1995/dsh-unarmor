@@ -119,6 +119,22 @@ test('规范校验结果在 MCP 页顶部，且带醒目状态', () => {
   assert.ok(PANEL_JS.includes("'规范校验通过'"), '通过时有明确文案')
 })
 
+test('作用域内联在各自列表页；没有单独的"统一清单"页', () => {
+  assert.equal(PANEL_HTML.includes('data-tab="registry"'), false, '不该再有统一清单页签')
+  assert.ok(PANEL_JS.includes('function scopeToggles'), '需要内联作用域开关')
+  assert.ok(PANEL_JS.includes("scopeToggles('mcp'"), 'MCP 页内联作用域')
+  assert.ok(PANEL_JS.includes("scopeToggles('skills'"), '技能页内联作用域')
+  assert.ok(PANEL_JS.includes("scopeToggles('plugins'"), '插件页内联作用域')
+  assert.ok(PANEL_JS.includes('afterRegistryChange'), '改完自动渲染到两端')
+})
+
+test('插件商店：目录 + 安装 + 写入清单', () => {
+  assert.ok(PANEL_HTML.includes('data-tab="pluginstore"'), '需要插件商店页')
+  assert.ok(PANEL_JS.includes('catalog.plugins.list'), '需要读插件目录')
+  assert.ok(PANEL_JS.includes('catalog.plugins.install'), '需要装插件')
+  assert.ok(PANEL_JS.includes('registry.upsertPlugin'), '安装后登记作用域')
+})
+
 test('面板不再出现旧引擎字样', () => {
   assert.equal(/旧引擎|legacy/.test(PANEL_HTML + PANEL_JS), false)
 })
