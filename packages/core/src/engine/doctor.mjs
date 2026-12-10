@@ -15,6 +15,7 @@ import { resolveAll } from './contract.mjs'
 import { effectiveBlocks, readPosture, postureFile, MANAGED_START } from './posture.mjs'
 import { configValues, extractBlocks } from './blocks.mjs'
 import { list as listPatches } from './patch.mjs'
+import { dumpConfigSmoke } from './smoke.mjs'
 
 /** 读文本，失败返回空串。 */
 function readText(file) {
@@ -120,6 +121,16 @@ export function doctor({ aiScope, dshHome, profile = 'dsh-tui', home = os.homedi
       capability.available ? `走 ${capability.layer}（${capability.level}）：${capability.reason}` : `不可用：${capability.reason}`,
       capability.available ? '' : '等 D5 补丁引擎，或换实现层')
   }
+
+  // 3.5 宿主配置组装告警（包缺失、patch 目标不存在等）
+  const smoke = dumpConfigSmoke({ dshHome, profile })
+  const warnings = smoke.warnings || []
+  push('host.compose', '宿主配置组装',
+    smoke.ok ? (warnings.length ? 'warn' : 'ok') : 'error',
+    smoke.ok
+      ? (warnings.length ? `${warnings.length} 条告警：${warnings[0]}` : '无告警')
+      : `dump-config 失败：${smoke.stderr || smoke.error}`,
+    warnings.length ? '多为 dsh-tui 与 dsh 版本不匹配（缺包/多行），升级任一侧后消失' : '')
 
   // 4 姿态
   const posture = readPosture({ dshHome })

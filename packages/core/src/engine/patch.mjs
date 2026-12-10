@@ -8,7 +8,8 @@
  *   · `audit` 能扫出旧引擎（dsh-purge）留下的改动，方便迁移。
  */
 import path from 'node:path'
-import { existsSync, readFileSync, writeFileSync, copyFileSync, renameSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, copyFileSync, renameSync, readdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 
 /**
  * 内置补丁集（锚点取自**未打补丁**的宿主原文；我们自己的替换文本）。
@@ -35,6 +36,52 @@ export const PATCHES = [
 
 const BAK = '.dshc.bak'
 
+/** 锚点覆盖文件：宿主改版后不必改代码，只改这份数据。 */
+export function anchorsFile({ dshHome }) {
+  return path.join(dshHome || '', 'dshc', 'anchors.json')
+}
+
+/** 读锚点覆盖。 */
+export function readAnchors({ dshHome }) {
+  try { return JSON.parse(readFileSync(anchorsFile({ dshHome }), 'utf8')) } catch { return {} }
+}
+
+/** 写锚点覆盖（0600）。 */
+export function writeAnchors({ dshHome }, overrides) {
+  const file = anchorsFile({ dshHome })
+  const dir = path.dirname(file)
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  writeFileSync(file, JSON.stringify(overrides, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 })
+  return file
+}
+
+/** 一条补丁实际使用的锚点（覆盖优先）。 */
+export function effectiveAnchor(patch, overrides = {}) {
+  const override = overrides?.[patch.id]?.anchor
+  return typeof override === 'string' && override.length ? override : patch.anchor
+}
+
+/**
+ * 重锚建议：在目标文件里找包含关键词的**唯一整行**，作为候选锚点。
+ * 只给候选，不自动写——改错锚点比不改更危险。
+ */
+export function suggestAnchors({ aiScope, patch, keyword, limit = 8 }) {
+  const file = path.join(aiScope || '', patch.target)
+  if (!existsSync(file)) return { ok: false, error: '载体不存在', candidates: [] }
+  const lines = readFileSync(file, 'utf8').split(/\r?\n/)
+  const needle = String(keyword || patch.id.split('.')[0]).toLowerCase()
+  const hits = []
+  for (const line of lines) {
+    const text = line.trim()
+    if (text.length < 8 || text.length > 400) continue
+    if (!text.toLowerCase().includes(needle)) continue
+    const occurrences = countOf(lines.join('\n'), text)
+    hits.push({ line: text, unique: occurrences === 1, occurrences })
+    if (hits.length >= limit) break
+  }
+  return { ok: true, candidates: hits }
+}
+
 function countOf(haystack, needle) {
   if (!needle) return 0
   let count = 0
@@ -49,16 +96,17 @@ function countOf(haystack, needle) {
 }
 
 /** 一条补丁在某个安装根上的状态。 */
-export function statusOf(patch, { aiScope }) {
+export function statusOf(patch, { aiScope, overrides = {} }) {
   const file = path.join(aiScope, patch.target)
-  const base = { id: patch.id, effect: patch.effect, title: patch.title, file, anchor: patch.anchor }
+  const anchor = effectiveAnchor(patch, overrides)
+  const base = { id: patch.id, effect: patch.effect, title: patch.title, file, anchor, overridden: anchor !== patch.anchor }
   if (!existsSync(file)) return { ...base, state: 'file-missing', detail: `载体不存在：${patch.target}` }
   let text = ''
   try { text = readFileSync(file, 'utf8') } catch (error) {
     return { ...base, state: 'unreadable', detail: String(error?.message || error) }
   }
   const already = countOf(text, patch.replace)
-  const anchors = countOf(text, patch.anchor)
+  const anchors = countOf(text, anchor)
   if (already === 1 && anchors === 0) return { ...base, state: 'applied', detail: '已是我们写入的版本' }
   if (already > 1) return { ...base, state: 'ambiguous', detail: `替换文本出现 ${already} 次，拒绝处理` }
   if (anchors === 1) return { ...base, state: 'ready', detail: '锚点唯一命中，可打' }
@@ -74,15 +122,15 @@ export function statusOf(patch, { aiScope }) {
 }
 
 /** 全部补丁的状态。 */
-export function list({ aiScope, patches = PATCHES }) {
+export function list({ aiScope, patches = PATCHES, overrides = {} }) {
   if (!aiScope) return []
-  return patches.map(patch => statusOf(patch, { aiScope }))
+  return patches.map(patch => statusOf(patch, { aiScope, overrides }))
 }
 
 /** 两阶段应用：先全部校验，再逐文件写，失败回滚本次写入。 */
-export function apply({ aiScope, patches = PATCHES, only } = {}) {
+export function apply({ aiScope, patches = PATCHES, only, overrides = {} } = {}) {
   const wanted = only ? patches.filter(patch => (Array.isArray(only) ? only.includes(patch.id) : patch.id === only)) : patches
-  const plan = wanted.map(patch => statusOf(patch, { aiScope }))
+  const plan = wanted.map(patch => statusOf(patch, { aiScope, overrides }))
   const blocked = plan.filter(item => item.state !== 'ready')
   if (blocked.length) {
     return { ok: false, error: '有补丁不能打', blocked, plan }
@@ -101,9 +149,10 @@ export function apply({ aiScope, patches = PATCHES, only } = {}) {
     for (const [file, filePatches] of byFile) {
       let text = readFileSync(file, 'utf8')
       for (const patch of filePatches) {
-        const hits = countOf(text, patch.anchor)
+        const anchor = effectiveAnchor(patch, overrides)
+        const hits = countOf(text, anchor)
         if (hits !== 1) throw new Error(`${patch.id}: 锚点命中 ${hits} 次，拒绝写入`)
-        text = text.replace(patch.anchor, patch.replace)
+        text = text.replace(anchor, patch.replace)
       }
       const backup = `${file}${BAK}`
       if (!existsSync(backup)) { copyFileSync(file, backup); backups.push(backup) }
@@ -112,13 +161,13 @@ export function apply({ aiScope, patches = PATCHES, only } = {}) {
       renameSync(tmp, file)
       written.push(file)
     }
-    return { ok: true, written, backups, plan: list({ aiScope, patches: wanted }) }
+    return { ok: true, written, backups, plan: list({ aiScope, patches: wanted, overrides }) }
   } catch (error) {
     for (const file of written) {
       const backup = `${file}${BAK}`
       if (existsSync(backup)) { try { copyFileSync(backup, file) } catch { /* 尽力回滚 */ } }
     }
-    return { ok: false, error: String(error?.message || error), rolledBack: written.length, plan: list({ aiScope, patches: wanted }) }
+    return { ok: false, error: String(error?.message || error), rolledBack: written.length, plan: list({ aiScope, patches: wanted, overrides }) }
   }
 }
 

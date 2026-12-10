@@ -3,6 +3,7 @@
  * 写操作只有 apply / revert，且都带备份。
  */
 import { discoverRoots } from '../registry/roots.mjs'
+import { dumpConfigSmoke } from '../engine/smoke.mjs'
 import {
   planPosture, applyPlan, revertPlan, verifyPosture, currentPosture,
   readPosture, writePosture, defaultPosture, postureFile,
@@ -40,9 +41,26 @@ export const postureHandlers = {
     const posture = withPosture(ctx, args)
     const plan = planPosture({ posture, ...scope })
     if (!plan.rows.length) return { ok: false, error: '没有可写入的行', warnings: plan.warnings }
+
+    // 干跑：只出计划，不落盘
+    if (args.dryRun) return { ok: true, dryRun: true, rows: plan.rows.map(row => row.row), changes: plan.rows, warnings: plan.warnings, file: plan.file }
+
     const written = applyPlan(plan)
+
+    // 写后冒烟：配置组装失败就自动回滚，绝不把宿主留在坏状态
+    const smoke = dumpConfigSmoke({ dshHome: ctx.dshHome, profile: scope.profile })
+    if (!smoke.ok) {
+      const rolled = revertPlan({ dshHome: ctx.dshHome, profile: scope.profile })
+      return {
+        ok: false,
+        error: `写入后 dump-config 失败，已自动回滚：${smoke.stderr || smoke.error || '未知错误'}`,
+        smoke,
+        rolledBack: rolled,
+        file: plan.file,
+      }
+    }
     writePosture({ dshHome: ctx.dshHome }, posture)
-    return { ok: true, posture, ...written, rows: plan.rows.map(row => row.row), warnings: plan.warnings }
+    return { ok: true, posture, ...written, rows: plan.rows.map(row => row.row), warnings: plan.warnings, smoke }
   },
 
   'posture.revert': (ctx, args = {}) => {

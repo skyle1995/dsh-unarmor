@@ -1,8 +1,9 @@
 /**
  * dshc-tui：注册 `/dshc` 命令与全屏场景。
  *
- * 场景里只调 daemon HTTP API（/api/state、/api/commands），
- * 不直接碰用户目录，避免"面板里看到的状态和 CLI 不一致"。
+ * 注册 API 以宿主实际签名为准：commands.register({ name, description, handler })，
+ * handler 返回 { kind: 'success' | 'error', text }。场景接口：tuiScenes.register({id,title,component}) + open(id)。
+ * 场景里只调 daemon HTTP API，不直接碰用户目录。
  */
 import { DshcScene } from './scene.js'
 
@@ -10,9 +11,8 @@ export const name = 'dshc-tui'
 export const inject = []
 
 const SCENE_ID = 'dshc'
-const COMMANDS = ['dshc', 'jiejia']
+const COMMAND_NAMES = ['dshc', 'jiejia']
 
-/** 命令/场景重名时安静跳过（多个插件共存时不炸）。 */
 function isDuplicate(error) {
   return /already registered|DUPLICATE/i.test(String(error?.message || error))
 }
@@ -25,7 +25,7 @@ export function apply(ctx) {
 
     let scenes
     let sceneDisposer
-    let commandDisposer
+    const disposers = []
 
     const ensureScene = () => {
       if (sceneDisposer) return scenes
@@ -43,34 +43,35 @@ export function apply(ctx) {
       return scenes
     }
 
-    const open = () => {
+    const openScene = () => {
       const api = ensureScene()
-      if (!api || typeof api.open !== 'function') {
-        console.warn('[dshc-tui] 当前宿主没有 tuiScenes，无法打开面板')
-        return false
-      }
+      if (!api || typeof api.open !== 'function') return false
       try { return api.open(SCENE_ID) === true } catch (error) {
         console.warn('[dshc-tui] 打开面板失败:', error?.message || error)
         return false
       }
     }
 
-    const register = commands => {
-      if (commandDisposer) return
-      const definition = {
-        description: '解甲面板：状态 / 姿态 / 补丁 / 诊断（需 dshc serve）',
-        run: () => { if (!open()) return '打不开面板：宿主缺少 tuiScenes，或 daemon 未启动（dshc serve）' },
-      }
+    const commands = get('commands') || host
+    let registered = 0
+    for (const commandName of COMMAND_NAMES) {
       try {
-        const disposers = COMMANDS.map(name => commands.register?.(name, definition) ?? commands.add?.(name, definition))
-        commandDisposer = () => { for (const dispose of disposers) { try { dispose?.() } catch { /* 已释放 */ } } }
-        if (typeof host.effect === 'function') host.effect(() => () => commandDisposer?.())
+        const dispose = commands.register({
+          name: commandName,
+          description: '解甲面板：状态 / 姿态 / 补丁 / 诊断（需 dshc serve）',
+          handler: () => (openScene()
+            ? { kind: 'success', text: '已打开解甲面板' }
+            : { kind: 'error', text: '打不开：宿主缺 tuiScenes，或 daemon 未启动（先跑 dshc serve）' }),
+        })
+        if (typeof dispose === 'function') disposers.push(dispose)
+        registered += 1
       } catch (error) {
-        if (!isDuplicate(error)) console.warn('[dshc-tui] 命令注册失败:', error?.message || error)
+        if (!isDuplicate(error)) console.warn(`[dshc-tui] 命令 ${commandName} 注册失败:`, error?.message || error)
       }
     }
-
-    register(host.get('commands') || host)
-    ensureScene()
+    if (typeof host.effect === 'function') {
+      host.effect(() => () => { for (const dispose of disposers) { try { dispose() } catch { /* 已释放 */ } } })
+    }
+    if (registered === 0) console.warn('[dshc-tui] 没有任何命令注册成功')
   })
 }
