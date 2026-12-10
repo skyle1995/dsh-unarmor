@@ -127,16 +127,18 @@ test('规范校验结果在 MCP 页顶部，且带醒目状态', () => {
   assert.ok(PANEL_JS.includes("'规范校验通过'"), '通过时有明确文案')
 })
 
-test('作用域内联在各自列表页，且只读（由条目自己声明，不让人点）', () => {
+test('作用域只用一个徽章显示（tui / web / tui+web），且不可点', () => {
   assert.equal(PANEL_HTML.includes('data-tab="registry"'), false, '不该再有统一清单页签')
-  assert.ok(PANEL_JS.includes('function scopeToggles'), '需要内联作用域展示')
-  assert.ok(PANEL_JS.includes("scopeToggles('mcp'"), 'MCP 页内联作用域')
-  assert.ok(PANEL_JS.includes("scopeToggles('skills'"), '技能页内联作用域')
-  assert.ok(PANEL_JS.includes("scopeToggles('plugins'"), '插件页内联作用域')
+  assert.ok(PANEL_JS.includes('function scopeBadge'), '需要作用域徽章')
+  for (const kind of ['mcp', 'skills', 'plugins']) {
+    assert.ok(PANEL_JS.includes(`scopeBadge('${kind}'`), `${kind} 页要有作用域徽章`)
+  }
+  assert.ok(PANEL_JS.includes("'tui+web'"), '两端时显示 tui+web')
+  assert.ok(PANEL_JS.includes('class="badge b-info"'), '复用现有徽章样式，不自造大块控件')
   // 关键：作用域不是开关，点了会改配置、把条目从某端删掉（踩过）
-  assert.equal(PANEL_JS.includes('registry.scope'), false, '不该再有作用域开关按钮')
+  assert.equal(PANEL_JS.includes('registry.scope'), false, '不该再有作用域开关')
   assert.equal(PANEL_JS.includes('registry.setSurfaces'), false, '面板不直接改作用域')
-  assert.ok(/scopeToggles[\s\S]{0,600}<span class="scope-chip/.test(PANEL_JS), '芯片要用 span 渲染，不是 button')
+  assert.equal(PANEL_HTML.includes('.scope-chip'), false, '旧芯片样式应已删除')
   assert.equal(PANEL_HTML.includes('id="profileSel"'), false, '顶部不再有 profile 选择器')
 })
 
@@ -171,11 +173,10 @@ test('没有"安装到"选择：装到哪端由插件自己声明', () => {
   assert.ok(PANEL_JS.includes("data-op=\"plugins.remove\""), '插件要能卸载')
 })
 
-test('插件自己声明作用域：不支持的端划掉显示', () => {
-  assert.ok(PANEL_JS.includes('supportIndex'), '需要支持范围索引')
-  assert.ok(PANEL_JS.includes('class="scope-chip na"'), '不支持的端要单独样式')
-  assert.ok(PANEL_HTML.includes('.scope-chip.na'), '需要 .scope-chip.na 样式')
-  assert.ok(PANEL_JS.includes('row.supported'), '按每条自己声明的 supported 来渲染')
+test('插件作用域面板只显示不让人改', () => {
+  assert.ok(PANEL_JS.includes('scopeIndex'), '要读清单里的作用域')
+  assert.equal(PANEL_JS.includes('supportIndex'), false, '徽章已直接反映生效作用域')
+  assert.equal(PANEL_JS.includes('data-op="registry'), false, '作用域相关按钮全部去掉')
 })
 
 test('MCP 页显示依赖（缺哪个二进制一眼看到）', () => {

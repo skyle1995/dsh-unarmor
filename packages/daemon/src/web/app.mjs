@@ -101,16 +101,8 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
 .view{display:none}.view.on{display:block}
 
 /* 作用域开关（开=绿色实心，关=灰虚线，一眼分辨） */
-.scope-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;
   border:1px solid var(--line2);background:transparent;color:var(--dim);font-size:12px;cursor:pointer;
   transition:.15s;margin-right:6px}
-.scope-chip .dot{font-size:10px;line-height:1}
-.scope-chip.on{background:rgba(61,220,151,.16);border-color:#2f7f5c;color:#c7f7e2;font-weight:600}
-.scope-chip.on .dot{color:var(--ok)}
-.scope-chip.off{border-style:dashed;opacity:.6}
-.scope-chip.na{border-style:dotted;opacity:.35;cursor:not-allowed;text-decoration:line-through}
-.scope-chip:hover{filter:brightness(1.2);opacity:1}
-.scope-chip.na:hover{filter:none;opacity:.35}
 
 /* 校验状态块（顶部，避免被忽视） */
 .audit{border:1px solid var(--line);border-radius:12px;padding:12px 15px;margin:14px 0;background:var(--panel2)}

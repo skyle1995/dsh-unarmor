@@ -526,8 +526,6 @@
   /* ── 作用域与清单同步（各列表页内联使用） ─────────── */
   const SURFACES = ['tui', 'web']
   let scopeIndex = { mcp: {}, skills: {}, plugins: {} }
-  /** 每项自己支持哪些端（插件在 package.json 的 dshc.surfaces 里声明；MCP/技能默认两端） */
-  let supportIndex = { mcp: {}, skills: {}, plugins: {} }
 
   /** 依赖列：写清"跑起来要什么"，本机缺那个可执行文件就标红 */
   function depCell(row) {
@@ -538,22 +536,12 @@
     return parts.join(' ')
   }
 
-  function scopeToggles(kind, name, surfaces) {
-    const list = surfaces || scopeIndex[kind]?.[name] || []
-    const supported = supportIndex[kind]?.[name] || SURFACES
-    return SURFACES.map(surface => {
-      const label = surface === 'tui' ? 'dsh-tui' : 'dsh web'
-      // 该端不支持就不给点，免得勾了以为生效
-      if (!supported.includes(surface)) {
-        return '<span class="scope-chip na" title="' + label + ' 不支持这一项（由条目自己声明）">'
-          + '<span class="dot">×</span>' + label + '</span>'
-      }
-      // 只读：作用域由条目自己声明，用户不该在这里点来点去
-      const on = list.includes(surface)
-      return '<span class="scope-chip ' + (on ? 'on' : 'off') + '"'
-        + ' title="' + label + (on ? ' 生效（由条目自己声明）' : ' 不适用（由条目自己声明）') + '">'
-        + '<span class="dot">' + (on ? '●' : '○') + '</span>' + label + '</span>'
-    }).join('')
+  /** 作用域徽章：一个标徽说清适用哪端（tui / web / tui+web），不再占两行 */
+  function scopeBadge(kind, name, surfaces) {
+    const list = (surfaces || scopeIndex[kind]?.[name] || []).filter(item => SURFACES.includes(item))
+    if (!list.length) return '<span class="muted">—</span>'
+    const label = list.includes('tui') && list.includes('web') ? 'tui+web' : list.includes('tui') ? 'tui' : 'web'
+    return '<span class="badge b-info" title="作用域（由条目自己声明，不可手改）：' + label + '">' + label + '</span>'
   }
 
   /** 清单改动后：自动渲染到各端 + 刷新 */
@@ -567,11 +555,9 @@
   async function reloadScopeIndex() {
     const data = (await api('registry.status')).result || {}
     scopeIndex = { mcp: {}, skills: {}, plugins: {} }
-    supportIndex = { mcp: {}, skills: {}, plugins: {} }
     for (const kind of ['mcp', 'skills', 'plugins']) {
       for (const row of data[kind] || []) {
         scopeIndex[kind][row.name] = row.surfaces || []
-        if (Array.isArray(row.supported) && row.supported.length) supportIndex[kind][row.name] = row.supported
       }
     }
     return data
@@ -594,7 +580,7 @@
       + '要立刻让某端看不到某个技能，用「停用」。</p>'
       + (rows.length
         ? wrap('<table><thead><tr><th style="width:200px">技能</th><th>说明</th>'
-          + '<th style="width:76px">类型</th><th style="width:92px">状态</th><th style="width:210px">作用域</th><th style="width:200px" class="ops">操作</th></tr></thead><tbody>'
+          + '<th style="width:76px">类型</th><th style="width:92px">状态</th><th style="width:84px">作用域</th><th style="width:200px" class="ops">操作</th></tr></thead><tbody>'
           + rows.map(row =>
             '<tr><td class="name">' + esc(row.name) + '</td>'
             + '<td class="wrap' + (row.description ? '' : ' muted') + '">' + clamp(row.description || '（SKILL.md 里没有说明）') + '</td>'
@@ -602,7 +588,7 @@
             + '<td class="status">' + (row.enabled
               ? (row.broken ? stateBadge('error', '断链') : (row.manifest ? stateBadge('ok', '启用') : stateBadge('warn', '无清单')))
               : stateBadge('warn', '停用')) + '</td>'
-            + '<td>' + scopeToggles('skills', row.name) + '</td>'
+            + '<td>' + scopeBadge('skills', row.name) + '</td>'
             + '<td class="ops">'
             + '<button class="ghost" data-op="skills.edit" data-name="' + esc(row.name) + '">编辑</button> '
             + (row.enabled
@@ -795,13 +781,13 @@
       + '<span class="muted">可以从另一个 profile 复制过来，或用上面的「添加」手工加一条</span>'
       + '<button class="ghost" data-op="mcp.copyFromProfile" data-name="dsh-tui">从 dsh-tui 复制</button>'
       + '</div></div>') + wrap('<table><thead><tr><th style="width:200px">名称</th><th style="width:150px">传输</th><th>目标</th>'
-      + '<th style="width:150px">依赖</th><th style="width:88px">状态</th><th style="width:200px">作用域</th><th style="width:116px">探活</th><th style="width:76px">凭据</th><th style="width:230px" class="ops">操作</th></tr></thead><tbody>'
+      + '<th style="width:150px">依赖</th><th style="width:88px">状态</th><th style="width:84px">作用域</th><th style="width:116px">探活</th><th style="width:76px">凭据</th><th style="width:230px" class="ops">操作</th></tr></thead><tbody>'
       + mcpRows.map(row =>
         '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.transport) + '</td>'
         + '<td class="mono clip" title="' + esc(row.target) + '">' + esc(row.target) + '</td>'
         + '<td class="meta clip" title="' + esc((row.deps || '') + (row.binary ? '｜可执行文件：' + row.binary : '')) + '">' + depCell(row) + '</td>'
         + '<td class="status">' + (row.enabled ? stateBadge('ok', '启用') : stateBadge('warn', '停用')) + '</td>'
-        + '<td>' + scopeToggles('mcp', row.name) + '</td>'
+        + '<td>' + scopeBadge('mcp', row.name) + '</td>'
         + '<td class="status">' + (() => {
             const hit = probeCache[row.name]
             if (!hit) return '<span class="muted">—</span>'
@@ -835,13 +821,13 @@
       '<p class="hint">插件在每个端各有独立的 node_modules，所以「安装」会一次装到两端；'
       + '作用域只决定它在该端是否参与加载。</p>'
       + wrap('<table><thead><tr><th style="width:280px">插件</th><th style="width:110px">版本</th>'
-        + '<th style="width:96px">装载</th><th style="width:210px">作用域</th><th style="width:180px" class="ops">操作</th></tr></thead><tbody>'
+        + '<th style="width:96px">装载</th><th style="width:84px">作用域</th><th style="width:180px" class="ops">操作</th></tr></thead><tbody>'
         + pluginRows.map(row =>
           '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.version) + '</td>'
           + '<td class="status">' + (row.installed
             ? (row.bundlePatchExists !== false ? stateBadge('ok', '已装') : stateBadge('warn', 'patch 缺失'))
             : stateBadge('warn', '未装')) + '</td>'
-          + '<td>' + scopeToggles('plugins', row.name) + '</td>'
+          + '<td>' + scopeBadge('plugins', row.name) + '</td>'
           + '<td class="ops">' + (row.installed
             ? '<button class="ghost" data-op="plugins.update" data-name="' + esc(row.name) + '">更新</button> '
               + '<button class="ghost danger" data-op="plugins.remove" data-name="' + esc(row.name) + '">卸载</button>'
