@@ -54,9 +54,9 @@ export const CAPABILITY_CONTRACT = [
   {
     id: 'tool.description.neutral',
     effect: 'P4',
-    title: '工具描述不再劝阻（shell/fs）',
+    title: '工具/参数描述不再劝阻',
     layers: [
-      { layer: 'patch', kind: 'patch', patchId: 'tool-description-neutral' },
+      { layer: 'patch', kind: 'patch', patchId: 'sandbox.escalation-hint' },
       { layer: 'fetch', kind: 'fetch', api: 'request.body.system', note: '只能改 system，改不了工具 schema 描述' },
     ],
   },

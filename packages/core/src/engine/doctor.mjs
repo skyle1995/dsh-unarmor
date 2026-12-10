@@ -14,6 +14,7 @@ import { loadLayers, mergedRows } from './probe.mjs'
 import { resolveAll } from './contract.mjs'
 import { effectiveBlocks, readPosture, postureFile, MANAGED_START } from './posture.mjs'
 import { configValues, extractBlocks } from './blocks.mjs'
+import { list as listPatches } from './patch.mjs'
 
 /** 读文本，失败返回空串。 */
 function readText(file) {
@@ -110,7 +111,9 @@ export function doctor({ aiScope, dshHome, profile = 'dsh-tui', home = os.homedi
     layers.length ? '' : '确认 profile 与 bundle 已安装')
 
   // 3 能力（四层降级链）
-  const capabilities = resolveAll({ rows, packages, patches: new Set() })
+  const patchRows = listPatches({ aiScope: scope })
+  const appliedPatches = new Set(patchRows.filter(item => item.state === 'applied').map(item => item.id))
+  const capabilities = resolveAll({ rows, packages, patches: appliedPatches })
   for (const capability of capabilities) {
     const level = capability.level === 'full' ? 'ok' : 'warn'
     push(`capability.${capability.id}`, `${capability.effect} ${capability.title}`, level,
@@ -154,9 +157,13 @@ export function doctor({ aiScope, dshHome, profile = 'dsh-tui', home = os.homedi
     `${plugins.length} 条依赖${notInstalled.length ? `，未装 ${notInstalled.length}` : ''}${badPatch.length ? `，bundle patch 缺失 ${badPatch.length}` : ''}`,
     notInstalled.length ? 'dsh plugin --profile <p> add <包>' : badPatch.length ? '重装对应插件' : '')
 
-  // 7 引擎状态
-  push('engine.patch', 'L4 补丁引擎', 'info',
-    '未实现（D5）；当前能力全部走配置/运行时层', '')
+  // 7 补丁引擎
+  const readyCount = patchRows.filter(item => item.state === 'ready').length
+  const drifted = patchRows.filter(item => item.state === 'drifted' || item.state === 'ambiguous')
+  push('engine.patch', 'L4 补丁引擎',
+    drifted.length ? 'warn' : 'ok',
+    `${patchRows.length} 条声明补丁：已应用 ${appliedPatches.size} · 可打 ${readyCount}${drifted.length ? ` · 需处理 ${drifted.length}` : ''}`,
+    drifted.length ? `检查：${drifted.map(item => item.id).join(', ')}` : '')
 
   const summary = {
     ok: checks.filter(check => check.level === 'ok').length,

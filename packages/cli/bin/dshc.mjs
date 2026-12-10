@@ -186,7 +186,7 @@ async function cmdInstall(args) {
   console.log('')
   console.log('下一步：')
   console.log(`  1) 启动后台 + 面板：dshc serve        → http://127.0.0.1:${args.port || 7788}/`)
-  console.log(`  2) 想用终端面板（/dshc）：dsh plugin --profile dsh-tui add ${path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../plugins/dshc-tui')}`)
+  console.log(`  2) 想用终端面板（/dshc）：dsh plugin --profile dsh-tui add ${path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../plugins/dshc-tui')}`)
   console.log('  3) 在面板里设置姿态、装技能/插件')
   console.log('  4) 出问题跑：dshc repair')
   return report.ok ? 0 : 1
