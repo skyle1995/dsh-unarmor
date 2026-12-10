@@ -160,6 +160,29 @@ apply_patch_tool = false          # 不要 apply_patch 这个工具
 
 ---
 
+## 4.4 Web 面：界面也是"配置化的"，但有边界
+
+实测（dsh 0.2.2-rc.5，本机）：
+
+| 事实 | 证据 |
+|---|---|
+| 浏览器 UI 由 ~40 个可插拔 client module 组成，每个就是 `dsh-web-app/cordis.patch.yml` 里的一行 | `- id: ui-brand-official  name: '@deepseek-ai/dsh-client-ui-brand-official'` |
+| 品牌/身份串共 364 处，集中在少数产物里 | brand-official 2 文件、layout 1、plugin-manager 2、web-app 2 |
+| 插件可以带前端代码 | `dsh.client.platform: "web"` + `inject: [renderer/sidebar/conversation]`（dsh-purge-community 就是这么做的） |
+| 没有发现 locale 覆盖机制 | `dsh-client-locale` 无 override 相关入口，locale 是包内 json |
+
+**结论（web 面分三件事，代价不同）**：
+
+| web 面的需求 | 做法 | 需要补丁吗 |
+|---|---|---|
+| 模型不自称"通过 DeepSeek Harness Web GUI 与你交互" | 服务端提示词，L2 注入（与 TUI 同一条路径） | 否 |
+| 界面上的品牌块（侧栏 logo / 首页鲸鱼框） | profile 覆盖把 `ui-brand-official` 换成我们自己的空模块，或 `disabled: true` | 否 |
+| 加我们自己的破甲面板 | 新写一个 client module，`insert` 一行挂到 sidebar/settings 槽位 | 否 |
+| 内置文案逐字改（少数写死在 bundle 里的） | 改产物 js / 包内 locale json | **是（L4，可选）** |
+
+所以"web 也带界面"不改变结论：**加面板与去品牌都能零补丁完成**，
+只有"逐字改内置文案"才需要动文件——而那一项不属于破甲效果基线，可以不做或后置。
+
 ## 5. 与现有方案的对比
 
 | 维度 | vendored `dsh-purge-self`（12k 行） | 自研（配置优先） |

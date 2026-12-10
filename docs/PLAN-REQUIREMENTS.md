@@ -21,7 +21,7 @@
 | P4 | 工具不被拦（shell 删除/移动、fs 写） | 改工具描述与 upgrade schema | 配置 + 描述中和 |
 | P5 | 子代理/工具上限放开（maxDepth、read caps） | 改 `subagent` / `tool-fs` 常量 | 配置优先，必要时补丁 |
 | P6 | hooks 不拦（Claude/Codex deny、Stop steer） | 改 hooks 插件行为 | 配置优先 |
-| P7 | Web 面同样不露身份、不限制 | 改 `harness-dev-context`/`web-app-lib` | 同 P1，双端一致 |
+| P7 | Web 面同样不露身份、不限制 | 改 `harness-dev-context`/`web-app-lib` | 服务端提示词走注入；**界面品牌块用 profile 覆盖 `ui-brand-official` 换模块**，零补丁 |
 | P8 | 不打扰体验（重复调用守卫、结果修剪） | 改相关插件 | 配置优先后置 |
 
 **不计入基线**（竞品里那些不是"破甲效果"，而是"修宿主 bug"）：
