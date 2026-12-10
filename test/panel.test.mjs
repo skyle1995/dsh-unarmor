@@ -73,6 +73,14 @@ test('技能页显示说明列（并做两行截断）', () => {
   assert.ok(PANEL_JS.includes("row.manifest ? badge('ok')"), '没有 SKILL.md 时应提示无清单')
 })
 
+test('MCP 凭据迁移与明文开关都在面板上', () => {
+  assert.ok(PANEL_JS.includes('mcp.migrateSecrets'), '需要迁移 op')
+  assert.ok(PANEL_JS.includes('显示明文'), '需要明文开关（默认打码）')
+  assert.ok(PANEL_HTML.includes('id="mcpMigrateApply"'), '需要"迁移并写入"按钮')
+  // 写完凭据要同时刷新表格，否则"存了看不到"
+  assert.ok(/mcp\.secretSet[\s\S]{0,200}refresh\(\)/.test(PANEL_JS), '写完凭据要刷新列表')
+})
+
 test('面板不再出现旧引擎字样', () => {
   assert.equal(/旧引擎|legacy/.test(PANEL_HTML + PANEL_JS), false)
 })

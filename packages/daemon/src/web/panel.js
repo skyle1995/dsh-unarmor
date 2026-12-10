@@ -148,14 +148,16 @@
   /* 凭据：来源（内联 / 密钥文件 / 占位符）+ 打码值 + 运行态 */
   const credCache = {}
 
+  let revealPlain = false
+
   async function openCredentials(name) {
-    const data = (await api('mcp.credentials')).result || {}
+    const data = (await api('mcp.credentials', { reveal: revealPlain })).result || {}
     const row = (data.rows || []).find(item => item.name === name)
     if (!row) return toast('读不到该服务器的凭据信息')
     credCache.current = { data, row }
     const cell = (item, field) =>
       '<tr><td class="mono">' + esc(item.key) + '</td>'
-      + '<td class="mono muted">' + esc(item.masked) + '</td>'
+      + '<td class="mono' + (revealPlain ? '' : ' muted') + '">' + esc(revealPlain ? (item.plain || '') : item.masked) + '</td>'
       + '<td>' + (item.from === 'secrets' ? badge('ok') + ' 密钥文件' : badge('info') + ' 内联') + '</td>'
       + '<td class="ops"><button class="ghost danger" data-op="mcp.secretRemove" data-name="' + esc(name) + '" data-field="' + field + '" data-key="' + esc(item.key) + '">删除</button></td></tr>'
     const table = (title, list, field) => list.length
@@ -185,7 +187,12 @@
       + '<input id="credValue" placeholder="值（写入后只显示打码）" size="42" type="password">'
       + '<button class="act" id="credSave">写入</button>'
       + '<button class="ghost" id="credClose">收起</button></div>'
-      + '<p class="hint">dsh 侧监听该文件，写入后 300ms 内热重载，无需重启。</p></div>'
+      + '<p class="hint">dsh 侧监听该文件，写入后 300ms 内热重载，无需重启。'
+      + (revealPlain ? '　<span style="color:var(--warn)">当前显示明文，注意屏幕安全</span>' : '')
+      + '</p></div>'
+      + '<div class="row"><button class="ghost" id="credReveal">' + (revealPlain ? '隐藏明文' : '显示明文') + '</button>'
+      + '<button class="ghost" id="credMigrate">把内联凭据迁到密钥文件</button>'
+      + '<span class="muted">密钥文件里已有的键会自动去重，配置类键（PATH 等）不动</span></div>'
     $('credField').value = row.transport === 'stdio' ? 'env' : 'headers'
     $('credSave').onclick = async () => {
       const field = $('credField').value
@@ -195,10 +202,26 @@
       const result = await api('mcp.secretSet', { server: name, field, key, value })
       toast(result.ok ? ('已写入 ' + field + '.' + key) : ((result.result && result.result.error) || result.error || '失败'))
       $('credValue').value = ''
+      await refresh()
       await openCredentials(name)
     }
     $('credClose').onclick = () => { $('credWrap').style.display = 'none' }
+    $('credReveal').onclick = () => { revealPlain = !revealPlain; openCredentials(name) }
+    $('credMigrate').onclick = () => runMigrate(false)
     $('credWrap').scrollIntoView({ block: 'start', behavior: 'auto' })
+  }
+
+  async function runMigrate(apply) {
+    const data = (await api('mcp.migrateSecrets', { apply: !!apply })).result || {}
+    const sum = data.summary || {}
+    const lines = ['可迁移 ' + (sum.move || 0) + ' · 内联重复 ' + (sum.removeDuplicate || 0)
+      + ' · 冲突 ' + (sum.conflicts || 0) + ' · 保留配置键 ' + (sum.kept || 0)]
+    for (const item of data.actions || []) lines.push(item.server + ' ' + item.field + '.' + item.key + ' → ' + item.reason)
+    for (const item of data.conflicts || []) lines.push('! ' + item.server + ' ' + item.field + '.' + item.key + '：' + item.reason)
+    if (!(data.actions || []).length) return toast('没有需要迁移的凭据')
+    if (!apply) return toast('试运行（未写入）\n' + lines.join('\n'))
+    toast('已迁移 ' + (data.changed || 0) + ' 项\n' + lines.join('\n'))
+    await refresh()
   }
 
   async function openMcpEditor(name) {
@@ -222,6 +245,7 @@
     if (op === 'mcp.secretRemove') {
       const result = await api('mcp.secretRemove', { server: name, field: button.dataset.field, key: button.dataset.key })
       toast(result.ok ? ('已删除 ' + button.dataset.field + '.' + button.dataset.key) : ((result.result && result.result.error) || result.error || '失败'))
+      await refresh()
       await openCredentials(name)
       return
     }
@@ -427,6 +451,8 @@
     mcpAudit: runMcpAudit,
     mcpFixDry: () => runMcpFix(false),
     mcpFixApply: () => runMcpFix(true),
+    mcpMigrateDry: () => runMigrate(false),
+    mcpMigrateApply: () => runMigrate(true),
     mcpEditCancel: () => { $('mcpEdit').value = ''; $('mcpEditName').textContent = ''; $('mcpEditWrap').style.display = 'none' },
     storeReload: renderMcpStore,
     skillStoreReload: renderSkillStore,

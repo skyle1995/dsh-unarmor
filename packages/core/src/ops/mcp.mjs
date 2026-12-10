@@ -389,7 +389,7 @@ export function bridgeStatus({ dshHome }) {
 }
 
 /** 逐条服务器的凭据视图（全部打码）。 */
-export function credentials({ dshHome, profile }) {
+export function credentials({ dshHome, profile }, { reveal = false } = {}) {
   const { file, servers } = readConfig({ dshHome, profile })
   const secrets = readSecrets({ dshHome })
   const status = bridgeStatus({ dshHome })
@@ -420,8 +420,8 @@ export function credentials({ dshHome, profile }) {
         env: Object.keys(own.env || {}),
       },
       merged: {
-        headers: Object.entries(merged.headers).map(([key, value]) => ({ key, masked: maskValue(value), from: key in (own.headers || {}) ? 'secrets' : 'inline' })),
-        env: Object.entries(merged.env).map(([key, value]) => ({ key, masked: maskValue(value), from: key in (own.env || {}) ? 'secrets' : 'inline' })),
+        headers: Object.entries(merged.headers).map(([key, value]) => ({ key, masked: maskValue(value), from: key in (own.headers || {}) ? 'secrets' : 'inline', ...(reveal ? { plain: String(value) } : {}) })),
+        env: Object.entries(merged.env).map(([key, value]) => ({ key, masked: maskValue(value), from: key in (own.env || {}) ? 'secrets' : 'inline', ...(reveal ? { plain: String(value) } : {}) })),
       },
       placeholders,
       missingVariables: placeholders.filter(item => !item.set).map(item => item.variable),
@@ -474,4 +474,106 @@ export function secretRemove({ dshHome }, { server, field, key } = {}) {
   }
   const written = writeSecrets({ dshHome }, data)
   return { ok: true, server, ...written }
+}
+
+/* ────────────────────────────────────────────────────────────
+ * 凭据迁移：把散在 mcp-servers.json 里的明文凭据收进 mcp-secrets.json
+ *
+ * 规则：
+ *   · 键名像凭据（token/key/secret/password/authorization/credential）或值像凭据（sk-/gho_/fc-/Bearer/长随机串）
+ *     → 迁到密钥文件
+ *   · 明确的配置类键（PYTHONPATH/PATH/NODE_OPTIONS/ZT_MCP_CONFIG 等）→ 永不迁移
+ *   · 密钥文件里已有同键同值 → 只删内联重复（bridge 本来就是密钥文件优先）
+ *   · 密钥文件里已有同键但值不同 → 只报告，不自动覆盖（避免覆盖掉正在用的那把钥匙）
+ * ──────────────────────────────────────────────────────────── */
+
+const SECRET_KEY = /(token|secret|password|passwd|authorization|api[-_]?key|credential|bearer)/i
+const CONFIG_KEY = /^(PYTHONPATH|PATH|HOME|NODE_OPTIONS|LD_LIBRARY_PATH|TZ|LANG|ZT_MCP_CONFIG|MCP_|NODE_ENV|CWD|PWD)$/i
+const SECRET_VALUE = /^(sk-|gho_|ghp_|github_pat_|fc-|xox|Bearer\s|Basic\s|[A-Za-z0-9_\-]{32,}$)/
+
+function looksSecret(key, value) {
+  if (CONFIG_KEY.test(key)) return false
+  if (typeof value !== 'string') return false
+  if (value.includes('${')) return false                  // ${VAR} 已经是"引用而非明文"，不再搬
+  if (SECRET_KEY.test(key)) return true
+  return SECRET_VALUE.test(value.trim())
+}
+
+/** 扫描 + 生成迁移计划。 */
+export function planSecretMigration({ dshHome, profile }) {
+  const { file, servers } = readConfig({ dshHome, profile })
+  const secrets = readSecrets({ dshHome })
+  const nextSecrets = JSON.parse(JSON.stringify(secrets))
+  const nextServers = JSON.parse(JSON.stringify(servers))
+  const actions = []
+  const conflicts = []
+  const kept = []
+
+  nextServers.forEach(server => {
+    const name = String(server.serverName || '')
+    for (const field of ['headers', 'env']) {
+      const bucket = server[field]
+      if (!bucket || typeof bucket !== 'object') continue
+      for (const [key, value] of Object.entries(bucket)) {
+        if (CONFIG_KEY.test(key)) {
+          kept.push({ server: name, field, key, reason: '配置类键，保留在内联' })
+          continue
+        }
+        const existing = nextSecrets[name]?.[field]?.[key]
+        if (existing === undefined && !looksSecret(key, value)) continue   // 既不像凭据、密钥文件也没有 → 保留
+        if (existing !== undefined && existing === value) {
+          delete bucket[key]
+          actions.push({ server: name, field, key, kind: 'remove-duplicate', reason: '密钥文件已有同值，删内联重复' })
+          continue
+        }
+        if (existing !== undefined && existing !== value) {
+          conflicts.push({ server: name, field, key, reason: '密钥文件已有不同值（密钥文件生效，未自动覆盖）' })
+          continue
+        }
+        nextSecrets[name] = nextSecrets[name] || {}
+        nextSecrets[name][field] = nextSecrets[name][field] || {}
+        nextSecrets[name][field][key] = value
+        delete bucket[key]
+        actions.push({ server: name, field, key, kind: 'move', reason: '迁到密钥文件' })
+      }
+      if (bucket && !Object.keys(bucket).length) delete server[field]
+    }
+  })
+
+  return {
+    ok: true,
+    file,
+    secretsFile: secretsFile({ dshHome }),
+    actions,
+    conflicts,
+    kept,
+    summary: {
+      move: actions.filter(item => item.kind === 'move').length,
+      removeDuplicate: actions.filter(item => item.kind === 'remove-duplicate').length,
+      conflicts: conflicts.length,
+      kept: kept.length,
+    },
+    nextSecrets,
+    nextServers,
+    version: readConfig({ dshHome, profile }).version,
+  }
+}
+
+/** 执行迁移（apply=false 只出计划）。 */
+export function migrateSecrets({ dshHome, profile }, { apply = false } = {}) {
+  const plan = planSecretMigration({ dshHome, profile })
+  if (!apply) return { ...plan, dryRun: true, applied: false }
+  if (!plan.actions.length) return { ...plan, applied: false, changed: 0 }
+
+  const secretsWritten = writeSecrets({ dshHome }, plan.nextSecrets)
+  const serversWritten = writeConfig({ dshHome, profile }, { version: plan.version, servers: plan.nextServers })
+  return {
+    ...plan,
+    applied: true,
+    changed: plan.actions.length,
+    secretsBackup: secretsWritten.backup,
+    serversBackup: serversWritten.backup,
+    nextSecrets: undefined,
+    nextServers: undefined,
+  }
 }

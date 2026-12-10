@@ -119,6 +119,19 @@ async function cmdMcp(args) {
     }
     return 0
   }
+  if (sub === 'migrate') {
+    const apply = args._.includes('--apply')
+    const { result, error } = await sendCommand(ctx, 'mcp.migrateSecrets', { apply })
+    if (error) { console.log(error); return 1 }
+    const sum = result.summary
+    console.log(`凭据迁移：可迁移 ${sum.move} · 内联重复 ${sum.removeDuplicate} · 冲突 ${sum.conflicts} · 保留配置键 ${sum.kept}`)
+    for (const item of result.actions) console.log(`  ${item.server} ${item.field}.${item.key} → ${item.reason}`)
+    for (const item of result.conflicts) console.log(`  ! ${item.server} ${item.field}.${item.key}：${item.reason}`)
+    if (!result.actions.length) { console.log('无需迁移'); return 0 }
+    if (apply) console.log(`已写入。密钥文件备份：${result.secretsBackup}`)
+    else console.log('（试运行，加 --apply 才写入）')
+    return 0
+  }
   if (sub === 'audit') {
     const { result, error } = await sendCommand(ctx, 'mcp.audit', {})
     if (error) { console.log(error); return 1 }
@@ -385,7 +398,7 @@ function help() {
 设置类操作（姿态/技能/插件）全部在面板里完成：
   启动 dshc serve 后打开 http://127.0.0.1:7788/
 
-高级/调试命令（一般不用）: status state catalog <mcp|skills> [install <名>] mcp <list|creds|audit|fix> patches <status|apply|revert|suggest|anchor> probe posture <子命令> skills <子命令> plugins <子命令> ops
+高级/调试命令（一般不用）: status state catalog <mcp|skills> [install <名>] mcp <list|creds|migrate|audit|fix> patches <status|apply|revert|suggest|anchor> probe posture <子命令> skills <子命令> plugins <子命令> ops
 环境: DSHC_DAEMON=${DEFAULT_DAEMON} · DSH_HOME`)
 }
 
