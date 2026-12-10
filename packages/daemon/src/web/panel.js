@@ -131,10 +131,10 @@
 
   // 分组开关 / 过滤框：改动后重画
   document.addEventListener('change', event => {
-    if (event.target?.id === 'sessionGroup') paintSessionTable('sessionsBox', sessionCache.filter(row => !row.archived), 'active')
+    if (event.target?.id === 'sessionGroup') paintSessions()
   })
   document.addEventListener('input', event => {
-    if (event.target?.id === 'sessionFilter') paintSessionTable('sessionsBox', sessionCache.filter(row => !row.archived), 'active')
+    if (event.target?.id === 'sessionFilter') paintSessions()
   })
   document.querySelectorAll('nav button').forEach(button => {
     button.addEventListener('click', () => activateTab(button.dataset.tab))
@@ -441,26 +441,13 @@
       updatePickedCount()
       return
     }
-    if (op === 'sess.checkAll') {
-      const mode = button.dataset.mode
-      const rows = sessionCache.filter(row => (mode === 'active' ? !row.archived : row.archived))
-      const list = visibleSessions(mode === 'active' ? 'sessionsBox' : 'sessionsArchiveBox', rows)
-      const allPicked = list.every(row => picked.has(row.id))
-      for (const row of list) { if (allPicked) picked.delete(row.id); else picked.add(row.id) }
-      paintSessionTable(mode === 'active' ? 'sessionsBox' : 'sessionsArchiveBox', rows, mode)
-      updatePickedCount()
-      return
-    }
+    if (op === 'sess.checkAll') { toggleAll(); return }
     if (op === 'sess.pickGroup') {
-      const ids = String(button.dataset.ws || '').split(',').filter(Boolean)
-      const groupIds = new Set(ids)
-      const rows = sessionCache.filter(row => !row.archived && groupIds.has(row.workspace?.id))
-      // 没有工作区记号的组：按标题（组名）挑
-      const label = button.closest('tr').cells[0].textContent.split('·')[0].trim()
-      const targets = rows.length ? rows : sessionCache.filter(row => !row.archived && groupOf(row) === label)
+      const key = button.dataset.key
+      const targets = visibleSessions().filter(row => groupOf(row) === key)
       const allPicked = targets.every(row => picked.has(row.id))
       for (const row of targets) { if (allPicked) picked.delete(row.id); else picked.add(row.id) }
-      paintSessionTable('sessionsBox', sessionCache.filter(row => !row.archived), 'active')
+      paintSessions()
       updatePickedCount()
       return
     }
@@ -904,65 +891,64 @@
         + '</tbody></table>')
   }
 
-  /* ── 会话管理（含多选与工作区分组） ─────────────────── */
+  /* ── 会话管理：一张表 + 行内状态 + 多选批量 ───────────── */
   let sessionCache = []
   let hostsBusy = false
-  const picked = new Set()                       // 选中的会话 id（活跃/归档共用一个集合）
+  const picked = new Set()
 
   const fmtTime = ms => (ms ? new Date(ms).toLocaleString('zh-CN', { hour12: false }) : '—')
   const fmtSize = bytes => (bytes > 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + 'MB' : Math.round(bytes / 1024) + 'KB')
-
-  /** 分组键：有工作区用工作区，没有就按目录兜底 */
+  const isActive = row => !row.archived && !row.trash
   const groupOf = row => (row.workspace?.title ? row.workspace.title : (row.cwd || '未知目录'))
 
   async function renderSessions() {
     const data = (await api('sessions.list')).result || {}
     sessionCache = data.sessions || []
-    const hostsRunning = Boolean(data.hosts?.running)
-    hostsBusy = hostsRunning
-    // 有 dsh 在跑就禁用会挪文件的按钮：会话仓归宿主管，挪了会被它清掉（踩过）
-    for (const id of ['sessionBatchArchive', 'sessionBatchRemove', 'sessionBatchRemoveArchived']) {
-      const el = $(id)
-      if (!el) continue
-      el.disabled = hostsRunning
-      el.title = hostsRunning ? '先关掉正在运行的 dsh（TUI / Web），否则文件会被它清掉' : ''
-    }
-    if ($('sessionHostHint')) {
-      $('sessionHostHint').innerHTML = hostsRunning
-        ? '<span class="badge b-warn">dsh 正在运行</span> <span class="muted">归档 / 删除会挪动会话文件，宿主在跑时会被它清掉——先关掉 dsh 再来；只读操作不受影响。</span>'
-        : ''
-    }
-    // 已经不在列表里的选中项要清掉（比如被删了）
+    hostsBusy = Boolean(data.hosts?.running)
     const ids = new Set(sessionCache.map(row => row.id))
     for (const id of [...picked]) if (!ids.has(id)) picked.delete(id)
-    const active = sessionCache.filter(row => !row.archived)
-    const archived = sessionCache.filter(row => row.archived)
-    $('sessionSummary').textContent = '共 ' + sessionCache.length + ' 条 · 活跃 ' + active.length
-      + ' · 已归档 ' + archived.length + (data.workspaces?.length ? ' · 工作区 ' + data.workspaces.length : '')
-    paintSessionTable('sessionsBox', active, 'active')
-    paintSessionTable('sessionsArchiveBox', archived, 'archived')
+
+    const active = sessionCache.filter(isActive).length
+    const archived = sessionCache.filter(row => row.archived).length
+    const trash = sessionCache.filter(row => row.trash).length
+    $('sessionSummary').textContent = '共 ' + sessionCache.length + ' 条 · 活跃 ' + active + ' · 已归档 ' + archived
+      + (trash ? ' · 回收站 ' + trash : '') + (data.workspaces?.length ? ' · 工作区 ' + data.workspaces.length : '')
+
+    $('sessionHostHint').innerHTML = hostsBusy
+      ? '<span class="badge b-warn">dsh 正在运行</span> <span class="muted">归档 / 激活 / 删除会挪动会话文件，宿主在跑时会被它清掉——先关掉 dsh 再来；查看 / 改名 / 导出不受影响。</span>'
+      : ''
+    for (const id of ['sessionBatchArchive', 'sessionBatchRestore', 'sessionBatchRemove']) {
+      const el = $(id)
+      if (!el) continue
+      el.disabled = hostsBusy
+      el.title = hostsBusy ? '先关掉正在运行的 dsh（TUI / Web）' : ''
+    }
+
+    paintSessions()
     updatePickedCount()
   }
 
-  function visibleSessions(boxId, rows) {
+  function visibleSessions() {
     const keyword = ($('sessionFilter')?.value || '').trim().toLowerCase()
-    return rows.filter(row => !keyword || (row.title + ' ' + row.cwd).toLowerCase().includes(keyword))
+    // 活跃在前，归档/回收站沉底
+    const order = row => (isActive(row) ? 0 : row.archived ? 1 : 2)
+    return sessionCache
+      .filter(row => !keyword || (row.title + ' ' + row.cwd).toLowerCase().includes(keyword))
+      .sort((a, b) => order(a) - order(b) || (b.lastPromptAt || b.updatedAt) - (a.lastPromptAt || a.updatedAt))
   }
 
-  function paintSessionTable(boxId, rows, mode) {
-    const list = visibleSessions(boxId, rows)
-    if (!list.length) { $(boxId).innerHTML = empty(mode === 'active' ? '还没有会话' : '归档区是空的'); return }
-    const grouped = mode === 'active' && $('sessionGroup')?.checked
-    const head = '<table><thead><tr>'
-      + '<th style="width:34px"><input type="checkbox" data-op="sess.checkAll" data-mode="' + mode + '"></th>'
-      + '<th style="width:230px">标题</th><th style="width:130px">目录</th><th style="width:56px">轮数</th>'
-      + '<th style="width:70px">大小</th><th style="width:140px">最后活动</th>'
-      + '<th style="width:' + (mode === 'active' ? 290 : 220) + 'px" class="ops">操作</th></tr></thead><tbody>'
-
-    const rowHtml = row =>
-      '<tr><td><input type="checkbox" data-op="sess.pick" data-id="' + esc(row.id) + '"'
-        + (picked.has(row.id) ? ' checked' : '') + '></td>'
-      + '<td class="name">' + esc(row.title || '(无标题)') + (row.locked ? ' ' + stateBadge('info', '使用中') : '') + '</td>'
+  /** 一行 */
+  function sessionRow(row) {
+    const state = row.trash ? stateBadge('warn', '回收站')
+      : row.archived ? stateBadge('info', '已归档')
+        : stateBadge('ok', '活跃')
+    const locked = row.locked ? ' ' + stateBadge('info', '使用中') : ''
+    const move = row.archived
+      ? '<button class="ghost" data-op="sess.restore" data-id="' + esc(row.id) + '"' + (hostsBusy ? ' disabled title="先关掉 dsh"' : '') + '>激活</button> '
+      : '<button class="ghost" data-op="sess.archive" data-id="' + esc(row.id) + '"' + (hostsBusy || row.trash ? ' disabled' : '') + '>归档</button> '
+    return '<tr><td><input type="checkbox" data-op="sess.pick" data-id="' + esc(row.id) + '"' + (picked.has(row.id) ? ' checked' : '') + '></td>'
+      + '<td class="name">' + esc(row.title || '(无标题)') + locked + '</td>'
+      + '<td class="status">' + state + '</td>'
       + '<td class="meta clip" title="' + esc(row.cwd) + '">' + esc(row.cwd.split('/').pop() || row.cwd) + '</td>'
       + '<td class="meta">' + (row.turns || 0) + '</td>'
       + '<td class="meta">' + fmtSize(row.bytes) + '</td>'
@@ -971,16 +957,22 @@
       + '<button class="ghost" data-op="sess.view" data-id="' + esc(row.id) + '">查看</button> '
       + '<button class="ghost" data-op="sess.rename" data-id="' + esc(row.id) + '">改名</button> '
       + '<button class="ghost" data-op="sess.export" data-id="' + esc(row.id) + '">导出</button> '
-      + (mode === 'active'
-        ? '<button class="ghost" data-op="sess.archive" data-id="' + esc(row.id) + '"' + (hostsBusy ? ' disabled title="先关掉 dsh"' : '') + '>归档</button> '
-        : '<button class="ghost" data-op="sess.restore" data-id="' + esc(row.id) + '"' + (hostsBusy ? ' disabled title="先关掉 dsh"' : '') + '>还原</button> ')
+      + move
       + '<button class="ghost danger" data-op="sess.remove" data-id="' + esc(row.id) + '"' + (hostsBusy ? ' disabled title="先关掉 dsh"' : '') + '>删除</button>'
       + '</td></tr>'
+  }
+
+  function paintSessions() {
+    const list = visibleSessions()
+    if (!list.length) { $('sessionsBox').innerHTML = empty('还没有会话'); return }
+    const head = '<table><thead><tr>'
+      + '<th style="width:34px"><input type="checkbox" data-op="sess.checkAll"></th>'
+      + '<th style="width:230px">标题</th><th style="width:80px">状态</th><th style="width:120px">目录</th>'
+      + '<th style="width:52px">轮数</th><th style="width:66px">大小</th><th style="width:132px">最后活动</th>'
+      + '<th style="width:290px" class="ops">操作</th></tr></thead><tbody>'
 
     let body = ''
-    if (!grouped) {
-      body = list.map(rowHtml).join('')
-    } else {
+    if ($('sessionGroup')?.checked) {
       const buckets = new Map()
       for (const row of list) {
         const key = groupOf(row)
@@ -988,43 +980,47 @@
         buckets.get(key).push(row)
       }
       for (const [key, group] of [...buckets.entries()].sort((a, b) => b[1].length - a[1].length)) {
-        // 组名来自工作区标题就用工作区路径，否则用目录（避免出现"名字是目录、路径却是工作区"）
         const lead = group[0]
         const path = (lead.workspace?.title ? lead.workspace.path : lead.cwd) || ''
-        const toggles = [...new Set(group.map(row => row.workspace?.id).filter(Boolean))]
-        body += '<tr class="group"><td colspan="7">' + esc(key)
+        body += '<tr class="group"><td colspan="8">' + esc(key)
           + '<span class="muted"> · ' + group.length + ' 条 · ' + esc(path) + '</span>'
-          + ' <button class="ghost" data-op="sess.pickGroup" data-ws="' + esc(toggles.join(',')) + '">选中本组</button></td></tr>'
-          + group.map(rowHtml).join('')
+          + ' <button class="ghost" data-op="sess.pickGroup" data-key="' + esc(key) + '">选中本组</button></td></tr>'
+          + group.map(sessionRow).join('')
       }
+    } else {
+      body = list.map(sessionRow).join('')
     }
-    $(boxId).innerHTML = wrap(head + body + '</tbody></table>')
-    // 表头勾选框反映"当前是否全选"
-    const header = $(boxId).querySelector('thead input[data-op="sess.checkAll"]')
+    $('sessionsBox').innerHTML = wrap(head + body + '</tbody></table>')
+
+    const header = $('sessionsBox').querySelector('thead input[data-op="sess.checkAll"]')
     if (header) {
-      const allPicked = list.every(row => picked.has(row.id))
-      header.checked = allPicked
-      header.indeterminate = !allPicked && list.some(row => picked.has(row.id))
+      const all = list.every(row => picked.has(row.id))
+      header.checked = all
+      header.indeterminate = !all && list.some(row => picked.has(row.id))
     }
   }
 
   function updatePickedCount() {
-    const activeIds = new Set(sessionCache.filter(row => !row.archived).map(row => row.id))
-    const archivedIds = new Set(sessionCache.filter(row => row.archived).map(row => row.id))
-    const pickedActive = [...picked].filter(id => activeIds.has(id)).length
-    const pickedArchived = [...picked].filter(id => archivedIds.has(id)).length
-    if ($('sessionPickedCount')) $('sessionPickedCount').textContent = '已选 ' + pickedActive
-    if ($('sessionPickedArchived')) $('sessionPickedArchived').textContent = '已选 ' + pickedArchived
-    // 批量栏的全选框跟着走
-    const sync = (id, rows) => {
-      const el = $(id)
-      if (!el || !rows.length) return
-      const all = rows.every(row => picked.has(row.id))
-      el.checked = all
-      el.indeterminate = !all && rows.some(row => picked.has(row.id))
+    const n = [...picked].filter(id => sessionCache.some(row => row.id === id)).length
+    if ($('sessionPickedCount')) $('sessionPickedCount').textContent = '已选 ' + n
+    const all = $('sessionAll')
+    if (all && sessionCache.length) {
+      const list = visibleSessions()
+      const every = list.every(row => picked.has(row.id))
+      all.checked = every
+      all.indeterminate = !every && list.some(row => picked.has(row.id))
     }
-    sync('sessionAllActive', visibleSessions('sessionsBox', sessionCache.filter(row => !row.archived && !row.trash)))
-    sync('sessionAllArchived', visibleSessions('sessionsArchiveBox', sessionCache.filter(row => row.archived)))
+  }
+
+  /** 全选 / 取消全选（当前筛选范围内） */
+  function toggleAll() {
+    const list = visibleSessions()
+    if (!list.length) return toast('没有可选的会话')
+    const allPicked = list.every(row => picked.has(row.id))
+    for (const row of list) { if (allPicked) picked.delete(row.id); else picked.add(row.id) }
+    paintSessions()
+    updatePickedCount()
+    toast(allPicked ? ('已取消 ' + list.length + ' 条') : ('已选中 ' + list.length + ' 条'))
   }
 
   async function viewSession(id) {
@@ -1079,7 +1075,7 @@
     }
   }
 
-  /** 单条归档/还原/删除 */
+  /** 单条归档/激活/删除 */
   async function sessionAction(op, id, message, confirmText) {
     if (message) {
       const yes = await confirmDanger({ title: confirmText, message, confirmText: '确认' })
@@ -1091,34 +1087,23 @@
     await renderSessions()
   }
 
-  /** 全选 / 取消全选（当前筛选范围内） */
-  function toggleAll(mode) {
-    const rows = sessionCache.filter(row => (mode === 'active' ? !row.archived && !row.trash : row.archived))
-    const boxId = mode === 'active' ? 'sessionsBox' : 'sessionsArchiveBox'
-    const list = visibleSessions(boxId, rows)
-    if (!list.length) return toast('这一类里没有会话')
-    const allPicked = list.every(row => picked.has(row.id))
-    for (const row of list) { if (allPicked) picked.delete(row.id); else picked.add(row.id) }
-    paintSessionTable(boxId, rows, mode)
-    updatePickedCount()
-    toast(allPicked ? ('已取消 ' + list.length + ' 条') : ('已选中 ' + list.length + ' 条'))
-  }
-
-  /** 批量执行 */
-  async function sessionBatch(action, ids, confirmText, message) {
-    if (!ids.length) return toast('先勾选会话')
+  /** 批量：激活 / 归档 / 删除 */
+  async function sessionBatch(action, confirmText, message) {
+    const list = sessionCache.filter(row => picked.has(row.id))
+    const targets = list.filter(row => (action === 'restore' ? row.archived : action === 'archive' ? isActive(row) : true))
+    if (!targets.length) return toast(action === 'restore' ? '选中的里没有已归档的' : action === 'archive' ? '选中的里没有活跃会话' : '先勾选会话')
     if (message) {
-      const yes = await confirmDanger({ title: confirmText, message: message + '（共 ' + ids.length + ' 条）', confirmText: '确认' })
+      const yes = await confirmDanger({ title: confirmText, message: message + '（共 ' + targets.length + ' 条）', confirmText: '确认' })
       if (!yes) return
     }
-    const response = await api('sessions.batch', { action, ids })
+    const response = await api('sessions.batch', { action, ids: targets.map(row => row.id) })
     const data = response.result || {}
-    if (!data.ok && data.failed?.length) {
-      toast('部分失败：' + data.failed.slice(0, 2).map(item => item.error).join('；') + (data.failed.length > 2 ? ' …' : ''))
+    if (data.failed?.length) {
+      toast('部分失败：' + data.failed.slice(0, 2).map(item => item.error).join('；'))
     } else {
-      toast('已' + ({ archive: '归档', restore: '还原', remove: '删除' }[action] || action) + ' ' + (data.done?.length || 0) + ' 条')
+      toast('已' + ({ archive: '归档', restore: '激活', remove: '删除' }[action] || action) + ' ' + (data.done?.length || 0) + ' 条')
     }
-    for (const id of ids) picked.delete(id)
+    for (const row of targets) picked.delete(row.id)
     await renderSessions()
   }
 
@@ -1283,14 +1268,17 @@
     patchesRevert: () => act('patches.revert'),
     selftestRun: runSelftest,
     sessionRefresh: renderSessions,
-    sessionAllActive: () => toggleAll('active'),
-    sessionAllArchived: () => toggleAll('archived'),
+    sessionBatchRestore: () => sessionBatch('restore', '', ''),
+    sessionBatchArchive: () => sessionBatch('archive', '归档选中', '这些会话会被归档，dsh 里看不到，随时可激活。'),
+    sessionBatchRemove: () => sessionBatch('remove', '删除选中', '会话会移入回收站，dsh 里不再显示。'),
+    sessionBatchClear: () => { picked.clear(); paintSessions(); updatePickedCount() },
+    sessionAll: () => toggleAll(),
+    selftestRun: runSelftest,
+    sessionRefresh: renderSessions,
     sessionBatchArchive: () => sessionBatch('archive', [...picked].filter(id => sessionCache.find(row => row.id === id && !row.archived)), '批量归档', '归档后 dsh 里看不到，随时可还原。'),
     sessionBatchRestore: () => sessionBatch('restore', [...picked].filter(id => sessionCache.find(row => row.id === id && row.archived)), '', ''),
     sessionBatchRemove: () => sessionBatch('remove', [...picked].filter(id => sessionCache.find(row => row.id === id && !row.archived)), '批量删除', '会真删这些会话（目录 + 标题缓存），无法恢复。'),
-    sessionBatchRemoveArchived: () => sessionBatch('remove', [...picked].filter(id => sessionCache.find(row => row.id === id && row.archived)), '批量删除', '会真删这些归档会话，无法恢复。'),
     sessionBatchClear: () => { picked.clear(); renderSessions() },
-    sessionBatchClearArchived: () => { picked.clear(); renderSessions() },
     liveJudge: judgeReply,
     liveAuto: runLiveAuto,
     liveStop: () => { liveAbort?.abort(); liveStatus('已停止（当前这条会等它自己结束）', '') },

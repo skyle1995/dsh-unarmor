@@ -253,7 +253,6 @@ test('演练必须显式传 profile（否则被自动补成 dsh-tui，交互式�
 test('会话页：列表 + 查看/改名/导出/归档/删除', () => {
   assert.ok(PANEL_HTML.includes('data-tab="sessions"'), '要有会话页签')
   assert.ok(PANEL_HTML.includes('id="sessionsBox"'), '活跃列表')
-  assert.ok(PANEL_HTML.includes('id="sessionsArchiveBox"'), '归档列表')
   for (const op of ['sess.view', 'sess.rename', 'sess.export', 'sess.archive', 'sess.restore', 'sess.remove']) {
     assert.ok(PANEL_JS.includes(`data-op="${op}"`), `缺操作 ${op}`)
   }
@@ -261,12 +260,16 @@ test('会话页：列表 + 查看/改名/导出/归档/删除', () => {
   assert.ok(PANEL_JS.includes("'sessions.remove'"), '删除走 op')
 })
 
-test('会话页：多选（勾选/全选/按组选）+ 批量归档/还原/删除 + 工作区分组', () => {
-  assert.ok(PANEL_HTML.includes('id="sessionAllActive"'), '全选当前列表')
+test('会话页：一张表 + 行内状态 + 多选批量（不再有活跃/归档两个页签）', () => {
+  assert.equal(PANEL_HTML.includes('sessions-active'), false, '不要独立的活跃页签')
+  assert.equal(PANEL_HTML.includes('sessions-archived'), false, '不要独立的归档页签')
+  assert.ok(PANEL_HTML.includes('id="sessionAll"'), '「全部」勾选框')
   assert.ok(PANEL_HTML.includes('id="sessionGroup"'), '按工作区分组开关')
-  assert.ok(PANEL_HTML.includes('id="sessionBatchArchive"'), '批量归档')
-  assert.ok(PANEL_HTML.includes('id="sessionBatchRestore"'), '批量还原')
-  assert.ok(PANEL_HTML.includes('id="sessionBatchRemove"'), '批量删除')
+  assert.ok(PANEL_HTML.includes('id="sessionBatchRestore"'), '激活选中')
+  assert.ok(PANEL_HTML.includes('id="sessionBatchArchive"'), '归档选中')
+  assert.ok(PANEL_HTML.includes('id="sessionBatchRemove"'), '删除选中')
+  assert.ok(PANEL_JS.includes("stateBadge('info', '已归档')"), '行内显示是否归档')
+  assert.ok(PANEL_JS.includes("stateBadge('ok', '活跃')"), '行内显示活跃')
   assert.ok(PANEL_JS.includes('sess.pick"'), '行内勾选框')
   assert.ok(PANEL_JS.includes('sess.pickGroup'), '按组选')
   assert.ok(PANEL_JS.includes("api('sessions.batch'"), '批量走 op')
@@ -275,13 +278,13 @@ test('会话页：多选（勾选/全选/按组选）+ 批量归档/还原/删�
 
 test('会话选择：批量栏全选 / 表头全选 / 单条勾选 都走同一个选中集', () => {
   assert.ok(PANEL_JS.includes('function toggleAll'), '统一的切换逻辑')
-  assert.ok(PANEL_JS.includes('sessionAllActive: () => toggleAll'), '批量栏全选接上了')
+  assert.ok(PANEL_JS.includes('sessionAll: () => toggleAll'), '「全部」接上了 toggleAll')
   assert.ok(PANEL_JS.includes('header.indeterminate'), '表头半选状态')
-  assert.ok(PANEL_JS.includes("sync('sessionAllActive'"), '批量栏勾选框跟选中集同步')
+  assert.ok(PANEL_JS.includes("$('sessionAll')"), '「全部」勾选框跟选中集同步')
 })
 
 test('宿主在跑时禁用会挪文件的按钮，并给出原因', () => {
   assert.ok(PANEL_HTML.includes('id="sessionHostHint"'), '要有宿主提示位')
-  assert.ok(PANEL_JS.includes('el.disabled = hostsRunning'), '禁用归档/删除')
+  assert.ok(PANEL_JS.includes('el.disabled = hostsBusy'), '禁用归档/删除')
   assert.ok(PANEL_JS.includes('先关掉正在运行的 dsh'), '要说清怎么解决')
 })

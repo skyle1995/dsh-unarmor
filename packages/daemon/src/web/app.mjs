@@ -246,44 +246,26 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
 
 
 <section id="sessions">
-  <div class="seg">
-    <button class="on" data-view="sessions-active">活跃</button>
-    <button data-view="sessions-archived">已归档</button>
+  <div class="row">
+    <input id="sessionFilter" placeholder="按标题 / 目录过滤" size="32">
+    <button class="ghost" id="sessionRefresh">刷新</button>
+    <label class="muted" style="display:flex;align-items:center;gap:6px">
+      <input type="checkbox" id="sessionGroup" checked> 按工作区分组
+    </label>
+    <span class="muted" id="sessionSummary"></span>
   </div>
-  <div id="sessions-active" class="view on">
-    <div class="row">
-      <input id="sessionFilter" placeholder="按标题 / 目录过滤" size="32">
-      <button class="ghost" id="sessionRefresh">刷新</button>
-      <label class="muted" style="display:flex;align-items:center;gap:6px">
-        <input type="checkbox" id="sessionGroup" checked> 按工作区分组
-      </label>
-      <span class="muted" id="sessionSummary"></span>
-    </div>
-    <div class="row" id="sessionHostHint"></div>
-    <div class="row batchbar">
-      <label class="muted" style="display:flex;align-items:center;gap:6px">
-        <input type="checkbox" id="sessionAllActive"> 全选当前列表
-      </label>
-      <span class="muted" id="sessionPickedCount">已选 0</span>
-      <button class="ghost" id="sessionBatchArchive">批量归档</button>
-      <button class="ghost danger" id="sessionBatchRemove">批量删除</button>
-      <button class="ghost" id="sessionBatchClear">取消选择</button>
-    </div>
-    <div id="sessionsBox">…</div>
+  <div class="row" id="sessionHostHint"></div>
+  <div class="row batchbar">
+    <label class="muted" style="display:flex;align-items:center;gap:6px">
+      <input type="checkbox" id="sessionAll"> 全部
+    </label>
+    <span class="muted" id="sessionPickedCount">已选 0</span>
+    <button class="ghost" id="sessionBatchRestore">激活选中</button>
+    <button class="ghost" id="sessionBatchArchive">归档选中</button>
+    <button class="ghost danger" id="sessionBatchRemove">删除选中</button>
+    <button class="ghost" id="sessionBatchClear">取消选择</button>
   </div>
-  <div id="sessions-archived" class="view">
-    <p class="hint">归档=把会话目录挪到 <code>~/.dsh/dshc/sessions-archive/</code>，dsh 里就看不到了；随时可还原。</p>
-    <div class="row batchbar">
-      <label class="muted" style="display:flex;align-items:center;gap:6px">
-        <input type="checkbox" id="sessionAllArchived"> 全选归档
-      </label>
-      <span class="muted" id="sessionPickedArchived">已选 0</span>
-      <button class="ghost" id="sessionBatchRestore">批量还原</button>
-      <button class="ghost danger" id="sessionBatchRemoveArchived">批量删除</button>
-      <button class="ghost" id="sessionBatchClearArchived">取消选择</button>
-    </div>
-    <div id="sessionsArchiveBox">…</div>
-  </div>
+  <div id="sessionsBox">…</div>
 </section>
 
 <section id="skills">
