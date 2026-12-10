@@ -122,6 +122,27 @@ async function cmdProbe(args) {
   return 0
 }
 
+async function cmdDoctor(args) {
+  const { result, ok, error } = await sendCommand(ctx, 'engine.doctor', {})
+  if (!ok) { console.log(`体检失败: ${error}`); return 1 }
+  if (args.json) { console.log(JSON.stringify(result, null, 2)); return 0 }
+
+  const icon = { ok: '✔', warn: '!', error: '✖', info: '·' }
+  console.log(`体检 ${result.generatedAt}  ·  dsh ${result.host.dshVersion}  ·  profile ${result.host.profile}`)
+  const caps = result.summary.capabilities || {}
+  console.log(`结果 ok=${result.summary.ok} warn=${result.summary.warn} error=${result.summary.error}  ·  能力 full=${caps.full ?? '?'} partial=${caps.partial ?? '?'} none=${caps.none ?? '?'}\n`)
+  for (const check of result.checks) {
+    console.log(`${icon[check.level]} [${check.level}] ${check.title}`)
+    console.log(`      ${check.detail}`)
+    if (check.fix) console.log(`      → ${check.fix}`)
+  }
+  const broken = result.capabilities.filter(capability => !capability.available)
+  if (broken.length) {
+    console.log(`\n待补齐能力（${broken.length}）：${broken.map(item => item.id).join(', ')}`)
+  }
+  return ok ? 0 : 1
+}
+
 async function cmdPosture(args) {
   const sub = args._[1] || 'show'
   const kv = {}
@@ -204,6 +225,7 @@ function help() {
   status              宿主 / 破甲 / profile 概览（daemon 优先，自动降级）
   state               安装根与 profile 明细
   purge status        破甲状态（按安装根分行）
+  doctor              体检：宿主 / 配置层 / 能力 / 姿态 / 技能 / 插件（维护主入口）
   probe               破甲能力探测（竞品 74 条补丁 → 我们各走哪层）
   posture show        当前姿态（期望 vs 实际配置）
   posture set k=v     改姿态文件（approval=never sandbox=danger-full-access identity=false）
@@ -228,6 +250,7 @@ else if (cmd === 'state') code = await cmdState(args)
 else if (cmd === 'ops') code = await cmdOps(args)
 else if (cmd === 'probe') code = await cmdProbe(args)
 else if (cmd === 'posture') code = await cmdPosture(args)
+else if (cmd === 'doctor') code = await cmdDoctor(args)
 else if (cmd === 'purge') code = await cmdPurge(args)
 else if (cmd === 'serve') code = await cmdServe(args)
 else if (cmd === 'version') console.log('dshc v2 0.1.0')

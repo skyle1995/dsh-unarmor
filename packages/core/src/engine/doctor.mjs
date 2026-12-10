@@ -1,0 +1,180 @@
+/**
+ * doctor：一眼看清"哪里坏了、怎么修"。
+ *
+ * 维护的主入口。dsh 升级后跑一次，回答：
+ *   宿主还行不行 / 配置层还在不在 / 每个能力走哪层 / 姿态生效没 / 技能插件有没有断
+ */
+import path from 'node:path'
+import os from 'node:os'
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from 'node:fs'
+import { isDir, readJson } from '../util/json.mjs'
+import { discoverRoots } from '../registry/roots.mjs'
+import { listProfiles } from '../registry/profiles.mjs'
+import { loadLayers, mergedRows } from './probe.mjs'
+import { resolveAll } from './contract.mjs'
+import { effectiveBlocks, readPosture, postureFile, MANAGED_START } from './posture.mjs'
+import { configValues, extractBlocks } from './blocks.mjs'
+
+/** 读文本，失败返回空串。 */
+function readText(file) {
+  try { return readFileSync(file, 'utf8') } catch { return '' }
+}
+
+/** 技能目录体检：数量 + 断链。 */
+export function checkSkills({ dshHome }) {
+  const dir = path.join(dshHome, 'skills')
+  if (!isDir(dir)) return { count: 0, broken: [], missing: true }
+  const broken = []
+  let count = 0
+  for (const entry of readdirSync(dir)) {
+    const full = path.join(dir, entry)
+    try {
+      const stat = lstatSync(full)
+      if (stat.isSymbolicLink()) {
+        const target = readlinkSync(full)
+        const resolved = path.isAbsolute(target) ? target : path.resolve(dir, target)
+        if (!existsSync(resolved)) broken.push({ name: entry, target })
+      }
+      count += 1
+    } catch { broken.push({ name: entry, target: '(读不到)' }) }
+  }
+  return { count, broken, missing: false }
+}
+
+/** 插件体检：装了没、bundle patch 在不在。 */
+export function checkPlugins({ dshHome, profiles }) {
+  const rows = []
+  for (const profile of profiles) {
+    for (const name of profile.plugins) {
+      const dir = path.join(dshHome, 'profiles', profile.name, 'node_modules', name)
+      const manifest = readJson(path.join(dir, 'package.json'))
+      const patch = manifest?.dsh?.bundle?.patch
+      rows.push({
+        profile: profile.name,
+        name,
+        installed: Boolean(manifest),
+        version: String(manifest?.version || ''),
+        bundlePatch: patch ? String(patch) : '',
+        bundlePatchExists: patch ? existsSync(path.join(dir, patch)) : null,
+      })
+    }
+  }
+  return rows
+}
+
+/** 从生效行块里读一个键的当前值。 */
+export function readEffectiveValue(effective, row, key) {
+  const block = effective.get(row)
+  if (!block) return undefined
+  const text = String(block.text || '')
+  const parsed = extractBlocks(text).get(row)
+  if (!parsed) return undefined
+  const values = configValues(text.split(/\r?\n/), parsed)
+  if (values.__expr) {
+    const match = new RegExp(`"${key}"\\s*:\\s*("([^"]*)"|true|false|[0-9]+)`).exec(text)
+    return match ? match[1].replace(/^"|"$/g, '') : '(在表达式里)'
+  }
+  return values[key]
+}
+
+/**
+ * 体检。
+ * @param {{ aiScope?:string, dshHome:string, profile?:string, home?:string, env?:object }} options
+ */
+export function doctor({ aiScope, dshHome, profile = 'dsh-tui', home = os.homedir(), env = process.env } = {}) {
+  const roots = discoverRoots({ env, home })
+  const scope = aiScope || roots[0]?.aiScope || ''
+  const dshVersion = roots[0]?.dshVersion || String(readJson(path.join(scope, 'dsh', 'package.json'))?.version || '')
+
+  const layers = loadLayers({ aiScope: scope, dshHome, profile })
+  const rows = mergedRows(layers)
+  const packages = new Set(scope && isDir(scope) ? readdirSync(scope) : [])
+  const profiles = listProfiles({ dshHome })
+  const checks = []
+  const push = (id, title, lvl, detail, fix = '') => checks.push({ id, title, level: lvl, detail, fix })
+
+  // 0 dshHome
+  push('host.dshHome', '数据目录', isDir(dshHome) ? 'ok' : 'error',
+    dshHome, isDir(dshHome) ? '' : 'DSH_HOME 指向的目录不存在')
+
+  // 1 宿主与作用域
+  push('host.dsh', '宿主 dsh', dshVersion ? 'ok' : 'error',
+    dshVersion ? `版本 ${dshVersion}` : '没找到 npm 全局安装的 dsh',
+    dshVersion ? '' : 'npm i -g @deepseek-ai/dsh')
+  push('host.scope', '补丁作用域', scope && isDir(scope) ? 'ok' : 'error',
+    scope || '缺失：破甲无法落地', scope ? '' : '检查 DSH_BASE 或重装 dsh')
+
+  // 2 配置层
+  push('config.layers', '配置层', layers.length ? 'ok' : 'warn',
+    layers.map(layer => `${layer.label}:${layer.rows.size} 行`).join(' → ') || '没读到任何 patch 层',
+    layers.length ? '' : '确认 profile 与 bundle 已安装')
+
+  // 3 能力（四层降级链）
+  const capabilities = resolveAll({ rows, packages, patches: new Set() })
+  for (const capability of capabilities) {
+    const level = capability.level === 'full' ? 'ok' : 'warn'
+    push(`capability.${capability.id}`, `${capability.effect} ${capability.title}`, level,
+      capability.available ? `走 ${capability.layer}（${capability.level}）：${capability.reason}` : `不可用：${capability.reason}`,
+      capability.available ? '' : '等 D5 补丁引擎，或换实现层')
+  }
+
+  // 4 姿态
+  const posture = readPosture({ dshHome })
+  const postureFilePath = postureFile({ dshHome })
+  const patchFile = path.join(dshHome, 'profiles', profile, 'cordis.patch.yml')
+  const patchText = readText(patchFile)
+  const applied = patchText.includes(MANAGED_START)
+  push('posture.file', '姿态文件', existsSync(postureFilePath) ? 'ok' : 'warn',
+    existsSync(postureFilePath) ? postureFilePath : '还没设置过姿态',
+    existsSync(postureFilePath) ? '' : 'dshc posture set approval=never sandbox=danger-full-access')
+  push('posture.applied', '姿态已写入 profile', applied ? 'ok' : 'warn',
+    applied ? patchFile : '托管段不存在', applied ? '' : 'dshc posture apply')
+
+  const effective = effectiveBlocks({ aiScope: scope, dshHome, profile })
+  const actualApproval = String(readEffectiveValue(effective, 'approval', 'policy') || '')
+  const literal = /^'?([a-z-]+)'?$/.exec(actualApproval.trim())
+  const matches = literal ? literal[1] === posture.approval : null
+  push('posture.matches', '当前配置符合姿态', matches === true ? 'ok' : 'warn',
+    literal
+      ? `期望 approval=${posture.approval}，实际 ${literal[1]}`
+      : `期望 approval=${posture.approval}，实际是表达式（由运行时决定）→ 用 dshc posture verify 复核`,
+    matches === true ? '' : 'dshc posture apply（或 verify）')
+
+  // 5 技能
+  const skills = checkSkills({ dshHome })
+  push('skills.dir', '技能目录', skills.missing || skills.broken.length ? 'warn' : 'ok',
+    skills.missing ? '没有 skills 目录' : `${skills.count} 个技能${skills.broken.length ? `，断链 ${skills.broken.length} 个` : ''}`,
+    skills.broken.length ? `断链：${skills.broken.slice(0, 3).map(item => item.name).join(', ')}` : '')
+
+  // 6 插件
+  const plugins = checkPlugins({ dshHome, profiles })
+  const notInstalled = plugins.filter(item => !item.installed)
+  const badPatch = plugins.filter(item => item.installed && item.bundlePatch && item.bundlePatchExists === false)
+  push('plugins.health', '插件装载', notInstalled.length || badPatch.length ? 'warn' : 'ok',
+    `${plugins.length} 条依赖${notInstalled.length ? `，未装 ${notInstalled.length}` : ''}${badPatch.length ? `，bundle patch 缺失 ${badPatch.length}` : ''}`,
+    notInstalled.length ? 'dsh plugin --profile <p> add <包>' : badPatch.length ? '重装对应插件' : '')
+
+  // 7 引擎状态
+  push('engine.patch', 'L4 补丁引擎', 'info',
+    '未实现（D5）；当前能力全部走配置/运行时层', '')
+
+  const summary = {
+    ok: checks.filter(check => check.level === 'ok').length,
+    warn: checks.filter(check => check.level === 'warn').length,
+    error: checks.filter(check => check.level === 'error').length,
+    info: checks.filter(check => check.level === 'info').length,
+    capabilities: {
+      full: capabilities.filter(item => item.level === 'full').length,
+      partial: capabilities.filter(item => item.level === 'partial').length,
+      none: capabilities.filter(item => item.level === 'none').length,
+    },
+  }
+  return {
+    ok: summary.error === 0,
+    generatedAt: new Date().toISOString(),
+    host: { dshVersion, aiScope: scope, dshHome, profile },
+    checks,
+    summary,
+    capabilities,
+  }
+}

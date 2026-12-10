@@ -8,6 +8,7 @@ import { buildState } from '../state.mjs'
 import { findPurgeBin, status as purgeStatus } from './purge.mjs'
 import { list as listPlugins } from './plugins.mjs'
 import { probe as probeEngine } from '../engine/probe.mjs'
+import { doctor as runDoctor } from '../engine/doctor.mjs'
 import { postureHandlers } from './posture.mjs'
 import { discoverRoots as discoverRootsForProbe } from '../registry/roots.mjs'
 
@@ -28,6 +29,16 @@ export const HANDLERS = {
       fork: bin ? undefined : undefined,
       roots: purgeStatus({ bin, roots, dshHome: ctx.dshHome, only: args.roots }),
     }
+  },
+  'engine.doctor': (ctx, args = {}) => {
+    const roots = discoverRootsForProbe({ env: ctx.env, home: ctx.home })
+    return runDoctor({
+      aiScope: roots[0]?.aiScope || '',
+      dshHome: ctx.dshHome,
+      profile: args.profile || ctx.profile,
+      home: ctx.home,
+      env: ctx.env,
+    })
   },
   'engine.probe': (ctx, args = {}) => {
     const roots = discoverRootsForProbe({ env: ctx.env, home: ctx.home })

@@ -47,6 +47,7 @@ export function parsePatchRows(text) {
         continue
       }
       if (/^config:/.test(trimmed)) {
+        for (const quoted of trimmed.matchAll(/"([A-Za-z0-9_$]+)"\s*:/g)) current.keys.add(quoted[1])
         configIndent = indent
         const inline = /\{(.*)\}/.exec(trimmed)
         if (inline) {
@@ -65,6 +66,8 @@ export function parsePatchRows(text) {
     if (configIndent >= 0 && indent > configIndent) {
       const keyMatch = /^([A-Za-z0-9_$]+):/.exec(trimmed)
       if (keyMatch && indent === configIndent + 2) current.keys.add(keyMatch[1])
+      // 整段 !!js 表达式里的覆盖项（"key": value）也算该行支持的键
+      for (const quoted of trimmed.matchAll(/"([A-Za-z0-9_$]+)"\s*:/g)) current.keys.add(quoted[1])
       continue
     }
     if (configIndent >= 0 && indent <= configIndent) configIndent = -1

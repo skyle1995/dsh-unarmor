@@ -20,6 +20,10 @@ export const OPS = [
     args: { roots: { type: 'string', optional: true, desc: 'all 或 root id 列表（逗号分隔）' } },
   },
   {
+    name: 'engine.doctor', title: '体检（维护主入口）', group: 'engine', readonly: true,
+    args: { profile: { type: 'string', optional: true } },
+  },
+  {
     name: 'engine.probe', title: '破甲能力探测', group: 'engine', readonly: true,
     args: { profile: { type: 'string', optional: true, desc: '探测哪个 profile，默认取当前' } },
   },
