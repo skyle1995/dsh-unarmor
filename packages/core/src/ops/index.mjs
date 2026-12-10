@@ -7,6 +7,8 @@ import { capabilityTable } from '../registry/capabilities.mjs'
 import { buildState } from '../state.mjs'
 import { findPurgeBin, status as purgeStatus } from './purge.mjs'
 import { list as listPlugins } from './plugins.mjs'
+import { probe as probeEngine } from '../engine/probe.mjs'
+import { discoverRoots as discoverRootsForProbe } from '../registry/roots.mjs'
 
 /**
  * @param {object} ctx { env, home, dshHome, profile, repoRoot }
@@ -24,6 +26,11 @@ export const HANDLERS = {
       fork: bin ? undefined : undefined,
       roots: purgeStatus({ bin, roots, dshHome: ctx.dshHome, only: args.roots }),
     }
+  },
+  'engine.probe': (ctx, args = {}) => {
+    const roots = discoverRootsForProbe({ env: ctx.env, home: ctx.home })
+    const aiScope = roots[0]?.aiScope || ''
+    return probeEngine({ aiScope, dshHome: ctx.dshHome, profile: args.profile || ctx.profile, home: ctx.home })
   },
   'plugins.list': (ctx, args = {}) => {
     const profiles = listProfiles({ dshHome: ctx.dshHome })

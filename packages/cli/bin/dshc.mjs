@@ -101,6 +101,27 @@ async function cmdPurge(args) {
   return 0
 }
 
+async function cmdProbe(args) {
+  const { source, result, ok, error } = await sendCommand(ctx, 'engine.probe', {})
+  if (!ok) { console.log(`能力探测失败: ${error}`); return 1 }
+  if (args.json) { console.log(JSON.stringify({ source, ...result }, null, 2)); return 0 }
+
+  console.log(`宿主：${result.host.aiScope || '(无作用域)'}`)
+  console.log(`层：${result.host.layers.map(l => `${l.label}(${l.rows} 行)`).join(' → ') || '未读到 patch 层'}`)
+  console.log('')
+  console.log('能力探测（竞品 74 条补丁 → 我们各走哪层）')
+  for (const check of result.checks) {
+    const mark = check.available ? '✔' : '✖'
+    console.log(`  ${mark} [${check.effect}] ${check.label.padEnd(34)} ${check.evidence}`)
+  }
+  const c = result.coverage
+  console.log('')
+  console.log(`覆盖：L1 配置 ${c.config.ok}/${c.config.total} · L2 注入 ${c.runtime.ok}/${c.runtime.total}`)
+  console.log(`缺口 ${result.gaps.length} 项 → ${result.verdict}`)
+  console.log(`竞品基线：74 条 = 配置 ${result.parity.counts.config} / 注入 ${result.parity.counts.runtime} / 补丁 ${result.parity.counts.patch} / 不计入 ${result.parity.counts['n/a']}`)
+  return 0
+}
+
 async function cmdServe(args) {
   const { spawn } = await import('node:child_process')
   const entry = new URL('../../daemon/src/index.mjs', import.meta.url)
@@ -119,6 +140,7 @@ function help() {
   status              宿主 / 破甲 / profile 概览（daemon 优先，自动降级）
   state               安装根与 profile 明细
   purge status        破甲状态（按安装根分行）
+  probe               破甲能力探测（竞品 74 条补丁 → 我们各走哪层）
   ops                 协议 op 表（前端据此生成菜单）
   serve [--port 7788] 启动 daemon
   version             版本
@@ -134,6 +156,7 @@ if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') help()
 else if (cmd === 'status') code = await cmdStatus(args)
 else if (cmd === 'state') code = await cmdState(args)
 else if (cmd === 'ops') code = await cmdOps(args)
+else if (cmd === 'probe') code = await cmdProbe(args)
 else if (cmd === 'purge') code = await cmdPurge(args)
 else if (cmd === 'serve') code = await cmdServe(args)
 else if (cmd === 'version') console.log('dshc v2 0.1.0')

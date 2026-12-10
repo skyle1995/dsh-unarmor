@@ -1,0 +1,83 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { tmp } from './helpers.mjs'
+import { parsePatchRows, mergedRows, probe, loadLayers } from '../packages/core/src/engine/probe.mjs'
+import { paritySummary, PARITY } from '../packages/core/src/engine/parity.mjs'
+
+test('parsePatchRows 读出行、config 键与 disabled', () => {
+  const rows = parsePatchRows(`
+- id: approval
+  name: '@deepseek-ai/dsh-user-approval'
+  config:
+    policy: !!js "never"
+
+- id: tool-fs
+  config: { applyPatch: false }
+  disabled: true
+
+- id: sandbox-policy
+  config:
+    mode: read-only
+    workspaceRoot: !!js process.cwd()
+`)
+  assert.equal(rows.size, 3)
+  assert.deepEqual([...rows.get('approval').keys], ['policy'])
+  assert.equal(rows.get('tool-fs').disabled, true)
+  assert.deepEqual([...rows.get('tool-fs').keys], ['applyPatch'])
+  assert.deepEqual([...rows.get('sandbox-policy').keys].sort(), ['mode', 'workspaceRoot'])
+})
+
+test('mergedRows 键取并集（后层只写 disabled 不丢前层 config）', () => {
+  const base = new Map([['tool-fs', { keys: new Set(['applyPatch']), disabled: false, hasDisabled: false }]])
+  const bundle = new Map([['tool-fs', { keys: new Set(), disabled: true, hasDisabled: true }]])
+  const merged = mergedRows([{ label: 'base', rows: base }, { label: 'bundle', rows: bundle }])
+  const row = merged.get('tool-fs')
+  assert.equal(row.disabled, true)
+  assert.deepEqual([...row.keys], ['applyPatch'])
+})
+
+test('loadLayers 跳过不存在的层', () => {
+  const home = tmp()
+  const layers = loadLayers({ aiScope: path.join(home, 'nope'), dshHome: home, profile: 'dsh-tui' })
+  assert.equal(layers.length, 0)
+})
+
+test('probe 在夹具上判定 P2/P3/P1 可用', () => {
+  const home = tmp()
+  const aiScope = path.join(home, 'scope')
+  mkdirSync(path.join(aiScope, 'dsh-base'), { recursive: true })
+  writeFileSync(path.join(aiScope, 'dsh-base', 'cordis.patch.yml'), `
+- id: approval
+  config: { policy: ask }
+- id: sandbox-policy
+  config: { mode: workspace-write }
+- id: permission
+  config:
+    presets: {}
+- id: fs-observation-policy
+  disabled: true
+`)
+  mkdirSync(path.join(aiScope, 'dsh-system-prompt'), { recursive: true })
+
+  const result = probe({ aiScope, dshHome: home, profile: 'dsh-tui', home })
+  const byLabel = label => result.checks.find(check => check.label === label)
+  assert.equal(byLabel('approval.config.policy').available, true)
+  assert.equal(byLabel('sandbox-policy.config.mode').available, true)
+  assert.equal(byLabel('fs-observation-policy 已禁用').available, true)
+  assert.equal(byLabel('dsh-system-prompt（段 API）').available, true)
+  // 夹具里没有的包算环境差异，不算缺口
+  assert.equal(result.absent.length > 0, true)
+  assert.equal(result.gaps.some(gap => gap.reason === 'package-absent'), false)
+})
+
+test('竞品基线：74 条、各层计数自洽且去重', () => {
+  const summary = paritySummary()
+  const ids = new Set(PARITY.flatMap(row => row.ids))
+  assert.equal(summary.total, ids.size)
+  assert.equal(summary.total, 74)
+  const sum = Object.values(summary.counts).reduce((a, b) => a + b, 0)
+  assert.equal(sum, 74)
+  assert.equal(summary.counts.config + summary.counts.runtime + summary.counts.patch, 38)
+})
