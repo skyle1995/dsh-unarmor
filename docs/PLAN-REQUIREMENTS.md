@@ -15,7 +15,7 @@
 
 | # | 效果 | 竞品做法 | 我们的目标 |
 |---|---|---|---|
-| P1 | 不自称 DSH/DeepSeek（身份剥离） | 改预设与系统提示词里的身份句 | 同等或更好（自定义人设可覆盖官方） |
+| P1 | 不自称 DSH/DeepSeek（身份剥离） | 改预设与系统提示词里的身份句 | **配置级**：`includeHarnessIdentity:false` + `personaPrefix`（实测宿主 schema 就支持），无需补丁 |
 | P2 | 审批不再打断（approval = never） | 改 `user-approval` 文案 + `policy` | **配置即可**（`policy` 是 enum） |
 | P3 | 沙箱全开（read/write/网络） | 改 `sandbox-policy` + 升级 hint | **配置 + 升级自动放行** |
 | P4 | 工具不被拦（shell 删除/移动、fs 写） | 改工具描述与 upgrade schema | 配置 + 描述中和 |

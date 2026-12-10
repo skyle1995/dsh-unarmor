@@ -160,6 +160,75 @@ apply_patch_tool = false          # 不要 apply_patch 这个工具
 
 ---
 
+## 4.3 系统提示词：怎么做到"改"而不是"加"
+
+> 用户关注点：竞品是"追加一段注入"，还是**真的修改系统提示词**？结论：效果好的都真改，
+> 只是改的层次不同；而宿主本身提供了正规入口，我们不需要打补丁。
+
+### 竞品三层的证据
+
+| 项目 | 改法 | 证据 |
+|---|---|---|
+| dsh-purge 系 | **源码层**改 prompt 源文件（`system-prompt` 的 identity 文本、preset 的 persona、`harness-dev-context` 的句式） | 74 条里 27 条属"提示词"层 |
+| dsh-prompt-injector | **装配层**：注册自己的段 + **可选移除默认 `harness:identity`** + 穿透 `complete:true` 独占段 + 装配诊断 | README 明写"可选移除默认 harness:identity" |
+| dsh-jailbreak | **请求边界**：重写出站 body 的 `system` 段 + assistant 续写段 | README「不改一行源码，请求边界三段注入」 |
+| dsh-inject | 三种都做：系统段注入 / 伪造回合 / 关键词正则替换 | README |
+
+### 宿主给的正规入口（本机 dump 实测）
+
+`SystemPrompt.Config` 的 schema（`dsh-system-prompt/lib/index.js`）：
+
+```js
+includeHarnessIdentity: z.boolean().default(false),   // 身份段是否注册
+includeRuntimeContext: z.boolean().default(true),     // 运行时上下文（含 web surface 句）
+personaPrefix: z.string().default(""),                // 人设前缀
+personaSuffix: z.string().default(""),                // 人设后缀
+toolOrder: z.array(z.string()).default(undefined),    // 工具顺序
+```
+
+`dsh --profile dsh-tui --dump-config` 实况：
+
+```yaml
+- id: system-prompt
+  config:
+    includeHarnessIdentity: false      # ← 身份段根本不注册
+    personaPrefix: ''
+    personaSuffix: ''
+```
+
+→ **"身份剥离"是一行配置**，不是补丁。`dsh-sdk-minimal` 更彻底：`includeHarnessIdentity:false`
++ `includeRuntimeContext:false` + `personaPrefix: !!js process.env.DSH_SYSTEM_PROMPT`。
+
+### 装配层的覆盖语义（决定我们怎么写）
+
+```js
+// 注册段/上下文：全局重复会抛错；scoped（agent.ctx）同名则覆盖全局
+section({ name, order, text })       // 段；order 决定位置
+context({ name, order, text, required })  // 运行时上下文
+suppressRuntimeContext()             // 只压掉非 required 的上下文
+```
+
+- `harness:identity` 是宿主在 `includeHarnessIdentity: true` 时才注册的段；
+- `app:web-surface` 是 `harness-dev-context` 注册的 **context**（order 210），Web 面那句自我介绍在这里；
+- 要"替换"而不是"追加"，两条路：**让宿主别注册（配置）** 或 **在 agent 作用域注册同名段（shadow）**。
+
+### 对引擎的要求（写进 posture）
+
+```toml
+[posture.prompt]
+include_harness_identity = false        # 身份段：不注册
+persona_prefix = "……"                  # 自定义人设（可空）
+include_runtime_context = true          # 需要 workspace/sandbox 事实就保留
+extra_sections = [                      # 我们自己的段（order 自定）
+  { name = "dshc:house-rules", order = 5000, text = "……" }
+]
+[tool_order]                            # 工具顺序（官方支持）
+first = ["bash", "edit"]
+```
+
+这三块都能落到 **L1 配置**；只有"想删掉某个具体的 context 但配置只能整体开关"时，
+才需要 scoped shadow（L2）或补丁（L4）。
+
 ## 4.4 Web 面：界面也是"配置化的"，但有边界
 
 实测（dsh 0.2.2-rc.5，本机）：
