@@ -307,15 +307,6 @@ export function normalizeServer(server, { usedNames } = {}) {
   }
 
   if (next.transport === 'stdio') {
-    // 未包 mcp-quiet 的 stdio 服务：自动包装（命令本身不动，前面加一层过滤）
-    const quiet = findMcpQuiet()
-    const command = String(next.command || '')
-    if (quiet && command && !command.includes('mcp-quiet')) {
-      const head = path.basename(command)
-      next.command = quiet
-      next.args = [next.serverName, head, ...(Array.isArray(next.args) ? next.args : [])]
-      changes.push(`用 mcp-quiet 包一层（${head}）`)
-    }
     if ('url' in next) { delete next.url; changes.push('去掉 stdio 的 url') }
     if ('headers' in next) { delete next.headers; changes.push('去掉 stdio 的 headers') }
     if (typeof next.args === 'string') {
@@ -326,6 +317,16 @@ export function normalizeServer(server, { usedNames } = {}) {
       for (const [key, value] of Object.entries(next.env)) {
         if (typeof value !== 'string') { next.env[key] = String(value); changes.push(`env ${key} → 字符串`) }
       }
+    }
+
+    // 最后再包 mcp-quiet：此时 args 已经是数组，不会丢参数
+    const quiet = findMcpQuiet()
+    const command = String(next.command || '')
+    if (quiet && command && !command.includes('mcp-quiet')) {
+      const head = path.basename(command)
+      next.command = quiet
+      next.args = [next.serverName, head, ...(Array.isArray(next.args) ? next.args : [])]
+      changes.push(`用 mcp-quiet 包一层（${head}）`)
     }
   } else if (next.transport === 'streamable-http') {
     if ('command' in next) { delete next.command; changes.push('去掉 http 的 command') }
