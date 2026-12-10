@@ -485,11 +485,13 @@
     return SURFACES.map(surface => {
       const on = list.includes(surface)
       const next = on ? list.filter(item => item !== surface) : [...list, surface]
-      return '<button class="ghost' + (on ? '' : ' danger') + '"'
+      const label = surface === 'tui' ? 'dsh-tui' : 'dsh web'
+      return '<button class="scope-chip ' + (on ? 'on' : 'off') + '"'
         + ' data-op="registry.scope" data-kind="' + kind + '" data-name="' + esc(name) + '"'
         + ' data-surfaces="' + esc(next.join(',')) + '"'
-        + ' style="padding:3px 10px;font-size:12px">' + (on ? '● ' : '○ ') + (surface === 'tui' ? 'dsh-tui' : 'dsh web') + '</button>'
-    }).join(' ')
+        + ' title="' + (on ? '点一下取消 ' + label + ' 生效' : '点一下让它在 ' + label + ' 生效') + '">'
+        + '<span class="dot">' + (on ? '●' : '○') + '</span>' + label + '</button>'
+    }).join('')
   }
 
   /** 清单改动后：自动渲染到各端 + 刷新 */
