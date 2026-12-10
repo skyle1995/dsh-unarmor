@@ -38,12 +38,6 @@ export function archiveRoot({ dshHome } = {}) {
   return path.join(home, 'dshc', 'sessions-archive')
 }
 
-/** 回收站：删除不是真删，先整体挪到这里，留证据可找回。 */
-export function trashRoot({ dshHome } = {}) {
-  const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
-  return path.join(home, 'dshc', 'sessions-trash')
-}
-
 export function metaFile({ dshHome } = {}) {
   const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
   return path.join(home, 'dshc', 'session-meta.json')
@@ -226,7 +220,6 @@ export function list({ dshHome } = {}) {
           id,
           dir,
           archived: archived === 'archived',
-          trash: archived === 'trash',
           cwd: String(header?.cwd || decodeSegment(projectSlug)),
           createdAt: Number(header?.createdAt || 0),
           updatedAt: stat.mtimeMs,
@@ -245,17 +238,11 @@ export function list({ dshHome } = {}) {
   walk(sessionsRoot({ dshHome }), false)
   walk(archiveRoot({ dshHome }), 'archived')
   // 回收站结构是 <时间戳>/<原目录>/<会话>，比别的多一层
-  const trash = trashRoot({ dshHome })
-  if (existsSync(trash)) {
-    // 每个时间戳目录里就是"原项目目录"，正好是 walk 期望的结构
-    for (const stamp of readdirSync(trash)) walk(path.join(trash, stamp), 'trash')
-  }
   rows.sort((a, b) => (b.lastPromptAt || b.updatedAt) - (a.lastPromptAt || a.updatedAt))
   return {
     total: rows.length,
-    active: rows.filter(row => !row.archived && !row.trash).length,
+    active: rows.filter(row => !row.archived).length,
     archived: rows.filter(row => row.archived).length,
-    trash: rows.filter(row => row.trash).length,
     workspaces: workspaces.list,
     hosts: runningHosts(),          // 有 dsh 在跑时，归档/删除会被拒绝，面板要提示
     sessions: rows,
@@ -315,10 +302,10 @@ export function restore({ dshHome, env = process.env } = {}, { id, force = false
   if (!gate.ok) return { ok: false, error: gate.error }
   const row = locate({ dshHome, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
-  if (!row.archived && !row.trash) return { ok: false, error: '这个会话既不在归档里也不在回收站' }
+  if (!row.archived) return { ok: false, error: '这个会话不在归档里' }
   const from = row.dir
   // 归档：<root>/<slug>/<session>；回收站：<root>/<stamp>/<slug>/<session>
-  // 两种布局的上一层都是 <slug>：归档 <root>/<slug>/<session>、回收站 <root>/<stamp>/<slug>/<session>
+  // 归档布局 <root>/<slug>/<session>，上一层就是原目录名
   const slug = path.basename(path.dirname(from))
   const to = path.join(sessionsRoot({ dshHome }), slug, path.basename(from))
   if (existsSync(to)) return { ok: false, error: `目标位置已有同名会话：${to}` }
@@ -334,45 +321,14 @@ export function remove({ dshHome, env = process.env } = {}, { id, force = false 
   const row = locate({ dshHome, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
   if (row.locked) return { ok: false, error: '该会话可能正在使用（有 session.lock），先在 dsh 里关掉它' }
-  // 先挪进回收站（不直接 rm）：会话说没就没过，得留条后路
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const to = path.join(trashRoot({ dshHome }), stamp, path.basename(path.dirname(row.dir)), path.basename(row.dir))
-  try {
-    mkdirSync(path.dirname(to), { recursive: true })
-    renameSync(row.dir, to)
-  } catch (error) {
-    return { ok: false, error: `移入回收站失败：${error?.message || error}` }
+  // 删除=彻底删（不留回收站）：目录 + 投影缓存 + 我们自己的改名记录
+  try { rmSync(row.dir, { recursive: true, force: true }) } catch (error) {
+    return { ok: false, error: `删除失败：${error?.message || error}` }
   }
-  try { rmSync(path.join(projcacheDir({ dshHome }), `${row.id}.json`), { force: true }) } catch { /* 缓存没有就算了 */ }
+  try { rmSync(path.join(projcacheDir({ dshHome }), `${row.id}.json`), { force: true }) } catch { /* 没缓存 */ }
   const meta = readMeta({ dshHome })
   if (meta[row.id]) { delete meta[row.id]; writeMeta({ dshHome }, meta) }
-  return {
-    ok: true,
-    id: row.id,
-    movedTo: to,
-    warn: '会话已移入回收站（~/.dsh/dshc/sessions-trash/），需要时能手工找回；dsh 的 workspace 记账里可能留一条空记录',
-  }
-}
-
-/**
- * 批量操作：一次处理多条（归档 / 还原 / 删除）。
- * @param {{ dshHome?: string }} ctx
- * @param {{ action: 'archive'|'restore'|'remove', ids: string[] }} args
- * @returns {{ ok: boolean, action: string, done: string[], failed: Array<{id:string, error:string}> }}
- */
-export function batch(ctx, { action, ids, force = false } = {}) {
-  const list0 = Array.isArray(ids) ? ids.map(String).filter(Boolean) : []
-  if (!list0.length) return { ok: false, action, done: [], failed: [], error: '没有选中任何会话' }
-  const runner = action === 'archive' ? archive : action === 'restore' ? restore : action === 'remove' ? remove : null
-  if (!runner) return { ok: false, action, done: [], failed: [], error: `不支持的批量操作：${action}` }
-  const done = []
-  const failed = []
-  for (const id of list0) {
-    const result = runner(ctx, { id, force })
-    if (result.ok) done.push(id)
-    else failed.push({ id, error: result.error })
-  }
-  return { ok: failed.length === 0, action, done, failed }
+  return { ok: true, id: row.id, removed: row.dir, warn: 'dsh 的 workspace 记账里可能留一条空记录（宿主侧才清得掉）' }
 }
 
 /** 导出成 Markdown（贴给别人看/存档）。 */

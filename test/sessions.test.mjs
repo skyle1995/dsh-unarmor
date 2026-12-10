@@ -69,19 +69,13 @@ test('归档 → 还原 → 删除 的往返', () => {
   assert.equal(existsSync(dir), true, '应该挪回原处')
   assert.equal(sessions.list({ dshHome }).archived, 0)
 
-  // 删除=先进回收站（可找回），不是立刻抹掉
+  // 删除=彻底删除（不设回收站）
   const removed = sessions.remove(ctx(dshHome), { id: 'session-abc' })
   assert.equal(removed.ok, true)
-  assert.equal(existsSync(dir), false, '原目录已经不在了')
+  assert.equal(existsSync(dir), false, '目录应该被彻底删掉')
+  assert.equal(existsSync(path.join(dshHome, 'storages', 'session_projcache', 'sessions', 'session-abc.json')), false, '标题缓存也清掉')
   const afterRemove = sessions.list({ dshHome })
-  assert.equal(afterRemove.active, 0)
-  assert.equal(afterRemove.trash, 1, '应该在回收站里看得见')
-  assert.equal(existsSync(removed.movedTo), true, '回收站里确实有文件')
-
-  // 从回收站还能激活回来
-  assert.equal(sessions.restore(ctx(dshHome), { id: 'session-abc' }).ok, true)
-  assert.equal(existsSync(dir), true, '还原回原目录')
-  assert.equal(sessions.list({ dshHome }).active, 1)
+  assert.equal(afterRemove.total, 0, '列表里不该再有它')
 })
 
 test('导出成 Markdown 带元信息', () => {

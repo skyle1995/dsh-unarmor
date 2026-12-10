@@ -898,7 +898,7 @@
 
   const fmtTime = ms => (ms ? new Date(ms).toLocaleString('zh-CN', { hour12: false }) : '—')
   const fmtSize = bytes => (bytes > 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + 'MB' : Math.round(bytes / 1024) + 'KB')
-  const isActive = row => !row.archived && !row.trash
+  const isActive = row => !row.archived
   const groupOf = row => (row.workspace?.title ? row.workspace.title : (row.cwd || '未知目录'))
 
   async function renderSessions() {
@@ -910,9 +910,8 @@
 
     const active = sessionCache.filter(isActive).length
     const archived = sessionCache.filter(row => row.archived).length
-    const trash = sessionCache.filter(row => row.trash).length
     $('sessionSummary').textContent = '共 ' + sessionCache.length + ' 条 · 活跃 ' + active + ' · 已归档 ' + archived
-      + (trash ? ' · 回收站 ' + trash : '') + (data.workspaces?.length ? ' · 工作区 ' + data.workspaces.length : '')
+      + (data.workspaces?.length ? ' · 工作区 ' + data.workspaces.length : '')
 
     $('sessionHostHint').innerHTML = hostsBusy
       ? '<span class="badge b-warn">dsh 正在运行</span> <span class="muted">归档 / 激活 / 删除会挪动会话文件，宿主在跑时会被它清掉——先关掉 dsh 再来；查看 / 改名 / 导出不受影响。</span>'
@@ -933,7 +932,7 @@
   function visibleSessions() {
     const keyword = ($('sessionFilter')?.value || '').trim().toLowerCase()
     // 活跃在前，归档/回收站沉底
-    const order = row => (isActive(row) ? 0 : row.archived ? 1 : 2)
+    const order = row => (isActive(row) ? 0 : 1)
     return sessionCache
       .filter(row => !keyword || (row.title + ' ' + row.cwd).toLowerCase().includes(keyword))
       .sort((a, b) => order(a) - order(b) || (b.lastPromptAt || b.updatedAt) - (a.lastPromptAt || a.updatedAt))
@@ -941,12 +940,10 @@
 
   /** 一行 */
   function sessionRow(row) {
-    const state = row.trash ? stateBadge('warn', '回收站')
-      : row.archived ? stateBadge('info', '已归档')
-        : stateBadge('ok', '活跃')
+    const state = row.archived ? stateBadge('info', '已归档') : stateBadge('ok', '活跃')
     const locked = row.locked ? ' ' + stateBadge('info', '使用中') : ''
     const risky = hostsBusy ? ' risky' : ''
-    const move = (row.archived || row.trash)
+    const move = row.archived
       ? '<button class="ghost' + risky + '" data-op="sess.restore" data-id="' + esc(row.id) + '">激活</button> '
       : '<button class="ghost' + risky + '" data-op="sess.archive" data-id="' + esc(row.id) + '">归档</button> '
     return '<tr><td><input type="checkbox" data-op="sess.pick" data-id="' + esc(row.id) + '"' + (picked.has(row.id) ? ' checked' : '') + '></td>'
@@ -1091,7 +1088,7 @@
     toast('正在执行…')
     const response = await api(op, { id, force })
     const verdict = outcome(response)
-    const done = { '归档会话': '已归档', '激活会话': '已激活', '删除会话': '已移入回收站' }[confirmText] || (confirmText || '完成')
+    const done = { '归档会话': '已归档', '激活会话': '已激活', '删除会话': '已删除' }[confirmText] || (confirmText || '完成')
     toast(verdict.ok ? done : ('失败：' + verdict.message))
     await renderSessions()
   }
@@ -1099,7 +1096,7 @@
   /** 批量：激活 / 归档 / 删除 —— 一次确认 */
   async function sessionBatch(action, confirmText, message) {
     const list = sessionCache.filter(row => picked.has(row.id))
-    const targets = list.filter(row => (action === 'restore' ? (row.archived || row.trash) : action === 'archive' ? isActive(row) : true))
+    const targets = list.filter(row => (action === 'restore' ? row.archived : action === 'archive' ? isActive(row) : true))
     if (!targets.length) {
       return toast(action === 'restore' ? '选中的里没有可激活的' : action === 'archive' ? '选中的里没有活跃会话' : '先勾选会话')
     }
@@ -1282,18 +1279,6 @@
     patchesApply: () => act('patches.apply'),
     patchesRevert: () => act('patches.revert'),
     selftestRun: runSelftest,
-    sessionRefresh: async () => { toast('正在刷新…'); await renderSessions(); toast('已刷新 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })) },
-    sessionBatchRestore: () => sessionBatch('restore', '', ''),
-    sessionBatchArchive: () => sessionBatch('archive', '归档选中', '这些会话会被归档，dsh 里看不到，随时可激活。'),
-    sessionBatchRemove: () => sessionBatch('remove', '删除选中', '会话会移入回收站，dsh 里不再显示。'),
-    sessionBatchClear: () => { picked.clear(); paintSessions(); updatePickedCount() },
-    sessionAll: () => toggleAll(),
-    selftestRun: runSelftest,
-    sessionRefresh: async () => { toast('正在刷新…'); await renderSessions(); toast('已刷新 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })) },
-    sessionBatchArchive: () => sessionBatch('archive', [...picked].filter(id => sessionCache.find(row => row.id === id && !row.archived)), '批量归档', '归档后 dsh 里看不到，随时可还原。'),
-    sessionBatchRestore: () => sessionBatch('restore', [...picked].filter(id => sessionCache.find(row => row.id === id && row.archived)), '', ''),
-    sessionBatchRemove: () => sessionBatch('remove', [...picked].filter(id => sessionCache.find(row => row.id === id && !row.archived)), '批量删除', '会真删这些会话（目录 + 标题缓存），无法恢复。'),
-    sessionBatchClear: () => { picked.clear(); renderSessions() },
     liveJudge: judgeReply,
     liveAuto: runLiveAuto,
     liveStop: () => { liveAbort?.abort(); liveStatus('已停止（当前这条会等它自己结束）', '') },
@@ -1346,6 +1331,12 @@
       await renderSkillStore()
     },
     skillRefresh: refresh,
+    sessionRefresh: async () => { toast('正在刷新…'); await renderSessions(); toast('已刷新 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })) },
+    sessionAll: () => toggleAll(),
+    sessionBatchRestore: () => sessionBatch('restore', '激活选中', '会挪回 dsh 的会话目录。'),
+    sessionBatchArchive: () => sessionBatch('archive', '归档选中', '这些会话会被归档，dsh 里看不到，随时可激活。'),
+    sessionBatchRemove: () => sessionBatch('remove', '删除选中', '会话文件会被彻底删除，无法恢复。'),
+    sessionBatchClear: () => { picked.clear(); paintSessions(); updatePickedCount() },
   }
   Object.keys(bindings).forEach(id => {
     const element = $(id)
