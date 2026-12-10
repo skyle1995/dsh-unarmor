@@ -29,8 +29,8 @@ export const CAPABILITIES = {
   },
   'plugins.panel': {
     title: '插件图形面板',
-    tui: 'partial', web: 'full', headless: 'none', desktop: 'unsupported',
-    hints: { tui: '仅 /命令 + 全屏场景' },
+    tui: 'full', web: 'full', headless: 'none', desktop: 'unsupported',
+    hints: { tui: '全屏场景（/dshc）' },
   },
   skills: { title: '技能', tui: 'full', web: 'full', headless: 'full', desktop: 'unsupported' },
   mcp: { title: 'MCP 服务器', tui: 'full', web: 'full', headless: 'full', desktop: 'unsupported' },

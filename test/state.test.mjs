@@ -53,7 +53,7 @@ test('defaultProfile 优先 dsh-tui，其次 web', () => {
 
 test('能力矩阵：web 有面板、tui 没有；desktop 一律 unsupported', () => {
   assert.equal(isAvailable('plugins.panel', 'web'), true)
-  assert.equal(capsFor('tui')['plugins.panel'], 'partial')
+  assert.equal(capsFor('tui')['plugins.panel'], 'full')
   assert.equal(capsFor('desktop')['unarmor.status'], 'unsupported')
   assert.equal(capabilityTable()['unarmor.enable'].surfaces.web, 'full')
 })
