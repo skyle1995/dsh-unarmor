@@ -114,6 +114,8 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
 tr.group td{background:rgba(255,255,255,.04);font-weight:600;padding:8px 10px}
 tr.group .muted{font-weight:400}
 input[type="checkbox"]{accent-color:var(--act);cursor:pointer}
+.ghost.risky{border-color:#8a6a2f;color:#ffd9a0}
+.ghost.risky:hover{background:rgba(255,180,80,.12)}
 /* 会话 */
 .sess-msg{margin:10px 0}
 .sess-msg pre{margin:4px 0 0;padding:10px 12px;border-radius:8px;background:var(--panel);

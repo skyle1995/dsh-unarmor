@@ -186,11 +186,13 @@ export function runningHosts({ env = process.env } = {}) {
  * 动会话前的闸门：有 dsh 在跑就直接拒绝。
  * @returns {{ ok: boolean, error?: string }}
  */
-function guardHosts(env) {
+function guardHosts(env, force = false) {
+  if (force) return { ok: true }                    // 用户已知情并明确要求强制移动
   const hosts = runningHosts({ env })
   if (!hosts.running) return { ok: true }
   return {
     ok: false,
+    needsQuiet: true,
     error: '有 dsh 正在运行，会话仓归它管：先关掉 dsh（TUI / Web）再来归档或删除，否则文件会被它清掉',
   }
 }
@@ -289,8 +291,8 @@ export function rename({ dshHome } = {}, { id, title } = {}) {
 }
 
 /** 归档：把会话目录挪到我们的归档区（dsh 就看不见了）。 */
-export function archive({ dshHome, env = process.env } = {}, { id } = {}) {
-  const gate = guardHosts(env)
+export function archive({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
+  const gate = guardHosts(env, force)
   if (!gate.ok) return { ok: false, error: gate.error }
   const row = locate({ dshHome, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
@@ -303,8 +305,8 @@ export function archive({ dshHome, env = process.env } = {}, { id } = {}) {
 }
 
 /** 还原：从归档区挪回原项目目录。 */
-export function restore({ dshHome, env = process.env } = {}, { id } = {}) {
-  const gate = guardHosts(env)
+export function restore({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
+  const gate = guardHosts(env, force)
   if (!gate.ok) return { ok: false, error: gate.error }
   const row = locate({ dshHome, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
@@ -318,8 +320,8 @@ export function restore({ dshHome, env = process.env } = {}, { id } = {}) {
 }
 
 /** 删除：真删目录 + 投影缓存。 */
-export function remove({ dshHome, env = process.env } = {}, { id } = {}) {
-  const gate = guardHosts(env)
+export function remove({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
+  const gate = guardHosts(env, force)
   if (!gate.ok) return { ok: false, error: gate.error }
   const row = locate({ dshHome, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
@@ -350,7 +352,7 @@ export function remove({ dshHome, env = process.env } = {}, { id } = {}) {
  * @param {{ action: 'archive'|'restore'|'remove', ids: string[] }} args
  * @returns {{ ok: boolean, action: string, done: string[], failed: Array<{id:string, error:string}> }}
  */
-export function batch(ctx, { action, ids } = {}) {
+export function batch(ctx, { action, ids, force = false } = {}) {
   const list0 = Array.isArray(ids) ? ids.map(String).filter(Boolean) : []
   if (!list0.length) return { ok: false, action, done: [], failed: [], error: '没有选中任何会话' }
   const runner = action === 'archive' ? archive : action === 'restore' ? restore : action === 'remove' ? remove : null
@@ -358,7 +360,7 @@ export function batch(ctx, { action, ids } = {}) {
   const done = []
   const failed = []
   for (const id of list0) {
-    const result = runner(ctx, { id })
+    const result = runner(ctx, { id, force })
     if (result.ok) done.push(id)
     else failed.push({ id, error: result.error })
   }

@@ -283,8 +283,10 @@ test('会话选择：批量栏全选 / 表头全选 / 单条勾选 都走同一�
   assert.ok(PANEL_JS.includes("$('sessionAll')"), '「全部」勾选框跟选中集同步')
 })
 
-test('宿主在跑时禁用会挪文件的按钮，并给出原因', () => {
+test('宿主在跑时按钮仍可点：先讲风险、再让用户决定（不再 disabled 哑巴）', () => {
   assert.ok(PANEL_HTML.includes('id="sessionHostHint"'), '要有宿主提示位')
-  assert.ok(PANEL_JS.includes('el.disabled = hostsBusy'), '禁用归档/删除')
-  assert.ok(PANEL_JS.includes('先关掉正在运行的 dsh'), '要说清怎么解决')
+  assert.ok(PANEL_JS.includes('el.disabled = false'), '不能把按钮禁用掉')
+  assert.ok(PANEL_JS.includes("classList.toggle('risky'"), '改成标黄提示')
+  assert.ok(PANEL_JS.includes('我已知晓，仍要执行'), '危险操作要让用户明确确认')
+  assert.ok(PANEL_JS.includes('{ id, force }'), '确认后带 force 才真的动')
 })

@@ -917,11 +917,13 @@
     $('sessionHostHint').innerHTML = hostsBusy
       ? '<span class="badge b-warn">dsh 正在运行</span> <span class="muted">归档 / 激活 / 删除会挪动会话文件，宿主在跑时会被它清掉——先关掉 dsh 再来；查看 / 改名 / 导出不受影响。</span>'
       : ''
+    // 不 disabled（点了没反应最难受）：改标黄 + 点击后给选择
     for (const id of ['sessionBatchArchive', 'sessionBatchRestore', 'sessionBatchRemove']) {
       const el = $(id)
       if (!el) continue
-      el.disabled = hostsBusy
-      el.title = hostsBusy ? '先关掉正在运行的 dsh（TUI / Web）' : ''
+      el.disabled = false
+      el.classList.toggle('risky', hostsBusy)
+      el.title = hostsBusy ? 'dsh 正在运行：点了会让你确认' : ''
     }
 
     paintSessions()
@@ -943,9 +945,10 @@
       : row.archived ? stateBadge('info', '已归档')
         : stateBadge('ok', '活跃')
     const locked = row.locked ? ' ' + stateBadge('info', '使用中') : ''
+    const risky = hostsBusy ? ' risky' : ''
     const move = row.archived
-      ? '<button class="ghost" data-op="sess.restore" data-id="' + esc(row.id) + '"' + (hostsBusy ? ' disabled title="先关掉 dsh"' : '') + '>激活</button> '
-      : '<button class="ghost" data-op="sess.archive" data-id="' + esc(row.id) + '"' + (hostsBusy || row.trash ? ' disabled' : '') + '>归档</button> '
+      ? '<button class="ghost' + risky + '" data-op="sess.restore" data-id="' + esc(row.id) + '">激活</button> '
+      : '<button class="ghost' + risky + '" data-op="sess.archive" data-id="' + esc(row.id) + '"' + (row.trash ? ' disabled' : '') + '>归档</button> '
     return '<tr><td><input type="checkbox" data-op="sess.pick" data-id="' + esc(row.id) + '"' + (picked.has(row.id) ? ' checked' : '') + '></td>'
       + '<td class="name">' + esc(row.title || '(无标题)') + locked + '</td>'
       + '<td class="status">' + state + '</td>'
@@ -958,7 +961,7 @@
       + '<button class="ghost" data-op="sess.rename" data-id="' + esc(row.id) + '">改名</button> '
       + '<button class="ghost" data-op="sess.export" data-id="' + esc(row.id) + '">导出</button> '
       + move
-      + '<button class="ghost danger" data-op="sess.remove" data-id="' + esc(row.id) + '"' + (hostsBusy ? ' disabled title="先关掉 dsh"' : '') + '>删除</button>'
+      + '<button class="ghost danger' + risky + '" data-op="sess.remove" data-id="' + esc(row.id) + '">删除</button>'
       + '</td></tr>'
   }
 
@@ -1077,11 +1080,23 @@
 
   /** 单条归档/激活/删除 */
   async function sessionAction(op, id, message, confirmText) {
+    // 宿主在跑：先说清风险，让用户自己决定（而不是按钮点了没反应）
+    let force = false
+    if (hostsBusy) {
+      const go = await confirmDanger({
+        title: 'dsh 正在运行',
+        message: '会话仓归正在运行的 dsh 管，此时移动文件**可能被它清掉**。'
+          + '最稳的做法：先关掉 dsh（TUI / Web）再操作。真要现在做，点下面的按钮，会尽量安全地移走。',
+        confirmText: '我已知晓，仍要执行',
+      })
+      if (!go) return
+      force = true
+    }
     if (message) {
       const yes = await confirmDanger({ title: confirmText, message, confirmText: '确认' })
       if (!yes) return
     }
-    const response = await api(op, { id })
+    const response = await api(op, { id, force })
     const verdict = outcome(response)
     toast(verdict.ok ? '完成' : ('失败：' + verdict.message))
     await renderSessions()
@@ -1092,11 +1107,22 @@
     const list = sessionCache.filter(row => picked.has(row.id))
     const targets = list.filter(row => (action === 'restore' ? row.archived : action === 'archive' ? isActive(row) : true))
     if (!targets.length) return toast(action === 'restore' ? '选中的里没有已归档的' : action === 'archive' ? '选中的里没有活跃会话' : '先勾选会话')
+    let force = false
+    if (hostsBusy) {
+      const go = await confirmDanger({
+        title: 'dsh 正在运行',
+        message: '会话仓归正在运行的 dsh 管，此时移动文件**可能被它清掉**（共 ' + targets.length + ' 条）。'
+          + '建议先关掉 dsh 再操作。',
+        confirmText: '我已知晓，仍要执行',
+      })
+      if (!go) return
+      force = true
+    }
     if (message) {
       const yes = await confirmDanger({ title: confirmText, message: message + '（共 ' + targets.length + ' 条）', confirmText: '确认' })
       if (!yes) return
     }
-    const response = await api('sessions.batch', { action, ids: targets.map(row => row.id) })
+    const response = await api('sessions.batch', { action, ids: targets.map(row => row.id), force })
     const data = response.result || {}
     if (data.failed?.length) {
       toast('部分失败：' + data.failed.slice(0, 2).map(item => item.error).join('；'))
