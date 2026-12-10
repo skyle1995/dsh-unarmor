@@ -278,7 +278,10 @@ async function cmdPosture(args) {
       set[key] = value === 'true' ? true : value === 'false' ? false : value
     }
     const out = await sendCommand(ctx, 'posture.set', { set })
-    if (!out.ok) { console.log(`设置失败: ${out.error}`); return 1 }
+    if (!out.ok || out.result?.ok === false) {
+      console.log(`设置失败: ${out.error || out.result?.error || '未知错误'}`)
+      return 1
+    }
     console.log(`已更新 ${out.result.file}`)
     console.log(JSON.stringify(out.result.posture, null, 2))
     return 0

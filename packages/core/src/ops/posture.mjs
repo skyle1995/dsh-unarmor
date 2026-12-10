@@ -4,6 +4,7 @@
  */
 import { discoverRoots } from '../registry/roots.mjs'
 import { dumpConfigSmoke } from '../engine/smoke.mjs'
+import { getSchema } from '../engine/schema.mjs'
 import {
   planPosture, applyPlan, revertPlan, verifyPosture, currentPosture,
   readPosture, writePosture, defaultPosture, postureFile,
@@ -32,14 +33,16 @@ export const postureHandlers = {
   'posture.diff': (ctx, args = {}) => {
     const scope = { ...context({ ...ctx, profile: args.profile || ctx.profile }) }
     const posture = withPosture(ctx, args)
-    const plan = planPosture({ posture, ...scope })
-    return { posture, ...plan }
+    const loaded = getSchema({ dshHome: ctx.dshHome, profile: scope.profile })
+    const plan = planPosture({ posture, ...scope, schema: loaded.ok ? loaded.schema : null })
+    return { posture, schemaChecked: loaded.ok, ...plan }
   },
 
   'posture.apply': (ctx, args = {}) => {
     const scope = { ...context({ ...ctx, profile: args.profile || ctx.profile }) }
     const posture = withPosture(ctx, args)
-    const plan = planPosture({ posture, ...scope })
+    const loaded = getSchema({ dshHome: ctx.dshHome, profile: scope.profile })
+    const plan = planPosture({ posture, ...scope, schema: loaded.ok ? loaded.schema : null })
     if (!plan.rows.length) return { ok: false, error: '没有可写入的行', warnings: plan.warnings }
 
     // 干跑：只出计划，不落盘
@@ -82,6 +85,8 @@ export const postureHandlers = {
       else if (key === 'includeRuntimeContext') posture.prompt.includeRuntimeContext = value === true || value === 'true'
       else if (key === 'personaPrefix') posture.prompt.personaPrefix = String(value)
       else if (key === 'disableRows') posture.disableRows = Array.isArray(value) ? value : String(value).split(',').filter(Boolean)
+      else if (key === 'subagentMaxDepth') posture.limits = { ...posture.limits, subagentMaxDepth: Number(value) }
+      else if (key === 'subagentMaxActive') posture.limits = { ...posture.limits, subagentMaxActive: Number(value) }
       else return { ok: false, error: `未知姿态键 ${key}` }
     }
     const file = writePosture({ dshHome: ctx.dshHome }, posture)

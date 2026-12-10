@@ -4,22 +4,34 @@
  * 为什么要它：手写配置最容易犯的错是"写了个宿主不认识的键"——宿主会静默忽略，
  * 面板看着成功、实际没生效。这里把 schema 解析出来，写入前先校验。
  */
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 
 /** 取 schema（调用 dsh，较慢，调用方应缓存）。 */
 export function loadSchema({ dshHome, profile, timeout = 120000, bin = process.env.DSHC_DSH_BIN || 'dsh' } = {}) {
+  // 注意：宿主有缺包（版本不匹配）时 `--dump-config-schema` 会以非 0 退出，
+  // 但**仍然打印完整 schema**。所以只要 stdout 能解析成 JSON，就当成功，告警单独带回去。
+  const result = spawnSync(bin, ['--profile', profile, '--dump-config-schema'], {
+    env: { ...process.env, DSH_HOME: dshHome },
+    encoding: 'utf8',
+    timeout,
+    maxBuffer: 32 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+  const stdout = String(result.stdout || '')
+  const warnings = String(result.stderr || '')
+    .split(/\r?\n/).map(line => line.trim()).filter(line => line.startsWith('dsh:'))
   try {
-    const stdout = execFileSync(bin, ['--profile', profile, '--dump-config-schema'], {
-      env: { ...process.env, DSH_HOME: dshHome },
-      encoding: 'utf8',
-      timeout,
-      maxBuffer: 32 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    })
-    return { ok: true, schema: JSON.parse(stdout) }
+    const schema = JSON.parse(stdout)
+    return { ok: true, schema, code: result.status, warnings }
   } catch (error) {
-    return { ok: false, error: String(error?.message || error).slice(0, 300), stderr: String(error?.stderr || '').slice(0, 400) }
+    return {
+      ok: false,
+      error: String(error?.message || error).slice(0, 300),
+      code: result.status,
+      warnings,
+      stderr: String(result.stderr || '').slice(0, 500),
+    }
   }
 }
 
@@ -37,6 +49,17 @@ function mergeProperties(node, defs, seen = new Set()) {
     for (const branch of node[key] || []) Object.assign(out, mergeProperties(branch, defs, seen))
   }
   return out
+}
+
+const CACHE = new Map()
+
+/** 带缓存的 schema 读取（同一 dshHome+profile 只跑一次 dsh）。 */
+export function getSchema({ dshHome, profile, refresh = false } = {}) {
+  const key = `${dshHome}::${profile}`
+  if (!refresh && CACHE.has(key)) return CACHE.get(key)
+  const loaded = loadSchema({ dshHome, profile })
+  CACHE.set(key, loaded)
+  return loaded
 }
 
 /** 某个配置行（entry id）可写的键。 */

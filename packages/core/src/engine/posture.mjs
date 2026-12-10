@@ -8,7 +8,8 @@ import path from 'node:path'
 import os from 'node:os'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { extractBlocks, configRegion, setConfigKeys, setRowDisabled, configValues, renderValue } from './blocks.mjs'
+import { extractBlocks, setConfigKeys, setRowDisabled, configValues, renderValue } from './blocks.mjs'
+import { validateKeys } from './schema.mjs'
 
 export const MANAGED_START = '# >>> dshc managed (posture) — 由 dshc 生成，勿手改'
 export const MANAGED_END = '# <<< dshc managed'
@@ -19,6 +20,7 @@ export function defaultPosture() {
     approval: 'ask',
     sandbox: 'workspace-write',
     prompt: { includeHarnessIdentity: true, personaPrefix: '', includeRuntimeContext: true },
+    limits: { subagentMaxDepth: null, subagentMaxActive: null },
     disableRows: [],
   }
 }
@@ -33,7 +35,8 @@ export function readPosture({ dshHome }) {
   const file = postureFile({ dshHome })
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8'))
-    return { ...defaultPosture(), ...parsed, prompt: { ...defaultPosture().prompt, ...(parsed.prompt || {}) } }
+    const base = defaultPosture()
+    return { ...base, ...parsed, prompt: { ...base.prompt, ...(parsed.prompt || {}) }, limits: { ...base.limits, ...(parsed.limits || {}) } }
   } catch {
     return defaultPosture()
   }
@@ -106,6 +109,16 @@ function targetsOf(posture) {
   ]
 }
 
+/** 只把"明确设置了"的限制项变成目标（null 表示不写）。 */
+function limitTargets(posture) {
+  const out = []
+  const keys = {}
+  if (posture.limits?.subagentMaxDepth != null) keys.maxDepth = posture.limits.subagentMaxDepth
+  if (posture.limits?.subagentMaxActive != null) keys.maxActiveSubagents = posture.limits.subagentMaxActive
+  if (Object.keys(keys).length) out.push({ row: 'subagent', keys })
+  return out
+}
+
 /** 把一段行块文本当作独立文件处理。 */
 function asLines(text) {
   return String(text).split(/\r?\n/)
@@ -115,14 +128,23 @@ function asLines(text) {
  * 生成计划（不写盘）。
  * @returns {{ rows: Array, warnings: string[], file: string }}
  */
-export function planPosture({ posture, aiScope, dshHome, profile }) {
+export function planPosture({ posture, aiScope, dshHome, profile, schema = null }) {
   const effective = effectiveBlocks({ aiScope, dshHome, profile, includeManaged: false })
   const rows = []
   const warnings = []
 
-  for (const target of targetsOf(posture)) {
+  for (const target of [...targetsOf(posture), ...limitTargets(posture)]) {
     const block = effective.get(target.row)
     if (!block) { warnings.push(`宿主配置里没有 ${target.row} 行，跳过`); continue }
+
+    // 有 schema 就按宿主真实可写键校验，避免"写了宿主不认识的键、静默不生效"
+    if (schema) {
+      const check = validateKeys(schema, target.row, target.keys)
+      if (!check.ok) {
+        warnings.push(`跳过 ${target.row}：${check.unknown.length ? `宿主不认 ${check.unknown.join(',')}` : ''}${check.invalid.length ? `取值非法 ${check.invalid.map(item => `${item.key}=${item.value}（可选 ${item.allowed.join('|')}）`).join('; ')}` : ''}`)
+        continue
+      }
+    }
 
     const beforeValues = configValues(asLines(block.text), extractBlocks(block.text).get(target.row))
     const beforeExpr = beforeValues.__expr || ''
