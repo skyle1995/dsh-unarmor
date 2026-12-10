@@ -855,6 +855,24 @@
         + '</tbody></table>')
   }
 
+  /** 自检：一条命令回答"现在能不能正常工作" */
+  async function runSelftest() {
+    $('selftestOut').innerHTML = '<div class="audit">正在自检…</div>'
+    const response = await api('engine.selftest', {})
+    const data = response.result || {}
+    if (!data.checks) { $('selftestOut').innerHTML = '<div class="audit has-error">自检失败：' + esc(data.error || response.error || '未知') + '</div>'; return }
+    const badge = status => status === 'ok' ? stateBadge('ok', '正常') : status === 'warn' ? stateBadge('warn', '注意') : stateBadge('error', '异常')
+    const s = data.summary || {}
+    $('selftestOut').innerHTML = '<div class="audit ' + (s.error ? 'has-error' : s.warn ? 'has-warn' : 'ok') + '">'
+      + '<div class="audit-head">' + (s.error ? stateBadge('error', '自检未通过') : stateBadge('ok', '自检通过'))
+      + '<span class="muted">共 ' + (s.total || 0) + ' 项 · ok ' + (s.ok || 0) + ' · warn ' + (s.warn || 0) + ' · error ' + (s.error || 0) + '</span></div></div>'
+      + wrap('<table><thead><tr><th style="width:230px">检查项</th><th style="width:80px">结果</th><th>说明</th></tr></thead><tbody>'
+        + data.checks.map(check =>
+          '<tr><td class="name">' + esc(check.name) + '</td><td class="status">' + badge(check.status) + '</td>'
+          + '<td class="wrap muted">' + esc(check.detail) + (check.hint ? '<br><span class="mono">→ ' + esc(check.hint) + '</span>' : '') + '</td></tr>').join('')
+        + '</tbody></table>')
+  }
+
   /* ── 静态按钮 ─────────────────────────────────────── */
   const bindings = {
     posturePreview: previewPosture,
@@ -864,6 +882,7 @@
     patchesRefresh: refresh,
     patchesApply: () => act('patches.apply'),
     patchesRevert: () => act('patches.revert'),
+    selftestRun: runSelftest,
     doctorRun: runDoctor,
     mcpRefresh: refresh,
     mcpAudit: runMcpAudit,

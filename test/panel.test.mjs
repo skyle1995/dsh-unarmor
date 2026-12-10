@@ -209,3 +209,10 @@ test('卸载不依赖 profile：按作用域各端一起卸', () => {
   const proto = readFileSync(new URL('../packages/core/src/protocol.mjs', import.meta.url), 'utf8')
   assert.match(proto, /name: 'plugins\.remove'[^}]*args: \{ name: \{ type: 'string' \} \}/, 'plugins.remove 不再声明 profile')
 })
+
+test('诊断页有「运行自检」，且用统一清单口径', () => {
+  assert.ok(PANEL_HTML.includes('id="selftestRun"'), '需要自检按钮')
+  assert.ok(PANEL_HTML.includes('id="selftestOut"'), '需要自检结果区')
+  assert.ok(PANEL_JS.includes("api('engine.selftest'"), '走 engine.selftest')
+  assert.ok(PANEL_JS.includes('自检通过') && PANEL_JS.includes('自检未通过'), '好坏都要有明确结论')
+})

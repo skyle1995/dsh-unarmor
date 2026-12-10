@@ -282,7 +282,10 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
 
 
 <section id="doctor">
-  <div class="row"><button class="ghost" id="doctorRun">重新体检</button></div>
+  <div class="row"><button class="act" id="selftestRun">运行自检</button>
+    <button class="ghost" id="doctorRun">重新体检</button>
+    <span class="muted">自检看「产品本身跑不跑得动」；体检看「解甲效果有没有落到位」</span></div>
+  <div id="selftestOut"></div>
   <div id="doctorOut"></div>
 </section>
 </main>

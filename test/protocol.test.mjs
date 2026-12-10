@@ -26,3 +26,9 @@ test('describeProtocol 带版本与全部 op', () => {
   assert.equal(protocol.version, 1)
   assert.equal(protocol.ops.length, OPS.length)
 })
+
+test('engine.selftest 已进协议，参数只有 write / probe', () => {
+  const op = OPS_BY_NAME.get('engine.selftest')
+  assert.ok(op, '协议里要有 engine.selftest')
+  assert.deepEqual(Object.keys(op.args).sort(), ['probe', 'write'])
+})

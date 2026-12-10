@@ -333,6 +333,27 @@ async function cmdUninstall(args) {
   return 0
 }
 
+async function cmdSelftest(args) {
+  const { runSelftest } = await import('../../core/src/ops/selftest.mjs')
+  const result = await runSelftest(
+    { dshHome: ctx.dshHome, profile: ctx.profile, env: ctx.env },
+    { write: args._.includes('--write') || args.write === true, probe: args._.includes('--probe') || args.probe === true },
+  )
+  if (args.json) { console.log(JSON.stringify(result, null, 2)); return result.ok ? 0 : 1 }
+
+  const icon = { ok: '✔', warn: '!', error: '✖' }
+  console.log(`解甲自检  ·  dshHome ${ctx.dshHome}${result.write ? '  ·  含写操作' : ''}${result.probe ? '  ·  含探活' : ''}\n`)
+  for (const check of result.checks) {
+    console.log(`${icon[check.status]} ${check.name}`)
+    console.log(`    ${check.detail}`)
+    if (check.hint) console.log(`    → ${check.hint}`)
+  }
+  const { ok, warn, error, total } = result.summary
+  console.log(`\n合计 ${total} 项：ok=${ok} warn=${warn} error=${error}`)
+  console.log(result.ok ? '结论：一切正常。' : '结论：有 error，按上面的 → 提示处理。')
+  return result.ok ? 0 : 1
+}
+
 async function cmdDoctor(args) {
   const { result, ok, error } = await sendCommand(ctx, 'engine.doctor', {})
   if (!ok) { console.log(`体检失败: ${error}`); return 1 }
@@ -439,6 +460,7 @@ function help() {
   install          初始化（写入姿态文件 + 体检），之后都在面板里操作
   repair           体检 + 自动修复（重写姿态、复核生效）
   uninstall        还原到"无 dshc 改动"状态
+  selftest [--write] [--probe] [--json]  自检：清单/作用域/各功能是否正常
   doctor [--json]  只体检不修
   serve [--port]   启动后台 + 面板（http://127.0.0.1:7788/）
   version          版本
@@ -460,6 +482,7 @@ else if (cmd === 'state') code = await cmdState(args)
 else if (cmd === 'ops') code = await cmdOps(args)
 else if (cmd === 'probe') code = await cmdProbe(args)
 else if (cmd === 'posture') code = await cmdPosture(args)
+else if (cmd === 'selftest') code = await cmdSelftest(args)
 else if (cmd === 'doctor') code = await cmdDoctor(args)
 else if (cmd === 'install') code = await cmdInstall(args)
 else if (cmd === 'repair') code = await cmdRepair(args)

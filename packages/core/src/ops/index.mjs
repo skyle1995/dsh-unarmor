@@ -9,6 +9,7 @@ import * as pluginsOps from './plugins.mjs'
 import * as skillsOps from './skills.mjs'
 import * as mcpOps from './mcp.mjs'
 import * as catalogOps from './catalog.mjs'
+import { runSelftest } from './selftest.mjs'
 import * as backupOps from './backup.mjs'
 import * as registryOps from './registry.mjs'
 import { list as listPlugins } from './plugins.mjs'
@@ -28,6 +29,10 @@ export const HANDLERS = {
   'hosts.list': ctx => ({ hosts: discoverRoots({ env: ctx.env, home: ctx.home }) }),
   'profiles.list': ctx => ({ profiles: listProfiles({ dshHome: ctx.dshHome }) }),
   'capabilities.get': () => ({ capabilities: capabilityTable() }),
+  'engine.selftest': (ctx, args = {}) => runSelftest(
+    { dshHome: ctx.dshHome, profile: ctx.profile, env: ctx.env },
+    { write: args.write === true, probe: args.probe === true },
+  ),
   'engine.doctor': (ctx, args = {}) => {
     const roots = discoverRootsForProbe({ env: ctx.env, home: ctx.home })
     return runDoctor({
