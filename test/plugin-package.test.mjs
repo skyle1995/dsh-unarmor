@@ -29,3 +29,29 @@ test('面板插件导出 name 与 apply，且不直接读宿主私有字段', as
   assert.match(source, /\/api\/state/, '场景应通过 daemon API 取数')
   assert.match(source, /useInput/, '场景应处理键盘输入')
 })
+
+test('插件安装的子进程必须带 DSH_HOME（否则会写错 profile）', async () => {
+  // 造一个假 dsh：只回显收到的 DSH_HOME 与参数，验证我们真的把它传下去了
+  const { mkdtempSync, writeFileSync, chmodSync, mkdirSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const bin = mkdtempSync(path.join(tmpdir(), 'dshc-fakebin-'))
+  const fake = path.join(bin, 'dsh')
+  writeFileSync(fake, '#!/bin/sh\necho "DSH_HOME=$DSH_HOME ARGS=$*"\n')
+  chmodSync(fake, 0o755)
+
+  const home = mkdtempSync(path.join(tmpdir(), 'dshc-home-'))
+  const dshHome = path.join(home, '.dsh')
+  mkdirSync(path.join(dshHome, 'profiles', 'web'), { recursive: true })
+  writeFileSync(path.join(dshHome, 'profiles', 'web', 'package.json'), '{"name":"p","dsh":{"profile":{"bundles":[]}}}')
+
+  const { install } = await import('../packages/core/src/ops/plugins.mjs')
+  const originalPath = process.env.PATH
+  process.env.PATH = `${bin}:${originalPath}`
+  try {
+    const result = await install({ dshHome, env: process.env }, { name: 'x', profile: 'web' })
+    assert.equal(result.ok, true)
+    assert.match(result.stdout, new RegExp(`DSH_HOME=${dshHome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), '子进程应收到传入的 DSH_HOME')
+  } finally {
+    process.env.PATH = originalPath
+  }
+})

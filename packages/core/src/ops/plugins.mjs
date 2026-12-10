@@ -119,25 +119,30 @@ export function runDshPluginAsync({ profile, args, timeout = 300000, env = proce
   })
 }
 
+/** 子进程环境：dsh 只认 $DSH_HOME，必须显式传，否则会落到调用者的默认目录。 */
+function childEnv({ dshHome, env }) {
+  return dshHome ? { ...env, DSH_HOME: dshHome } : env
+}
+
 /** 安装插件到指定 profile。 */
 export async function install({ dshHome, env }, { name, profile } = {}) {
   if (!name || !profile) return { ok: false, error: '需要 name 与 profile' }
-  const result = await runDshPluginAsync({ profile, args: ['add', name], env })
+  const result = await runDshPluginAsync({ profile, args: ['add', name], env: childEnv({ dshHome, env }) })
   const version = installedVersion({ dshHome, profile, name })
   return { ok: result.ok, name, profile, version, ...result }
 }
 
 /** 卸载插件。 */
-export async function remove({ env }, { name, profile } = {}) {
+export async function remove({ dshHome, env }, { name, profile } = {}) {
   if (!name || !profile) return { ok: false, error: '需要 name 与 profile' }
-  return { name, profile, ...(await runDshPluginAsync({ profile, args: ['remove', name], env })) }
+  return { name, profile, ...(await runDshPluginAsync({ profile, args: ['remove', name], env: childEnv({ dshHome, env }) })) }
 }
 
 /** 更新插件：重新 add 一次（拿到最新版本）。 */
 export async function update({ dshHome, env }, { name, profile } = {}) {
   if (!name || !profile) return { ok: false, error: '需要 name 与 profile' }
   const before = installedVersion({ dshHome, profile, name })
-  const result = await runDshPluginAsync({ profile, args: ['add', `${name}@latest`], env })
+  const result = await runDshPluginAsync({ profile, args: ['add', `${name}@latest`], env: childEnv({ dshHome, env }) })
   const after = installedVersion({ dshHome, profile, name })
   return { ok: result.ok, name, profile, from: before, to: after, changed: before !== after, ...result }
 }

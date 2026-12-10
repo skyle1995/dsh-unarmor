@@ -6,7 +6,7 @@
 <p>
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22.13-339933?logo=node.js&logoColor=white">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="tests" src="https://img.shields.io/badge/tests-133%20passing-success">
+  <img alt="tests" src="https://img.shields.io/badge/tests-134%20passing-success">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
@@ -25,7 +25,7 @@ packages/cli      dshc 命令（install / repair / uninstall / doctor / serve）
 plugins/dshc-tui  TUI 全屏面板（/dshc），与 Web 面板共用同一套 op
 catalog/          MCP 与技能目录（在线商店的数据源，已去密）
 scripts/          目录生成与去密（npm run catalog）
-test/             133 个用例（node --test）
+test/             134 个用例（node --test）
 ```
 
 ## 在线商店（MCP / 技能 / 插件）

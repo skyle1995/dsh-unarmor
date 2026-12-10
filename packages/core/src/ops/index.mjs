@@ -111,7 +111,7 @@ export const HANDLERS = {
   'skills.remove': (ctx, args) => skillsOps.remove({ dshHome: ctx.dshHome }, args),
 
   'plugins.install': (ctx, args) => pluginsOps.install({ dshHome: ctx.dshHome, env: ctx.env }, args),
-  'plugins.remove': (ctx, args) => pluginsOps.remove({ env: ctx.env }, args),
+  'plugins.remove': (ctx, args) => pluginsOps.remove({ dshHome: ctx.dshHome, env: ctx.env }, args),
   'plugins.update': (ctx, args) => pluginsOps.update({ dshHome: ctx.dshHome, env: ctx.env }, args),
   'plugins.verify': (ctx, args = {}) => pluginsOps.verify({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
 
