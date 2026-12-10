@@ -82,12 +82,15 @@ h4{margin:16px 0 6px;color:var(--dim);font-weight:500}
     <input id="mcpTarget" placeholder="stdio：命令 + 参数；http：URL" size="46">
     <button class="act" id="mcpAdd">添加</button>
   </div>
+  <div id="mcpEditWrap" style="display:none;border:1px solid var(--acc);border-radius:10px;padding:12px;margin:12px 0">
+    <h4 style="margin-top:0">编辑单条配置 <span class="muted" id="mcpEditName"></span></h4>
+    <p class="muted" style="margin:0 0 6px">含明文密钥，注意屏幕安全。保存会整条替换该服务器。</p>
+    <textarea id="mcpEdit" rows="12" style="width:100%;background:#12161e;border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:10px;font:12px/1.5 ui-monospace,monospace"></textarea>
+    <div class="row"><button class="act" id="mcpEditSave">保存</button><button class="ghost" id="mcpEditCancel">取消</button></div>
+  </div>
   <div id="mcpBox">…</div>
   <h4>规范校验结果</h4>
   <pre id="mcpAuditOut">（点「规范校验」查看）</pre>
-  <h4>编辑单条配置（JSON，含明文密钥，注意屏幕安全）</h4>
-  <textarea id="mcpEdit" rows="10" style="width:100%;background:#171b24;border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px;font:12px/1.5 ui-monospace,monospace"></textarea>
-  <div class="row"><button class="act" id="mcpEditSave">保存</button><button class="ghost" id="mcpEditCancel">取消</button><span class="muted" id="mcpEditName"></span></div>
 </section>
 
 <section id="skills">

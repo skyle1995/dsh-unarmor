@@ -205,9 +205,13 @@
 
   async function openMcpEditor(name) {
     const result = await api('mcp.get', { name })
-    if (!result.ok) return toast(result.error || '读取失败')
+    if (!result.ok) return toast((result.result && result.result.error) || result.error || '读取失败')
     $('mcpEdit').value = JSON.stringify(result.result.server, null, 2)
-    $('mcpEditName').textContent = '正在编辑：' + name
+    $('mcpEditName').textContent = name
+    $('mcpEditWrap').style.display = 'block'
+    $('mcpEditWrap').scrollIntoView({ block: 'center', behavior: 'smooth' })
+    $('mcpEdit').focus()
+    toast('已载入「' + name + '」到上方编辑器，改完点保存')
   }
 
   $('mcpEditSave').addEventListener('click', async () => {
@@ -217,6 +221,7 @@
     try { server = JSON.parse(raw) } catch (error) { return toast('JSON 解析失败：' + error.message) }
     const result = await api('mcp.add', { server })      // add 同名即整条替换
     toast(result.ok ? ('已保存 ' + (server.serverName || '')) : ((result.result && result.result.error) || result.error || '失败'))
+    if (result.ok) $('mcpEditWrap').style.display = 'none'
     await refresh()
     await runMcpAudit()
   })
@@ -315,7 +320,7 @@
     mcpAudit: runMcpAudit,
     mcpFixDry: () => runMcpFix(false),
     mcpFixApply: () => runMcpFix(true),
-    mcpEditCancel: () => { $('mcpEdit').value = ''; $('mcpEditName').textContent = '' },
+    mcpEditCancel: () => { $('mcpEdit').value = ''; $('mcpEditName').textContent = ''; $('mcpEditWrap').style.display = 'none' },
     patchesRefresh: refresh,
   }
   Object.keys(bindings).forEach(id => {
