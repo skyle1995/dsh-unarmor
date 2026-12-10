@@ -834,8 +834,8 @@
 
     /* 插件（跟随当前 profile） */
     $('pluginsBox').innerHTML =
-      '<p class="hint">插件在每个端各有独立的 node_modules，所以「安装」会一次装到两端；'
-      + '作用域只决定它在该端是否参与加载。</p>'
+      '<p class="hint">装载=实际装在哪几端（每个端各有独立 node_modules）；作用域是插件自己声明的适用范围，'
+      + '「安装」只装到声明的那几端，卸载则各端一起卸。</p>'
       + wrap('<table><thead><tr><th style="width:280px">插件</th><th style="width:110px">版本</th>'
         + '<th style="width:96px">装载</th><th style="width:84px">作用域</th><th style="width:180px" class="ops">操作</th></tr></thead><tbody>'
         + pluginRows.map(row =>
