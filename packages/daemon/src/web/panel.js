@@ -946,9 +946,9 @@
         : stateBadge('ok', '活跃')
     const locked = row.locked ? ' ' + stateBadge('info', '使用中') : ''
     const risky = hostsBusy ? ' risky' : ''
-    const move = row.archived
+    const move = (row.archived || row.trash)
       ? '<button class="ghost' + risky + '" data-op="sess.restore" data-id="' + esc(row.id) + '">激活</button> '
-      : '<button class="ghost' + risky + '" data-op="sess.archive" data-id="' + esc(row.id) + '"' + (row.trash ? ' disabled' : '') + '>归档</button> '
+      : '<button class="ghost' + risky + '" data-op="sess.archive" data-id="' + esc(row.id) + '">归档</button> '
     return '<tr><td><input type="checkbox" data-op="sess.pick" data-id="' + esc(row.id) + '"' + (picked.has(row.id) ? ' checked' : '') + '></td>'
       + '<td class="name">' + esc(row.title || '(无标题)') + locked + '</td>'
       + '<td class="status">' + state + '</td>'
@@ -1078,51 +1078,40 @@
     }
   }
 
-  /** 单条归档/激活/删除 */
+  /** 单条归档/激活/删除：只弹一次确认，风险与后果写在同一张框里 */
   async function sessionAction(op, id, message, confirmText) {
-    // 宿主在跑：先说清风险，让用户自己决定（而不是按钮点了没反应）
-    let force = false
-    if (hostsBusy) {
-      const go = await confirmDanger({
-        title: 'dsh 正在运行',
-        message: '会话仓归正在运行的 dsh 管，此时移动文件**可能被它清掉**。'
-          + '最稳的做法：先关掉 dsh（TUI / Web）再操作。真要现在做，点下面的按钮，会尽量安全地移走。',
-        confirmText: '我已知晓，仍要执行',
-      })
-      if (!go) return
-      force = true
-    }
-    if (message) {
-      const yes = await confirmDanger({ title: confirmText, message, confirmText: '确认' })
-      if (!yes) return
-    }
+    const force = hostsBusy
+    const risk = hostsBusy ? '⚠ dsh 正在运行：会话仓归它管，此时移动文件可能被清掉，最好先关掉 dsh。\n\n' : ''
+    const yes = await confirmDanger({
+      title: confirmText || '确认操作',
+      message: risk + (message || ''),
+      confirmText: hostsBusy ? '我已知晓，仍要执行' : '确认',
+    })
+    if (!yes) return
+    toast('正在执行…')
     const response = await api(op, { id, force })
     const verdict = outcome(response)
-    toast(verdict.ok ? '完成' : ('失败：' + verdict.message))
+    const done = { '归档会话': '已归档', '激活会话': '已激活', '删除会话': '已移入回收站' }[confirmText] || (confirmText || '完成')
+    toast(verdict.ok ? done : ('失败：' + verdict.message))
     await renderSessions()
   }
 
-  /** 批量：激活 / 归档 / 删除 */
+  /** 批量：激活 / 归档 / 删除 —— 一次确认 */
   async function sessionBatch(action, confirmText, message) {
     const list = sessionCache.filter(row => picked.has(row.id))
-    const targets = list.filter(row => (action === 'restore' ? row.archived : action === 'archive' ? isActive(row) : true))
-    if (!targets.length) return toast(action === 'restore' ? '选中的里没有已归档的' : action === 'archive' ? '选中的里没有活跃会话' : '先勾选会话')
-    let force = false
-    if (hostsBusy) {
-      const go = await confirmDanger({
-        title: 'dsh 正在运行',
-        message: '会话仓归正在运行的 dsh 管，此时移动文件**可能被它清掉**（共 ' + targets.length + ' 条）。'
-          + '建议先关掉 dsh 再操作。',
-        confirmText: '我已知晓，仍要执行',
-      })
-      if (!go) return
-      force = true
+    const targets = list.filter(row => (action === 'restore' ? (row.archived || row.trash) : action === 'archive' ? isActive(row) : true))
+    if (!targets.length) {
+      return toast(action === 'restore' ? '选中的里没有可激活的' : action === 'archive' ? '选中的里没有活跃会话' : '先勾选会话')
     }
-    if (message) {
-      const yes = await confirmDanger({ title: confirmText, message: message + '（共 ' + targets.length + ' 条）', confirmText: '确认' })
-      if (!yes) return
-    }
-    const response = await api('sessions.batch', { action, ids: targets.map(row => row.id), force })
+    const risk = hostsBusy ? '⚠ dsh 正在运行：此时移动文件可能被清掉，最好先关掉 dsh。\n\n' : ''
+    const yes = await confirmDanger({
+      title: confirmText || '确认操作',
+      message: risk + (message || '') + '（共 ' + targets.length + ' 条）',
+      confirmText: hostsBusy ? '我已知晓，仍要执行' : '确认',
+    })
+    if (!yes) return
+    toast('正在执行…')
+    const response = await api('sessions.batch', { action, ids: targets.map(row => row.id), force: hostsBusy })
     const data = response.result || {}
     if (data.failed?.length) {
       toast('部分失败：' + data.failed.slice(0, 2).map(item => item.error).join('；'))
@@ -1293,14 +1282,14 @@
     patchesApply: () => act('patches.apply'),
     patchesRevert: () => act('patches.revert'),
     selftestRun: runSelftest,
-    sessionRefresh: renderSessions,
+    sessionRefresh: async () => { toast('正在刷新…'); await renderSessions(); toast('已刷新 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })) },
     sessionBatchRestore: () => sessionBatch('restore', '', ''),
     sessionBatchArchive: () => sessionBatch('archive', '归档选中', '这些会话会被归档，dsh 里看不到，随时可激活。'),
     sessionBatchRemove: () => sessionBatch('remove', '删除选中', '会话会移入回收站，dsh 里不再显示。'),
     sessionBatchClear: () => { picked.clear(); paintSessions(); updatePickedCount() },
     sessionAll: () => toggleAll(),
     selftestRun: runSelftest,
-    sessionRefresh: renderSessions,
+    sessionRefresh: async () => { toast('正在刷新…'); await renderSessions(); toast('已刷新 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })) },
     sessionBatchArchive: () => sessionBatch('archive', [...picked].filter(id => sessionCache.find(row => row.id === id && !row.archived)), '批量归档', '归档后 dsh 里看不到，随时可还原。'),
     sessionBatchRestore: () => sessionBatch('restore', [...picked].filter(id => sessionCache.find(row => row.id === id && row.archived)), '', ''),
     sessionBatchRemove: () => sessionBatch('remove', [...picked].filter(id => sessionCache.find(row => row.id === id && !row.archived)), '批量删除', '会真删这些会话（目录 + 标题缓存），无法恢复。'),

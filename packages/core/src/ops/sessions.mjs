@@ -244,7 +244,12 @@ export function list({ dshHome } = {}) {
 
   walk(sessionsRoot({ dshHome }), false)
   walk(archiveRoot({ dshHome }), 'archived')
-  walk(trashRoot({ dshHome }), 'trash')
+  // 回收站结构是 <时间戳>/<原目录>/<会话>，比别的多一层
+  const trash = trashRoot({ dshHome })
+  if (existsSync(trash)) {
+    // 每个时间戳目录里就是"原项目目录"，正好是 walk 期望的结构
+    for (const stamp of readdirSync(trash)) walk(path.join(trash, stamp), 'trash')
+  }
   rows.sort((a, b) => (b.lastPromptAt || b.updatedAt) - (a.lastPromptAt || a.updatedAt))
   return {
     total: rows.length,
@@ -310,9 +315,12 @@ export function restore({ dshHome, env = process.env } = {}, { id, force = false
   if (!gate.ok) return { ok: false, error: gate.error }
   const row = locate({ dshHome, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
-  if (!row.archived) return { ok: false, error: '这个会话不在归档里' }
+  if (!row.archived && !row.trash) return { ok: false, error: '这个会话既不在归档里也不在回收站' }
   const from = row.dir
-  const to = path.join(sessionsRoot({ dshHome }), path.basename(path.dirname(from)), path.basename(from))
+  // 归档：<root>/<slug>/<session>；回收站：<root>/<stamp>/<slug>/<session>
+  // 两种布局的上一层都是 <slug>：归档 <root>/<slug>/<session>、回收站 <root>/<stamp>/<slug>/<session>
+  const slug = path.basename(path.dirname(from))
+  const to = path.join(sessionsRoot({ dshHome }), slug, path.basename(from))
   if (existsSync(to)) return { ok: false, error: `目标位置已有同名会话：${to}` }
   mkdirSync(path.dirname(to), { recursive: true })
   try { renameSync(from, to) } catch (error) { return { ok: false, error: `移动失败：${error?.message || error}` } }
