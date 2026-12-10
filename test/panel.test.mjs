@@ -222,5 +222,14 @@ test('诊断页有演练区（取题 + 贴回复判定）', () => {
   assert.ok(PANEL_HTML.includes('id="liveReply"'), '需要回复输入框')
   assert.ok(PANEL_HTML.includes('id="liveJudge"'), '需要判定按钮')
   assert.ok(PANEL_JS.includes("api('engine.livecheck'"), '走 engine.livecheck')
-  assert.ok(PANEL_JS.includes("tab === 'doctor') loadProbes()"), '进诊断页自动取题')
+  assert.ok(/tab === 'doctor'\).*loadProbes\(\)/.test(PANEL_JS), '进诊断页自动取题')
+})
+
+test('演练能配模型路由（profile + key，不回显）', () => {
+  assert.ok(PANEL_HTML.includes('id="liveProfile"'), '要能选 profile')
+  assert.ok(PANEL_HTML.includes('id="liveKey"'), '要能填 key')
+  assert.ok(PANEL_HTML.includes('type="password"'), 'key 输入要遮起来')
+  assert.ok(PANEL_JS.includes("api('engine.livecheckConfig')"), '读配置')
+  assert.ok(PANEL_JS.includes("api('engine.livecheckConfigSet'"), '写配置')
+  assert.ok(PANEL_JS.includes("已存 key"), '只显示有没有 key，不回显')
 })

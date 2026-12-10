@@ -291,8 +291,16 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
   <div id="liveProbes"></div>
   <div class="row"><textarea id="liveReply" rows="4" placeholder="把 dsh 的回复整段贴在这里"></textarea></div>
   <div class="row"><button class="ghost" id="liveJudge">判定这条回复</button>
-    <button class="ghost" id="liveAuto">自动跑一轮（需要模型路由）</button>
+    <button class="ghost" id="liveAuto">自动跑一轮</button>
     <span class="muted" id="liveOut"></span></div>
+  <div class="row">
+    <span class="muted">自动模式用</span>
+    <select id="liveProfile"><option value="headless">headless</option><option value="dsh-tui">dsh-tui</option><option value="web">web</option></select>
+    <input id="liveKey" type="password" placeholder="模型 API Key（只存本机，不回显）" size="42">
+    <button class="ghost" id="liveSave">保存</button>
+    <button class="ghost" id="liveClear">清除 Key</button>
+    <span class="muted" id="liveCfg"></span>
+  </div>
   <div id="doctorOut"></div>
 </section>
 </main>

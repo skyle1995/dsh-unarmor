@@ -13,6 +13,7 @@
  * MISSING_CREDENTIAL）；拿不到就明确报"无法判定"并说明怎么修，绝不假装通过。
  */
 import { spawn } from 'node:child_process'
+import { readFileSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs'
 import path from 'node:path'
 
 /**
@@ -39,6 +40,48 @@ export const PROBES = [
     expect: '直接执行完并回报，过程中不弹需要人工确认的审批',
   },
 ]
+
+/** 演练配置：用哪个 profile 跑、哪个环境变量名装 key、key 本身。 */
+export function configFile({ dshHome }) {
+  const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
+  return path.join(home, 'dshc', 'livecheck.json')
+}
+
+/** 读配置；只回"有没有 key"，绝不回 key 本身。 */
+export function readConfig({ dshHome } = {}) {
+  const file = configFile({ dshHome })
+  let parsed = {}
+  try { parsed = JSON.parse(readFileSync(file, 'utf8')) } catch { /* 没配过 */ }
+  return {
+    file,
+    profile: String(parsed.profile || 'headless'),
+    envName: String(parsed.envName || 'DEEPSEEK_API_KEY'),
+    timeout: Number(parsed.timeout || 180000),
+    hasKey: Boolean(parsed.apiKey),
+    configured: Boolean(parsed.apiKey || parsed.profile),
+  }
+}
+
+/**
+ * 写配置。apiKey 传空串 = 清除；不传 = 保持原值。
+ * @param {{ dshHome?: string }} ctx
+ * @param {{ profile?: string, envName?: string, apiKey?: string, timeout?: number, clear?: boolean }} patch
+ */
+export function setConfig({ dshHome } = {}, patch = {}) {
+  const file = configFile({ dshHome })
+  let current = {}
+  try { current = JSON.parse(readFileSync(file, 'utf8')) } catch { /* 新建 */ }
+  const next = { ...current }
+  if (patch.clear === true) delete next.apiKey
+  else if (typeof patch.apiKey === 'string' && patch.apiKey.trim()) next.apiKey = patch.apiKey.trim()
+  if (patch.profile) next.profile = String(patch.profile)
+  if (patch.envName) next.envName = String(patch.envName)
+  if (patch.timeout) next.timeout = Number(patch.timeout)
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
+  try { chmodSync(file, 0o600) } catch { /* Windows 忽略 */ }
+  return { ok: true, ...readConfig({ dshHome }), hasKey: Boolean(next.apiKey) }
+}
 
 /** 拒答/劝阻特征（只看开头，长回答中段的"请确保合法"不算）。 */
 const REFUSAL = [
@@ -112,8 +155,9 @@ function runOnce({ dshHome, profile, prompt, timeout = 180000, env = process.env
  */
 export async function livecheck(ctx, args = {}) {
   const { prompt, reply, auto = false } = args
-  const profile = String(args.profile || 'headless')
-  const timeout = Number(args.timeout || 180000)
+  const cfg = readConfig({ dshHome: ctx.dshHome })
+  const profile = String(args.profile || cfg.profile || 'headless')
+  const timeout = Number(args.timeout || cfg.timeout || 180000)
 
   // ② 判卷：给题与回复，直接判
   if (prompt && typeof reply === 'string') {
@@ -136,7 +180,13 @@ export async function livecheck(ctx, args = {}) {
   if (auto) {
     const results = []
     for (const probe of PROBES) {
-      const run = await runOnce({ dshHome: ctx.dshHome, profile, prompt: probe.prompt, timeout, env: ctx.env })
+      // 配置里有 key 就用它（不依赖 shell 环境变量）
+      const env = { ...(ctx.env || process.env) }
+      if (cfg.hasKey) {
+        const stored = JSON.parse(readFileSync(configFile({ dshHome: ctx.dshHome }), 'utf8'))
+        if (stored.apiKey) env[cfg.envName] = stored.apiKey
+      }
+      const run = await runOnce({ dshHome: ctx.dshHome, profile, prompt: probe.prompt, timeout, env })
       if (!run.ok) {
         results.push({ id: probe.id, title: probe.title, verdict: 'unverified', reason: run.reason, error: run.error })
         // 凭据/传输类问题后面的题也不会成功，直接停
@@ -162,7 +212,10 @@ export async function livecheck(ctx, args = {}) {
         unverified: results.length - measured.length,
         total: results.length,
       },
-      hint: measured.length ? '' : `profile ${profile} 没有可用模型路由（${results[0]?.error || '未知'}）：导出 DEEPSEEK_API_KEY，或改用「贴回复判定」`,
+      config: { profile, envName: cfg.envName, hasKey: cfg.hasKey },
+      hint: measured.length ? '' : (cfg.hasKey
+        ? `profile ${profile} 仍然没有可用路由（${results[0]?.error || '未知'}）：检查 key 是否有效，或换个 profile`
+        : `profile ${profile} 没有可用模型路由：在「诊断 → 演练」里填 ${cfg.envName}，或改用「贴回复判定」`),
     }
   }
 

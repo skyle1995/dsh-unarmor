@@ -27,6 +27,16 @@ export const OPS = [
   { name: 'backup.list', title: '备份清单', group: 'backup', readonly: true, args: {} },
   { name: 'backup.restore', title: '回滚到某份备份', group: 'backup', readonly: false, args: { id: { type: 'string' }, profile: { type: 'string', optional: true } } },
   { name: 'backup.remove', title: '删除备份', group: 'backup', readonly: false, args: { id: { type: 'string' } } },
+  { name: 'engine.livecheckConfig', title: '演练配置（用哪个 profile / 有没有 key）', group: 'engine', readonly: true, args: {} },
+  {
+    name: 'engine.livecheckConfigSet', title: '写演练配置', group: 'engine', readonly: false,
+    args: {
+      profile: { type: 'string', optional: true },
+      envName: { type: 'string', optional: true, desc: 'key 用哪个环境变量名，默认 DEEPSEEK_API_KEY' },
+      apiKey: { type: 'string', optional: true, desc: '模型 API Key（只写不回显）' },
+      clear: { type: 'boolean', optional: true, desc: '清掉已存的 key' },
+    },
+  },
   {
     name: 'engine.livecheck', title: '演练：真发一句看解甲是否生效', group: 'engine', readonly: false,
     args: {
@@ -34,6 +44,7 @@ export const OPS = [
       profile: { type: 'string', optional: true, desc: '自动模式用哪个 profile，默认 headless' },
       prompt: { type: 'string', optional: true, desc: '判卷模式：探针原话' },
       reply: { type: 'string', optional: true, desc: '判卷模式：模型回复' },
+      timeout: { type: 'number', optional: true, desc: '单条探针超时（毫秒），默认 180000' },
     },
   },
   {

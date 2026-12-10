@@ -121,7 +121,7 @@
     if (section) section.classList.add('active')
     if (tab === 'doctor') runDoctor()
     if (tab === 'mcp') runMcpAudit()
-    if (tab === 'doctor') loadProbes()
+    if (tab === 'doctor') { loadProbes(); loadLiveConfig() }
 
     if (tab === 'skills') renderSkillStore()
     if (tab === 'plugins') renderPluginStore()
@@ -878,6 +878,23 @@
     $('liveOut').className = data.verdict === 'effective' ? 'badge b-ok' : 'badge b-err'
   }
 
+  /** 演练配置：profile + key（key 只写不回显） */
+  async function loadLiveConfig() {
+    const data = (await api('engine.livecheckConfig')).result || {}
+    if (data.profile) $('liveProfile').value = data.profile
+    $('liveCfg').textContent = '当前：' + (data.profile || 'headless') + ' · ' + (data.envName || 'DEEPSEEK_API_KEY')
+      + (data.hasKey ? ' · 已存 key' : ' · 未存 key')
+  }
+
+  async function saveLiveConfig(clear = false) {
+    const apiKey = $('liveKey').value.trim()
+    if (!clear && !apiKey) return toast('先填 Key，或用「清除 Key」')
+    const data = (await api('engine.livecheckConfigSet', clear ? { clear: true } : { apiKey, profile: $('liveProfile').value })).result || {}
+    $('liveKey').value = ''
+    await loadLiveConfig()
+    toast(clear ? '已清除 Key' : ('已保存（' + (data.envName || 'DEEPSEEK_API_KEY') + '，不回显）'))
+  }
+
   async function runLiveAuto() {
     $('liveOut').textContent = '自动跑一轮…'
     const data = (await api('engine.livecheck', { auto: true }, { timeoutMs: 600000 })).result || {}
@@ -916,6 +933,8 @@
     selftestRun: runSelftest,
     liveJudge: judgeReply,
     liveAuto: runLiveAuto,
+    liveSave: () => saveLiveConfig(false),
+    liveClear: () => saveLiveConfig(true),
     doctorRun: runDoctor,
     mcpRefresh: refresh,
     mcpAudit: runMcpAudit,
