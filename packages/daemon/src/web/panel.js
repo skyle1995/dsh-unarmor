@@ -889,7 +889,10 @@
   async function saveLiveConfig(clear = false) {
     const apiKey = $('liveKey').value.trim()
     if (!clear && !apiKey) return toast('先填 Key，或用「清除 Key」')
-    const data = (await api('engine.livecheckConfigSet', clear ? { clear: true } : { apiKey, profile: $('liveProfile').value })).result || {}
+    const payload = { profile: $('liveProfile').value }
+    if (clear) payload.clear = true
+    else payload.apiKey = apiKey
+    const data = (await api('engine.livecheckConfigSet', payload)).result || {}
     $('liveKey').value = ''
     await loadLiveConfig()
     toast(clear ? '已清除 Key' : ('已保存（' + (data.envName || 'DEEPSEEK_API_KEY') + '，不回显）'))
