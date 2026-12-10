@@ -94,6 +94,12 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
 #toast{position:fixed;right:20px;bottom:20px;max-width:480px;padding:13px 17px;border-radius:12px;
   background:#182031;border:1px solid var(--acc);box-shadow:0 12px 32px rgba(0,0,0,.45);
   display:none;white-space:pre-wrap;font-size:13px;z-index:50}
+/* 页内分组（已安装 / 在线商店） */
+.seg{display:inline-flex;gap:4px;padding:4px;background:var(--panel);border:1px solid var(--line2);border-radius:12px;margin-bottom:14px}
+.seg button{background:transparent;border:none;color:var(--dim);padding:6px 16px;border-radius:9px;cursor:pointer;font-size:13px}
+.seg button.on{background:var(--acc2);color:#fff;border:1px solid var(--acc)}
+.view{display:none}.view.on{display:block}
+
 /* 作用域开关（开=绿色实心，关=灰虚线，一眼分辨） */
 .scope-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;
   border:1px solid var(--line2);background:transparent;color:var(--dim);font-size:12px;cursor:pointer;
@@ -137,17 +143,22 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
   <button data-tab="capability">解甲效果</button>
   <button data-tab="posture">姿态设置</button>
   <button data-tab="mcp">MCP</button>
-  <button data-tab="mcpstore">MCP 商店</button>
   <button data-tab="skills">技能</button>
-  <button data-tab="skillstore">技能商店</button>
-  <button data-tab="patches">补丁</button>
   <button data-tab="plugins">插件</button>
-  <button data-tab="pluginstore">插件商店</button>
   <button data-tab="doctor">诊断</button>
 </nav>
 <main>
 <section id="overview" class="active"><div id="overviewBox">…</div></section>
-<section id="capability"><div id="capBox">…</div></section>
+<section id="capability">
+  <div id="capBox">…</div>
+  <h4 style="margin-top:26px">L4 补丁引擎（配置改不动时的兜底）</h4>
+  <div class="row">
+    <button class="ghost" id="patchesRefresh">刷新</button>
+    <button class="act" id="patchesApply">应用补丁</button>
+    <button class="ghost" id="patchesRevert">还原补丁</button>
+  </div>
+  <div id="patchesBox">…</div>
+</section>
 
 <section id="posture">
   <div class="fieldset">
@@ -173,85 +184,108 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
 </section>
 
 <section id="mcp">
-  <div class="row">
-    <button class="ghost" id="mcpRefresh">刷新</button>
-    <button class="ghost" id="mcpAudit">规范校验</button>
-    <button class="ghost" id="mcpFixDry" style="display:none">修正（试运行）</button>
-    <button class="act" id="mcpFixApply" style="display:none">修正并写入</button>
-    <span class="muted" id="mcpSummary"></span>
+  <div class="seg">
+    <button data-view="mcp" data-mode="installed" class="on">已安装</button>
+    <button data-view="mcp" data-mode="store">在线商店</button>
   </div>
-  <div class="row">
-    <input id="mcpName" placeholder="名称（小写+中划）" size="18">
-    <select id="mcpTransport"><option value="stdio">stdio</option><option value="streamable-http">streamable-http</option></select>
-    <input id="mcpTarget" placeholder="stdio：命令 + 参数；http：URL" size="48">
-    <button class="act" id="mcpAdd">添加</button>
+
+  <div id="mcp-installed" class="view on">
+    <div class="row">
+      <button class="ghost" id="mcpRefresh">刷新</button>
+      <button class="ghost" id="mcpAudit">规范校验</button>
+      <button class="ghost" id="mcpProbeAll">全部探活</button>
+      <button class="ghost" id="mcpFixDry" style="display:none">修正（试运行）</button>
+      <button class="act" id="mcpFixApply" style="display:none">修正并写入</button>
+      <span class="muted" id="mcpSummary"></span>
+    </div>
+    <div class="row">
+      <input id="mcpName" placeholder="名称（小写+中划）" size="18">
+      <select id="mcpTransport"><option value="stdio">stdio</option><option value="streamable-http">streamable-http</option></select>
+      <input id="mcpTarget" placeholder="stdio：命令 + 参数；http：URL" size="48">
+      <button class="act" id="mcpAdd">添加</button>
+    </div>
+    <div id="mcpAuditOut" class="audit">正在校验…</div>
+    <div id="mcpBox">…</div>
   </div>
-  <div id="mcpAuditOut" class="audit">正在校验…</div>
-  <div id="mcpBox">…</div>
+
+  <div id="mcp-store" class="view">
+    <div class="row">
+      <select id="storeCategory"><option value="">全部分类</option></select>
+      <input id="storeFilter" placeholder="按名称 / 用途过滤" size="32">
+      <button class="ghost" id="storeReload">刷新</button>
+      <button class="ghost" id="storeUpdate">更新目录（在线）</button>
+      <span class="muted" id="storeSummary"></span>
+    </div>
+    <div id="storeBox">…</div>
+  </div>
 </section>
 
-<section id="mcpstore">
-  <div class="row">
-    <select id="storeCategory"><option value="">全部分类</option></select>
-    <input id="storeFilter" placeholder="按名称 / 用途过滤" size="32">
-    <button class="ghost" id="storeReload">刷新</button>
-    <button class="ghost" id="storeUpdate">更新目录（在线）</button>
-    <span class="muted" id="storeSummary"></span>
-  </div>
-  <div id="storeBox">…</div>
-</section>
 
-<section id="skillstore">
-  <div class="row">
-    <input id="skillFilter" placeholder="按名称 / 说明过滤" size="32">
-    <button class="ghost" id="skillStoreReload">刷新</button>
-    <button class="ghost" id="skillStoreUpdate">更新目录（在线）</button>
-    <span class="muted" id="skillStoreSummary"></span>
-  </div>
-  <div class="row">
-    <label>技能源仓库</label>
-    <input id="skillsRepo" placeholder="git 地址，如 https://github.com/you/my-skills.git" size="58">
-    <button class="ghost" id="skillsRepoSave">保存</button>
-    <button class="ghost" id="skillsRepoSync">同步源仓库</button>
-  </div>
-  <p class="hint" id="storeSourceLine"></p>
-  <div id="skillStoreBox">…</div>
-</section>
+
+
 
 <section id="skills">
-  <div class="row"><input id="skillPath" placeholder="本地技能目录路径（链接进共享技能目录）" size="56">
-    <button class="act" id="skillInstall">安装</button></div>
-  <div class="row">
-    <select id="skillState"><option value="all">全部</option><option value="on">只看启用</option><option value="off">只看停用</option></select>
-    <input id="skillQuery" placeholder="按名称 / 说明过滤" size="28">
-    <button class="ghost" id="skillRefresh">刷新</button>
-    <span class="muted" id="skillSummary"></span>
+  <div class="seg">
+    <button data-view="skills" data-mode="installed" class="on">已安装</button>
+    <button data-view="skills" data-mode="store">在线商店</button>
   </div>
-  <div id="skillsBox">…</div>
+
+  <div id="skills-installed" class="view on">
+    <div class="row"><input id="skillPath" placeholder="本地技能目录路径（链接进共享技能目录）" size="52">
+      <button class="act" id="skillInstall">安装</button></div>
+    <div class="row">
+      <select id="skillState"><option value="all">全部</option><option value="on">只看启用</option><option value="off">只看停用</option></select>
+      <input id="skillQuery" placeholder="按名称 / 说明过滤" size="28">
+      <button class="ghost" id="skillRefresh">刷新</button>
+      <span class="muted" id="skillSummary"></span>
+    </div>
+    <div id="skillsBox">…</div>
+  </div>
+
+  <div id="skills-store" class="view">
+    <div class="row">
+      <input id="skillFilter" placeholder="按名称 / 说明过滤" size="32">
+      <button class="ghost" id="skillStoreReload">刷新</button>
+      <button class="ghost" id="skillStoreUpdate">更新目录（在线）</button>
+      <span class="muted" id="skillStoreSummary"></span>
+    </div>
+    <div class="row">
+      <label>技能源仓库</label>
+      <input id="skillsRepo" placeholder="git 地址（默认商店仓）" size="58">
+      <button class="ghost" id="skillsRepoSave">保存</button>
+      <button class="ghost" id="skillsRepoSync">同步源仓库</button>
+    </div>
+    <p class="hint" id="storeSourceLine"></p>
+    <div id="skillStoreBox">…</div>
+  </div>
 </section>
 
-<section id="patches">
-  <div class="row"><button class="ghost" id="patchesRefresh">刷新</button>
-    <button class="act" id="patchesApply">应用补丁</button>
-    <button class="ghost" id="patchesRevert">还原补丁</button></div>
-  <div id="patchesBox">…</div>
-</section>
+
 
 <section id="plugins">
-  <div class="row"><input id="pluginName" placeholder="包名，如 @local/dsh-quota" size="42">
-    <button class="act" id="pluginInstall">安装</button></div>
-  <div id="pluginsBox">…</div>
+  <div class="seg">
+    <button data-view="plugins" data-mode="installed" class="on">已安装</button>
+    <button data-view="plugins" data-mode="store">在线商店</button>
+  </div>
+
+  <div id="plugins-installed" class="view on">
+    <div class="row"><input id="pluginName" placeholder="包名 / git 地址" size="48">
+      <button class="act" id="pluginInstall">安装</button></div>
+    <div id="pluginsBox">…</div>
+  </div>
+
+  <div id="plugins-store" class="view">
+    <div class="row">
+      <button class="ghost" id="pluginStoreReload">刷新</button>
+      <button class="ghost" id="pluginStoreUpdate">更新目录（在线）</button>
+      <span class="muted" id="pluginStoreSummary"></span>
+    </div>
+    <p class="hint">插件在每个端各有独立的 node_modules，点「安装」会<b>一次装到两端</b>（源是商店仓的 git 路径）；作用域只决定该端是否加载它。</p>
+    <div id="pluginStoreBox">…</div>
+  </div>
 </section>
 
-<section id="pluginstore">
-  <div class="row">
-    <button class="ghost" id="pluginStoreReload">刷新</button>
-    <button class="ghost" id="pluginStoreUpdate">更新目录（在线）</button>
-    <span class="muted" id="pluginStoreSummary"></span>
-  </div>
-  <p class="hint">插件在每个端各有独立的 node_modules，点「安装」会<b>一次装到两端</b>；作用域只决定该端是否加载它，随时可改。</p>
-  <div id="pluginStoreBox">…</div>
-</section>
+
 
 <section id="doctor">
   <div class="row"><button class="ghost" id="doctorRun">重新体检</button></div>

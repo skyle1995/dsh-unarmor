@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "generatedFrom": "/mnt/d/Projects/Nodejs/dsh-controller-tui/mcp/index.json",
-  "generatedAt": "2026-12-10T20:15:41.201Z",
+  "generatedFrom": "catalog/mcp.json（商店仓）",
+  "generatedAt": "2026-12-10T20:58:43.109Z",
   "servers": [
     {
       "name": "filesystem",
       "category": "data",
       "transport": "stdio",
-      "purpose": "在指定目录内读写文件，只能访问白名单目录（D:\\Works、C:\\Users\\Administrator）",
+      "purpose": "在指定目录内读写文件，只能访问白名单目录（D:\\Works、${HOME}）",
       "deps": "npx @modelcontextprotocol/server-filesystem",
       "creds": "无",
       "note": "",
@@ -21,7 +21,7 @@
           "-y",
           "@modelcontextprotocol/server-filesystem",
           "D:\\Works",
-          "C:\\Users\\Administrator"
+          "${HOME}"
         ]
       }
     },
@@ -94,7 +94,7 @@
           "Ubuntu-24.04",
           "--",
           "bash",
-          "/home/agent/.config/dbhub/run.sh"
+          "${HOME}"
         ]
       }
     },
@@ -103,7 +103,7 @@
       "category": "browser",
       "transport": "streamable-http",
       "purpose": "比特浏览器本地 API：窗口、指纹、代理、分组管理",
-      "deps": "本地服务 127.0.0.1:54345",
+      "deps": "本地服务 <主机>:54345",
       "creds": "x-api-key",
       "note": "",
       "config": {
@@ -209,10 +209,10 @@
         "command": "mcp-quiet",
         "args": [
           "zerotier",
-          "/home/agent/.local/bin/zerotier-mcp"
+          "${HOME}"
         ],
         "env": {
-          "ZT_MCP_CONFIG": "/home/agent/.dsh/zerotier-mcp.json"
+          "ZT_MCP_CONFIG": "${HOME}"
         }
       }
     },
@@ -232,7 +232,7 @@
           "-d",
           "Ubuntu-24.04",
           "--",
-          "/home/agent/.local/bin/bwh",
+          "${HOME}",
           "mcp",
           "serve"
         ],
@@ -255,7 +255,7 @@
         "args": [
           "mcp-server-motherduck",
           "--db-path",
-          "C:\\Users\\Administrator\\.duckdb\\mcp.duckdb"
+          "${HOME}"
         ]
       }
     },
@@ -284,7 +284,7 @@
       "transport": "streamable-http",
       "purpose": "GitHub 仓库、Issue、PR、代码搜索（Copilot MCP 端点）",
       "deps": "远端 URL",
-      "creds": "Bearer gho_ token",
+      "creds": "Bearer <凭据> token",
       "note": "",
       "config": {
         "serverName": "github",
@@ -312,7 +312,7 @@
           "-d",
           "Ubuntu-24.04",
           "--",
-          "/home/agent/.local/bin/op-mcp-run",
+          "${HOME}",
           "personal"
         ]
       }
@@ -333,7 +333,7 @@
           "-d",
           "Ubuntu-24.04",
           "--",
-          "/home/agent/.local/bin/op-mcp-run",
+          "${HOME}",
           "team"
         ]
       }
@@ -354,7 +354,7 @@
           "-d",
           "Ubuntu-24.04",
           "--",
-          "/home/agent/.local/bin/uv",
+          "${HOME}",
           "run",
           "mcp-proxy-for-aws==1.8.0",
           "https://aws-mcp.us-east-1.api.aws/mcp",
@@ -384,7 +384,7 @@
           "-d",
           "Ubuntu-24.04",
           "--",
-          "/home/agent/.local/bin/adspower-mcp-run"
+          "${HOME}"
         ]
       }
     },
@@ -641,7 +641,7 @@
       "category": "逆向 / 安全",
       "transport": "stdio",
       "purpose": "Ghidra 逆向：反编译 / 自动重命名 / 交叉引用（需 Ghidra 12.1.4+ 并安装 GhidraMCP 插件，默认本地 8080）。",
-      "deps": "uvx --from git+https://github.com/LaurieWired/GhidraMCP ghidra-mcp --ghidra-server http://127.0.0.1:8080/",
+      "deps": "uvx --from git+https://github.com/LaurieWired/GhidraMCP ghidra-mcp --ghidra-server http://<主机>:8080/",
       "creds": "无",
       "note": "来自 dsh-plugin-mcp 预设",
       "config": {

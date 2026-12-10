@@ -75,7 +75,7 @@ export const HANDLERS = {
 
   'catalog.skills.list': ctx => catalogOps.listSkills({ dshHome: ctx.dshHome }),
   'catalog.skills.install': (ctx, args) => catalogOps.installSkill({ dshHome: ctx.dshHome }, args),
-  'catalog.sources': ctx => ({ ...catalogOps.readSources({ dshHome: ctx.dshHome }), cacheDir: catalogOps.cacheDir({ dshHome: ctx.dshHome }), activeDir: catalogOps.catalogDir({ dshHome: ctx.dshHome }), defaults: catalogOps.DEFAULT_SOURCES }),
+  'catalog.sources': ctx => ({ ...catalogOps.readSources({ dshHome: ctx.dshHome }), cacheDir: catalogOps.cacheDir({ dshHome: ctx.dshHome }), activeDir: catalogOps.catalogDir({ dshHome: ctx.dshHome }), defaults: catalogOps.DEFAULT_STORE_REPO }),
   'catalog.setSources': (ctx, args) => catalogOps.setSources({ dshHome: ctx.dshHome }, args),
   'catalog.update': ctx => catalogOps.update({ dshHome: ctx.dshHome }),
   'catalog.syncSkillsRepo': (ctx, args) => catalogOps.syncSkillsRepo({ dshHome: ctx.dshHome }, args),

@@ -43,8 +43,9 @@ async function withCatalog(entries, run) {
   })
   mkdirSync(path.join(dshHome, 'skills'), { recursive: true })
   process.env.DSHC_CATALOG_DIR = catalog
+  process.env.DSHC_STORE_LOCAL = skillsRoot        // 仅测试：商店仓直接指本地，绝不联网
   try { await run({ home, dshHome, catalog, skillsRoot, profile: 'dsh-tui' }) }
-  finally { delete process.env.DSHC_CATALOG_DIR }
+  finally { delete process.env.DSHC_CATALOG_DIR; delete process.env.DSHC_STORE_LOCAL }
 }
 
 test('catalog 读 MCP 目录：分类、可安装性、已装状态', async () => {
@@ -99,43 +100,62 @@ test('catalog 安装技能：链接进共享目录后可见', async () => {
 
 /* ── 在线商店：源、更新、技能源仓库 ───────────────── */
 
-test('商店源：默认值、可自定义、持久化', async () => {
+test('商店仓：默认值、可自定义、持久化，且拒绝非 git 地址', async () => {
   const home = tmp()
   const dshHome = path.join(home, '.dsh')
   const catalog = await import('../packages/core/src/ops/catalog.mjs')
 
   const def = catalog.readSources({ dshHome })
-  assert.ok(def.sources[0].startsWith('https://'), '应有默认在线源')
+  assert.match(def.skillsRepo, /^https:\/\//, '默认应指向商店仓')
   assert.equal(def.custom, false)
 
-  const set = catalog.setSources({ dshHome }, { sources: 'https://a/catalog/ https://b/catalog/', skillsRepo: 'https://github.com/x/skills.git' })
+  const set = catalog.setSources({ dshHome }, { skillsRepo: 'https://github.com/x/skills.git' })
   assert.equal(set.ok, true)
   const again = catalog.readSources({ dshHome })
-  assert.deepEqual(again.sources, ['https://a/catalog/', 'https://b/catalog/'])
   assert.equal(again.skillsRepo, 'https://github.com/x/skills.git')
   assert.equal(again.custom, true)
+
+  const bad = catalog.setSources({ dshHome }, { skillsRepo: 'ftp://nope/x' })
+  assert.equal(bad.ok, false, '不合法地址要拒绝')
+  const empty = catalog.setSources({ dshHome }, { skillsRepo: '' })
+  assert.equal(empty.ok, false, '空地址要拒绝')
 })
 
-test('catalog.update 从 file:// 源拉取并写入缓存，列表改读缓存', async () => {
+/** 造一个本地 git 仓库当商店仓（只测试用 DSHC_STORE_LOCAL）。 */
+function makeStoreRepo(home, { mcp, skills } = {}) {
+  const repo = path.join(home, 'store-repo')
+  mkdirSync(path.join(repo, 'catalog'), { recursive: true })
+  writeJson(path.join(repo, 'catalog', 'mcp.json'), { version: 1, servers: mcp || [] })
+  writeJson(path.join(repo, 'catalog', 'skills.json'), { version: 1, skills: skills || [] })
+  writeJson(path.join(repo, 'catalog', 'plugins.json'), { version: 1, plugins: [] })
+  execFileSync('git', ['init', '-q', repo])
+  execFileSync('git', ['-C', repo, 'add', '-A'])
+  execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'])
+  return repo
+}
+
+test('catalog.update 从商店仓拉取，把 catalog/*.json 写入缓存，列表改读缓存', async () => {
   const home = tmp()
   const dshHome = path.join(home, '.dsh')
-  const remote = path.join(home, 'remote')
-  mkdirSync(remote, { recursive: true })
-  writeJson(path.join(remote, 'mcp.json'), { version: 1, servers: [{ name: 'online-one', category: 'web', transport: 'stdio', purpose: '在线来的', config: { serverName: 'online-one', transport: 'stdio', command: '/bin/o' } }] })
-  writeJson(path.join(remote, 'skills.json'), { version: 1, skills: [{ name: 'online-skill', dir: 'online-skill', path: '', description: '在线技能' }] })
+  const repo = makeStoreRepo(home, {
+    mcp: [{ name: 'online-one', category: 'web', transport: 'stdio', purpose: '在线来的', config: { serverName: 'online-one', transport: 'stdio', command: '/bin/o' } }],
+    skills: [{ name: 'online-skill', dir: 'online-skill', path: '', description: '在线技能' }],
+  })
   mkdirSync(path.join(dshHome, 'profiles', 'dsh-tui'), { recursive: true })
   writeJson(path.join(dshHome, 'profiles', 'dsh-tui', 'mcp-servers.json'), { version: 1, servers: [] })
 
-  const catalog = await import('../packages/core/src/ops/catalog.mjs')
-  catalog.setSources({ dshHome }, { sources: [`file://${remote}/`] })
-  const result = catalog.update({ dshHome })
-  assert.equal(result.ok, true)
-  assert.equal(result.pulled.length, 2)
+  process.env.DSHC_STORE_LOCAL = repo          // 仅测试：商店仓指向本地目录
+  try {
+    const catalog = await import('../packages/core/src/ops/catalog.mjs')
+    const result = catalog.update({ dshHome })
+    assert.equal(result.ok, true, result.error)
+    assert.equal(result.pulled.length, 3, 'mcp/skills/plugins 三份目录都要导入')
 
-  const mcp = catalog.listMcp({ dshHome, profile: 'dsh-tui' })
-  assert.equal(mcp.total, 1)
-  assert.equal(mcp.entries[0].name, 'online-one')
-  assert.match(mcp.file, /catalog-cache/)
+    const mcp = catalog.listMcp({ dshHome, profile: 'dsh-tui' })
+    assert.equal(mcp.total, 1)
+    assert.equal(mcp.entries[0].name, 'online-one')
+    assert.match(mcp.file, /catalog-cache/)
+  } finally { delete process.env.DSHC_STORE_LOCAL }
 })
 
 test('技能安装：本地没有源码时从技能源仓库克隆', async () => {
@@ -153,9 +173,10 @@ test('技能安装：本地没有源码时从技能源仓库克隆', async () =>
   mkdirSync(catalog, { recursive: true })
   writeJson(path.join(catalog, 'skills.json'), { version: 1, skills: [{ name: 'my-skill', dir: 'my-skill', path: '/nonexistent/path', description: '来自源仓库' }] })
   process.env.DSHC_CATALOG_DIR = catalog
+  process.env.DSHC_STORE_LOCAL = repo          // 仅测试：把商店仓指向本地目录
   try {
     const ops = await import('../packages/core/src/ops/catalog.mjs')
-    ops.setSources({ dshHome }, { skillsRepo: `file://${repo}` })
+    ops.setSources({ dshHome }, { skillsRepo: 'https://github.com/example/skills.git' })
 
     const listed = ops.listSkills({ dshHome })
     assert.equal(listed.entries[0].fromRepo, true, '本地没有路径，但商店仓库里可用')
@@ -165,6 +186,7 @@ test('技能安装：本地没有源码时从技能源仓库克隆', async () =>
     assert.ok(existsSync(path.join(dshHome, 'skills', 'my-skill')))
   } finally {
     delete process.env.DSHC_CATALOG_DIR
+    delete process.env.DSHC_STORE_LOCAL
   }
 })
 
@@ -247,7 +269,7 @@ test('插件安装默认装到所有存在的端', async () => {
     const catalog = await import('../packages/core/src/ops/catalog.mjs')
     assert.deepEqual(catalog.listSurfaces({ dshHome }).sort(), ['dsh-tui', 'web'])
     // 只验证目标解析与多端分发（真正 npm 安装会打网络，这里用不存在的 profile 过滤掉一半）
-    const result = catalog.installPlugin({ dshHome }, { name: 'demo-plugin', profiles: ['dsh-tui', 'web'], spec: pluginDir })
+    const result = await catalog.installPlugin({ dshHome }, { name: 'demo-plugin', profiles: ['dsh-tui', 'web'], spec: pluginDir })
     assert.ok('profiles' in result || 'ok' in result, '应返回每端结果')
     assert.deepEqual(Object.keys(result.profiles || {}).sort(), ['dsh-tui', 'web'])
   } finally {

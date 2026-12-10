@@ -2,7 +2,7 @@
  * 统一清单（registry）：一份 MCP / 技能 / 插件，按「表面」派发到各 profile。
  *
  * 表面（surface）与 profile 的对应：
- *   tui → dsh-tui · web → web · headless → headless · desktop → desktop
+ *   tui → dsh-tui · web → web（headless 无界面，不在作用域里）
  *
  * 规则：
  *   · registry 是**唯一来源**；每个条目标注它能用在哪些表面

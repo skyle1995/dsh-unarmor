@@ -6,6 +6,6 @@
 姿态、补丁、诊断、技能、插件在两边看到的是同一份状态。
 
 ```bash
-dsh plugin --profile dsh-tui add /path/to/dsh-controller-v2/plugins/dshc-tui
+dsh plugin --profile dsh-tui add 'github:skyle1995/dsh-unarmor#path:/plugins/dshc-tui'
 dshc serve              # 面板需要它
 ```

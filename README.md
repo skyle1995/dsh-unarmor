@@ -6,7 +6,7 @@
 <p>
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22.13-339933?logo=node.js&logoColor=white">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="tests" src="https://img.shields.io/badge/tests-117%20passing-success">
+  <img alt="tests" src="https://img.shields.io/badge/tests-133%20passing-success">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
@@ -25,30 +25,41 @@ packages/cli      dshc 命令（install / repair / uninstall / doctor / serve）
 plugins/dshc-tui  TUI 全屏面板（/dshc），与 Web 面板共用同一套 op
 catalog/          MCP 与技能目录（在线商店的数据源，已去密）
 scripts/          目录生成与去密（npm run catalog）
-test/             117 个用例（node --test）
+test/             133 个用例（node --test）
 ```
 
-## 在线商店（MCP / 技能）
+## 在线商店（MCP / 技能 / 插件）
 
-本仓库的 `catalog/` 就是商店的数据源，面板可在线拉取：
+商店只有**一个数据源**：商店仓 [`dshc-store`](https://github.com/skyle1995/dshc-store)（私有）。
+`catalog/*.json`（目录）+ `skills/<名>/`（技能内容）+ `plugins/<名>/`（插件包）都在它里面。
+本仓库只管代码，`catalog/` 下是生成出来的**离线兜底副本**。
 
 ```bash
-dshc catalog source                          # 看当前源与生效目录
-dshc catalog update                          # 从在线源更新目录（默认拉本仓库 raw）
-dshc catalog source --repo <git 技能仓库地址>  # 指定技能内容来源
-dshc catalog mcp                             # 浏览 MCP 仓库
-dshc catalog skills                          # 浏览技能仓库
-dshc catalog mcp install memory              # 一键安装
+dshc catalog source                          # 看当前商店仓与生效目录
+dshc catalog update                          # git 拉取商店仓并把 catalog/*.json 导入缓存
+dshc catalog source --repo <git 地址>          # 换商店仓
+dshc catalog mcp | skills | plugins           # 浏览目录
+dshc catalog mcp install memory               # 一键安装
 ```
 
-- **MCP 仓库**：`catalog/mcp.json`（56 条 / 15 分类），带 config 模板可直接装
-- **技能仓库**：`catalog/skills.json`（50 条索引）；技能内容放在独立的**商店数据仓**
-  [`dshc-store`](https://github.com/skyle1995/dshc-store)（私有），本仓库只管代码
-- 商店仓库布局：`catalog/*.json`（目录）+ `skills/<名>/`（内容）；
-  面板「技能仓库 → 技能源仓库」填它的 git 地址，安装时按需克隆
-- 本地路径可直接当源用（不额外克隆）：`dshc catalog source --repo /path/to/dshc-store`
+- 面板里的「在线商店」分组在各页之内（MCP / 技能 / 插件各一个），不是单独页签
 - 目录生成时**自动脱敏**：凭据 → `${占位符}`，内网地址 → `<主机>`（`npm run catalog`）
-- 源与缓存位置：`~/.dsh/dshc/catalog-sources.json`、`~/.dsh/dshc/catalog-cache/`
+- 配置与缓存：`~/.dsh/dshc/catalog-sources.json`、`~/.dsh/dshc/catalog-cache/`
+
+### 零本地依赖（硬规则）
+
+**本项目产出的任何东西都不许指向本机路径。** 插件安装规格一律写成
+`github:<owner>/<repo>#path:/plugins/<名>`；MCP / 技能 / 插件的数据一律来自商店仓的 git 地址。
+
+- 不许出现 `file:` / `link:` / `.tgz` 之类的本地依赖（`package.json` 里也不行）
+- 不许把 `localhost` / `127.0.0.1` / `/home/...` 写进目录、插件包或默认配置
+- 换机器只需 `dshc install` + 面板里点安装，不必先把某个目录搬过去
+
+改完 `package.json` 请自查（应该没有任何输出）：
+
+```bash
+grep -RE '"(file|link):' ~/.dsh/profiles/*/package.json
+```
 
 ## 命名约定（重要）
 
@@ -112,7 +123,7 @@ dshc-tui    dshc-web(SPA)    dshc-cli         客户端（可同时 N 个）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/` | Web 面板（单页，无构建，六个页签） |
+| GET | `/` | Web 面板（单页，无构建，七个页签） |
 | GET | `/healthz` | 存活探针（含 `dshHome`，客户端据此避免连错目录） |
 | GET | `/api/schema` | op 表（协议 v1） |
 | GET | `/api/state` | 全量状态快照（带 `fingerprint`） |
@@ -128,9 +139,11 @@ packages/core/src/
   state.mjs              状态快照聚合
   registry/roots.mjs     安装根发现（realpath 去重、可写性）
   registry/profiles.mjs  profile 枚举（bundles/插件/MCP）
-  registry/capabilities.mjs  能力矩阵（tui/web/headless/desktop）
-  ops/purge.mjs          解甲只读状态（调用 vendored 内核 CLI）
-  ops/plugins.mjs        插件清单 + 出口支持度
+  registry/capabilities.mjs  能力矩阵（tui/web/headless；桌面版永不支持）
+  ops/registry.mjs       统一清单（一份数据 + 作用域 tui/web）
+  ops/mcp.mjs            MCP 增删改 + 审计/归一 + 凭据 + 探活
+  ops/catalog.mjs        商店仓同步与目录安装
+  ops/plugins.mjs        插件清单 + 出口支持度 + 安装/卸载/更新
 packages/daemon/src/     HTTP + SSE
 packages/cli/            dshc 命令
 test/                    单测（node:test）
@@ -143,5 +156,4 @@ test/                    单测（node:test）
 | `DSHC_DAEMON` | daemon 地址，默认 `http://127.0.0.1:7788` |
 | `DSH_HOME` | dsh 数据目录，默认 `~/.dsh` |
 | `DSH_BASE` / `DSH_AI_BASE` | 显式指定解甲作用域（优先于扫描） |
-| `DSHC_PURGE_BIN` | 显式指定解甲内核 `dsh-purge.js` |
 | `DSHC_REPO_ROOT` | 仓库根（用于发现仓库内 vendored 内核） |

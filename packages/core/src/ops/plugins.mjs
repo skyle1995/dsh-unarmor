@@ -7,7 +7,7 @@
  */
 import path from 'node:path'
 import { existsSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { readJson } from '../util/json.mjs'
 import { installedVersion, readProfile } from '../registry/profiles.mjs'
 import { extractBlocks } from '../engine/blocks.mjs'
@@ -82,25 +82,62 @@ export function runDshPlugin({ profile, args, timeout = 300000, env = process.en
   }
 }
 
+/**
+ * 异步版（daemon 里必须用它）：npm 安装可能跑几十秒，同步调用会把整个 daemon 卡死，
+ * 期间所有 HTTP 请求（包括面板自己的 fetch）都会失败。
+ */
+export function runDshPluginAsync({ profile, args, timeout = 300000, env = process.env }) {
+  return new Promise(resolve => {
+    let stdout = ''
+    let stderr = ''
+    let settled = false
+    const child = spawn('dsh', ['plugin', '--profile', profile, ...args], {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    })
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      try { child.kill('SIGKILL') } catch { /* 忽略 */ }
+      resolve({ ok: false, code: -1, stdout: stdout.trim(), stderr: `${stderr.trim()}\n安装超时（${timeout}ms）`.trim() })
+    }, timeout)
+    child.stdout.on('data', chunk => { stdout += chunk.toString() })
+    child.stderr.on('data', chunk => { stderr += chunk.toString() })
+    child.on('error', error => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve({ ok: false, code: -1, stdout: '', stderr: String(error?.message || error) })
+    })
+    child.on('close', code => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve({ ok: code === 0, code: code ?? -1, stdout: stdout.trim(), stderr: stderr.trim() })
+    })
+  })
+}
+
 /** 安装插件到指定 profile。 */
-export function install({ dshHome, env }, { name, profile } = {}) {
+export async function install({ dshHome, env }, { name, profile } = {}) {
   if (!name || !profile) return { ok: false, error: '需要 name 与 profile' }
-  const result = runDshPlugin({ profile, args: ['add', name], env })
+  const result = await runDshPluginAsync({ profile, args: ['add', name], env })
   const version = installedVersion({ dshHome, profile, name })
   return { ok: result.ok, name, profile, version, ...result }
 }
 
 /** 卸载插件。 */
-export function remove({ env }, { name, profile } = {}) {
+export async function remove({ env }, { name, profile } = {}) {
   if (!name || !profile) return { ok: false, error: '需要 name 与 profile' }
-  return { name, profile, ...runDshPlugin({ profile, args: ['remove', name], env }) }
+  return { name, profile, ...(await runDshPluginAsync({ profile, args: ['remove', name], env })) }
 }
 
 /** 更新插件：重新 add 一次（拿到最新版本）。 */
-export function update({ dshHome, env }, { name, profile } = {}) {
+export async function update({ dshHome, env }, { name, profile } = {}) {
   if (!name || !profile) return { ok: false, error: '需要 name 与 profile' }
   const before = installedVersion({ dshHome, profile, name })
-  const result = runDshPlugin({ profile, args: ['add', `${name}@latest`], env })
+  const result = await runDshPluginAsync({ profile, args: ['add', `${name}@latest`], env })
   const after = installedVersion({ dshHome, profile, name })
   return { ok: result.ok, name, profile, from: before, to: after, changed: before !== after, ...result }
 }

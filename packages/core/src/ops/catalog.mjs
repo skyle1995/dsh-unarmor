@@ -35,89 +35,75 @@ export function catalogDir({ dshHome } = {}) {
   return bundledDir()
 }
 
-/** 商店源地址（默认指向本项目的 GitHub raw）。 */
-export const DEFAULT_SOURCES = ['https://raw.githubusercontent.com/skyle1995/dsh-unarmor/master/catalog/']
+/** 商店仓（唯一数据源）：目录 catalog/*.json、插件 plugins/*、技能 skills/* 都在里面。 */
+export const DEFAULT_STORE_REPO = 'https://github.com/skyle1995/dshc-store.git'
+
+/** 插件安装规格：GitHub 仓库内的子目录（pnpm/npm 原生支持），不含任何本机路径。 */
+export const STORE_GH_SPEC = 'github:skyle1995/dshc-store'
 
 export function sourcesFile({ dshHome }) {
   return path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'catalog-sources.json')
 }
 
+/** 读商店仓配置。用 git 地址，不用 raw URL —— store 仓私有，raw 要鉴权，git 走凭据助手。 */
 export function readSources({ dshHome } = {}) {
   const file = sourcesFile({ dshHome })
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8'))
-    const sources = Array.isArray(parsed?.sources) && parsed.sources.length ? parsed.sources : DEFAULT_SOURCES
-    return { sources, skillsRepo: parsed?.skillsRepo || '', file, custom: Boolean(parsed?.skillsRepo || parsed?.sources) }
+    const repo = String(parsed?.skillsRepo || '').trim() || DEFAULT_STORE_REPO
+    return { skillsRepo: repo, file, custom: Boolean(String(parsed?.skillsRepo || '').trim()) }
   } catch { /* 用默认值 */ }
-  return { sources: DEFAULT_SOURCES, skillsRepo: '', file, custom: false }
+  return { skillsRepo: DEFAULT_STORE_REPO, file, custom: false }
 }
 
-export function setSources({ dshHome }, { sources, skillsRepo } = {}) {
+export function setSources({ dshHome }, { skillsRepo } = {}) {
   const current = readSources({ dshHome })
-  const list = sources === undefined
-    ? current.sources
-    : (Array.isArray(sources) ? sources : String(sources || '').split(/[\s,]+/)).map(item => String(item).trim()).filter(Boolean)
-  if (!list.length) return { ok: false, error: '至少要一个目录源地址' }
   const repo = skillsRepo === undefined ? current.skillsRepo : String(skillsRepo || '').trim()
+  if (!repo) return { ok: false, error: '商店仓地址不能为空' }
+  if (!/^[\w.-]+@|^https?:\/\/|^git@|^ssh:\/\//.test(repo) && !existsSync(repo)) {
+    return { ok: false, error: `商店仓地址不合法：${repo}（用 https://… 或 git@… 的 git 地址）` }
+  }
   const file = sourcesFile({ dshHome })
   mkdirSync(path.dirname(file), { recursive: true })
-  writeFileSync(file, `${JSON.stringify({ sources: list, skillsRepo: repo }, null, 2)}\n`, 'utf8')
-  return { ok: true, sources: list, skillsRepo: repo, file }
+  writeFileSync(file, `${JSON.stringify({ skillsRepo: repo }, null, 2)}\n`, 'utf8')
+  return { ok: true, skillsRepo: repo, file }
 }
 
 /** 技能源仓库的本地克隆目录（懒加载）。 */
 export function skillsRepoDir({ dshHome }) {
-  const { skillsRepo } = readSources({ dshHome })
-  const key = skillsRepo.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(-60) || 'default'
-  return path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'store', key)
-}
-
-/** 把源地址解析成本地目录（本地路径原样返回，远端返回克隆目录）。 */
-function localRepoPath(url) {
-  const text = String(url || '').trim()
-  if (!text) return ''
-  if (text.startsWith('file://')) return text.slice(7)
-  return /^([/.]|[A-Za-z]:[\\/])/.test(text) ? text : ''
+  const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
+  return path.join(home, 'dshc', 'store', 'store')      // 固定路径：克隆一次，长期复用
 }
 
 /** 技能源根目录：本地源直接用，远端用克隆目录。 */
 export function skillsRepoRoot({ dshHome }) {
+  const override = process.env.DSHC_STORE_LOCAL           // 仅测试/离线：显式指向本地目标
+  if (override && existsSync(override)) return override
   const { skillsRepo } = readSources({ dshHome })
   if (!skillsRepo) return ''
-  const local = localRepoPath(skillsRepo)
-  if (local && existsSync(local)) return local
-  return skillsRepoDir({ dshHome })
+  return skillsRepoDir({ dshHome })                       // 一律用 git 克隆目录
 }
 
 /** 确保技能源仓库已在本地（clone 或 pull）。 */
 export function syncSkillsRepo({ dshHome }, { repo } = {}) {
+  const override = process.env.DSHC_STORE_LOCAL
+  if (override && existsSync(override)) {
+    return { ok: true, repo: repo || override, dir: override, updated: true, local: true, importedCatalog: importCatalogFrom({ dshHome, dir: override }) }
+  }
   const url = String(repo || readSources({ dshHome }).skillsRepo || '').trim()
   if (!url) return { ok: false, error: '没有配置技能源仓库（面板「技能仓库」页或 dshc catalog source --repo <git 地址>）' }
-  // 本地路径直接当内容源用（不复制一份 46MB 的克隆）
-  const localPath = localRepoPath(url)
-  if (localPath && existsSync(path.join(localPath, 'skills'))) {
-    const imported = []
-    const cache = cacheDir({ dshHome })
-    for (const name of ['mcp.json', 'skills.json', 'plugins.json']) {
-      const from = path.join(localPath, 'catalog', name)
-      if (!existsSync(from)) continue
-      mkdirSync(cache, { recursive: true })
-      writeFileSync(path.join(cache, name), readFileSync(from, 'utf8'), 'utf8')
-      imported.push(name)
-    }
-    return { ok: true, repo: url, dir: localPath, updated: true, local: true, importedCatalog: imported }
-  }
-
   const dir = skillsRepoDir({ dshHome })
   const run = args => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 180000 })
   try {
+    const remote = url      // 认证交 git 凭据助手，token 不落盘
     let updated = true
     if (existsSync(path.join(dir, '.git'))) {
+      run(['-C', dir, 'remote', 'set-url', 'origin', remote])
       run(['-C', dir, 'fetch', '--depth', '1', 'origin'])
       run(['-C', dir, 'reset', '--hard', 'origin/HEAD'])
     } else {
       mkdirSync(path.dirname(dir), { recursive: true })
-      run(['clone', '--depth', '1', url, dir])
+      run(['clone', '--depth', '1', remote, dir])
       updated = false
     }
     // 商店仓库自带 catalog/ 时，顺手把目录也导入缓存（一次同步齐活）
@@ -136,54 +122,29 @@ export function syncSkillsRepo({ dshHome }, { repo } = {}) {
   }
 }
 
-/** 取文本：支持 http(s) 与 file://，便于离线测试。 */
-function fetchText(url, timeout = 20000) {
-  if (url.startsWith('file://')) return readFileSync(url.slice(7), 'utf8')
-  const result = execFileSync(process.execPath, ['-e', `
-    const url = process.argv[1]
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), ${timeout})
-    fetch(url, { signal: controller.signal })
-      .then(async res => { clearTimeout(timer); if (!res.ok) { console.error('HTTP ' + res.status); process.exit(3) } process.stdout.write(await res.text()) })
-      .catch(error => { clearTimeout(timer); console.error(String(error && error.message || error)); process.exit(4) })
-  `, url], { encoding: 'utf8', timeout: timeout + 5000, stdio: ['ignore', 'pipe', 'pipe'] })
-  return result
+/** 读 JSON 文件，失败返回 null（目录缺失/损坏都当不可用处理）。 */
+function readJsonFile(file) {
+  try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return null }
 }
 
-/** 从远端拉取目录，写入缓存。 */
+/**
+ * 更新目录：从商店仓 git 拉取，然后把 catalog/*.json 导入缓存。
+ * 不用 raw URL —— store 仓是私有的，raw 需鉴权；git 走凭据助手更稳。
+ */
 export function update({ dshHome }) {
-  const { sources, file } = readSources({ dshHome })
-  const dir = cacheDir({ dshHome })
-  mkdirSync(dir, { recursive: true })
-  const pulled = []
-  const errors = []
-  for (const base of sources) {
-    const root = base.endsWith('/') ? base : `${base}/`
-    for (const name of ['mcp.json', 'skills.json', 'plugins.json']) {
-      try {
-        const text = fetchText(`${root}${name}`)
-        JSON.parse(text)                                     // 先校验，坏数据不落盘
-        writeFileSync(path.join(dir, name), text, 'utf8')
-        pulled.push({ source: `${root}${name}`, name })
-      } catch (error) {
-        errors.push({ source: `${root}${name}`, error: String(error?.message || error).split('\n')[0].slice(0, 160) })
-      }
-    }
-  }
-  if (!pulled.length) return { ok: false, error: '所有源都失败', sources, errors, file }
+  const synced = syncSkillsRepo({ dshHome })
+  if (!synced.ok) return { ok: false, error: `商店仓同步失败：${synced.error}`, dir: synced.dir }
+  const dir = synced.dir
+  const pulled = (synced.importedCatalog || []).map(name => ({ name, source: path.join(dir, 'catalog', name) }))
   return {
     ok: true,
     dir,
-    sources,
-    sourcesFile: file,
+    repo: synced.repo,
+    updated: synced.updated,
     pulled,
-    errors,
+    errors: [],
     updatedAt: new Date().toISOString(),
   }
-}
-
-function readJsonFile(file) {
-  try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return null }
 }
 
 /** MCP 目录 + 已装状态。 */
@@ -285,13 +246,14 @@ function readInstalled({ dshHome, profile }) {
 }
 
 /** 从插件目录装插件；不传 profiles 就装到所有存在的端（一份清单，两端可用）。 */
-export function installPlugin({ dshHome }, { name, profile, profiles, spec } = {}) {
+export async function installPlugin({ dshHome }, { name, profile, profiles, spec } = {}) {
   if (!name) return { ok: false, error: '缺插件名' }
   const targets = (profiles && profiles.length ? profiles : (profile ? [profile] : listSurfaces()))
     .filter(item => existsSync(path.join(dshHome, 'profiles', item, 'package.json')))
   if (!targets.length) return { ok: false, error: '没有可安装的端' }
   if (targets.length > 1) {
-    const results = targets.map(target => installPlugin({ dshHome }, { name, profile: target, spec }))
+    const results = []
+    for (const target of targets) results.push(await installPlugin({ dshHome }, { name, profile: target, spec }))
     return {
       ok: results.every(item => item.ok),
       name,
@@ -299,17 +261,31 @@ export function installPlugin({ dshHome }, { name, profile, profiles, spec } = {
       version: results.find(item => item.ok)?.version || '',
     }
   }
-  const onlyProfile = targets[0]
   const data = readJsonFile(path.join(catalogDir({ dshHome }), 'plugins.json'))
   const entry = (data?.plugins || []).find(item => item.name === name)
+
+  // 安装规格一律是 git 仓库里的子目录，绝不写本地路径
   let target = spec || ''
-  if (!target && entry) {
-    const store = skillsRepoRoot({ dshHome })
-    const byRel = entry.rel && store ? path.join(store, entry.rel) : ''
-    target = (byRel && existsSync(byRel)) ? byRel : (entry.spec || entry.name)
+  if (!target) {
+    if (!entry) return { ok: false, name, profile: targets[0], error: `商店里没有 ${name}（先点「更新目录」）` }
+    if (!entry.rel) return { ok: false, name, profile: targets[0], error: `${name} 缺少 rel 路径，无法从仓库安装` }
+    target = `${STORE_GH_SPEC}#path:/${entry.rel}`
   }
-  if (!target) target = name
-  return pluginsOps.install({ dshHome, env: process.env }, { name: target, profile: onlyProfile })
+  return pluginsOps.install({ dshHome, env: process.env }, { name: target, profile: targets[0] })
+}
+
+/** 把商店仓里的 catalog/*.json 导进缓存（一次同步齐活）。 */
+function importCatalogFrom({ dshHome, dir }) {
+  const imported = []
+  const cache = cacheDir({ dshHome })
+  for (const name of ['mcp.json', 'skills.json', 'plugins.json']) {
+    const from = path.join(dir, 'catalog', name)
+    if (!existsSync(from)) continue
+    mkdirSync(cache, { recursive: true })
+    writeFileSync(path.join(cache, name), readFileSync(from, 'utf8'), 'utf8')
+    imported.push(name)
+  }
+  return imported
 }
 
 /** 从目录安装一个技能（默认软链到共享技能目录）。 */

@@ -1,8 +1,8 @@
 {
   "version": 1,
   "layout": "每个技能一个子目录，需含 SKILL.md；内容由技能源仓库提供",
-  "generatedFrom": "/mnt/d/Projects/Nodejs/dshc-store/skills",
-  "generatedAt": "2026-12-10T20:15:41.420Z",
+  "generatedFrom": "skills/（商店仓）",
+  "generatedAt": "2026-12-10T20:58:43.120Z",
   "skills": [
     {
       "name": "brainstorm",

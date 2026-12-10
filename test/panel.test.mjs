@@ -18,10 +18,11 @@ test('panel.js 是独立文件且语法合法', () => {
 })
 
 test('HTML 有全部页签与关键元素 id', () => {
-  for (const tab of ['overview', 'capability', 'posture', 'mcp', 'mcpstore', 'skills', 'skillstore', 'patches', 'plugins', 'doctor']) {
+  // 只有 7 个页签：补丁并入"解甲效果"，商店并入各自的列表页
+  for (const tab of ['overview', 'capability', 'posture', 'mcp', 'skills', 'plugins', 'doctor']) {
     assert.ok(PANEL_HTML.includes(`data-tab="${tab}"`), `缺少页签 ${tab}`)
   }
-  for (const id of ['storeBox', 'storeCategory', 'storeSummary', 'skillStoreBox', 'skillStoreSummary', 'skillsBox', 'skillPath', 'skillInstall', 'skillState', 'skillQuery', 'mcpBox', 'mcpName', 'mcpAdd', 'mcpSummary', 'mcpAudit', 'mcpFixDry', 'mcpFixApply', 'mcpAuditOut', 'patchesBox', 'pluginsBox', 'postureOut', 'doctorOut', 'toast', 'modal', 'modalTitle', 'modalBody', 'modalFoot', 'modalClose']) {
+  for (const id of ['storeBox', 'storeCategory', 'storeSummary', 'skillStoreBox', 'skillStoreSummary', 'pluginStoreBox', 'pluginStoreSummary', 'skillsBox', 'skillPath', 'skillInstall', 'skillState', 'skillQuery', 'mcpBox', 'mcpName', 'mcpAdd', 'mcpSummary', 'mcpAudit', 'mcpFixDry', 'mcpFixApply', 'mcpAuditOut', 'patchesBox', 'pluginsBox', 'postureOut', 'doctorOut', 'toast', 'modal', 'modalTitle', 'modalBody', 'modalFoot', 'modalClose']) {
     assert.ok(PANEL_HTML.includes(`id="${id}"`), `缺少元素 #${id}`)
   }
 })
@@ -109,7 +110,7 @@ test('修正按钮按需出现（可自动修 > 0 才显示）', () => {
 })
 
 test('规范校验结果在 MCP 页顶部，且带醒目状态', () => {
-  const mcpSection = PANEL_HTML.slice(PANEL_HTML.indexOf('id="mcp"'), PANEL_HTML.indexOf('id="mcpstore"'))
+  const mcpSection = PANEL_HTML.slice(PANEL_HTML.indexOf('id="mcp"'), PANEL_HTML.indexOf('id="mcp-store"'))
   const auditAt = mcpSection.indexOf('id="mcpAuditOut"')
   const tableAt = mcpSection.indexOf('id="mcpBox"')
   assert.ok(auditAt > 0 && tableAt > auditAt, '审计块必须在表格之前（顶部）')
@@ -132,8 +133,10 @@ test('作用域内联在各自列表页；没有单独的"统一清单"页', () 
   assert.equal(PANEL_HTML.includes('id="profileSel"'), false, '顶部不再有 profile 选择器')
 })
 
-test('插件商店：目录 + 安装 + 写入清单', () => {
-  assert.ok(PANEL_HTML.includes('data-tab="pluginstore"'), '需要插件商店页')
+test('插件商店：目录 + 安装 + 写入清单（插件页内分组，不是独立页签）', () => {
+  assert.equal(PANEL_HTML.includes('data-tab="pluginstore"'), false, '商店不该再是独立页签')
+  assert.ok(PANEL_HTML.includes('id="plugins-store"'), '插件页里应有"在线商店"分组')
+  assert.ok(PANEL_HTML.includes('id="pluginStoreBox"'), '需要插件商店列表容器')
   assert.ok(PANEL_JS.includes('catalog.plugins.list'), '需要读插件目录')
   assert.ok(PANEL_JS.includes('catalog.plugins.install'), '需要装插件')
   assert.ok(PANEL_JS.includes('registry.upsertPlugin'), '安装后登记作用域')

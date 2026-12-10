@@ -56,15 +56,51 @@
     toastTimer = setTimeout(() => { box.style.display = 'none' }, 6000)
   }
 
-  async function api(op, args) {
-    const response = await fetch(DAEMON + '/api/commands', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: String(Date.now()), op, args: withProfile(op, args) }),
-    })
-    return response.json()
+  async function api(op, args, { timeoutMs = 300000 } = {}) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+      const response = await fetch(DAEMON + '/api/commands', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: String(Date.now()), op, args: withProfile(op, args) }),
+        signal: controller.signal,
+      })
+      return response.json()
+    } catch (error) {
+      const aborted = error && error.name === 'AbortError'
+      throw new Error(aborted
+        ? '操作超时（' + Math.round(timeoutMs / 1000) + 's）：操作可能仍在后台进行，稍后刷新看看'
+        : '连不上 daemon（' + DAEMON + '）：' + (error && error.message ? error.message : error))
+    } finally {
+      clearTimeout(timer)
+    }
   }
-  const getState = () => fetch(DAEMON + '/api/state', { headers: { accept: 'application/json' } }).then(r => r.json())
+  const getState = () => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 15000)
+    return fetch(DAEMON + '/api/state', { headers: { accept: 'application/json' }, signal: controller.signal })
+      .then(r => r.json())
+      .finally(() => clearTimeout(timer))
+  }
+
+  /* ── 页内分组（已安装 / 在线商店） ─────────────────── */
+  document.addEventListener('click', event => {
+    const button = event.target.closest('.seg button[data-view]')
+    if (!button) return
+    const view = button.dataset.view
+    const mode = button.dataset.mode
+    document.querySelectorAll('.seg button[data-view="' + view + '"]').forEach(item => item.classList.remove('on'))
+    button.classList.add('on')
+    document.querySelectorAll('[id^="' + view + '-"]').forEach(panel => panel.classList.remove('on'))
+    const target = document.getElementById(view + '-' + mode)
+    if (target) target.classList.add('on')
+    if (mode === 'store') {
+      if (view === 'mcp') renderMcpStore()
+      if (view === 'skills') { renderSkillStore(); renderStoreSources() }
+      if (view === 'plugins') renderPluginStore()
+    }
+  })
 
   /* ── 页签 ─────────────────────────────────────────── */
   function activateTab(tab) {
@@ -77,8 +113,9 @@
     if (section) section.classList.add('active')
     if (tab === 'doctor') runDoctor()
     if (tab === 'mcp') runMcpAudit()
-    if (tab === 'mcpstore' || tab === 'skillstore' || tab === 'pluginstore') renderStoreSources()
-    if (tab === 'pluginstore') renderPluginStore()
+
+    if (tab === 'skills') renderSkillStore()
+    if (tab === 'plugins') renderPluginStore()
     if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab)
   }
 
@@ -440,10 +477,14 @@
       return
     }
     if (op === 'catalog.plugins.install') {
-      toast('正在安装 ' + name + '（会装到两个端）…')
+      toast('正在安装 ' + name + '（会装到两个端，可能要十几秒到一分钟）…')
       const response = await api('catalog.plugins.install', { name })
       const verdict = outcome(response)
-      if (!verdict.ok) return toast('安装失败：' + verdict.message)
+      if (!verdict.ok) {
+        const raw = response.result || {}
+        const perProfile = Object.entries(raw.profiles || {}).map(([p, item]) => (p === 'web' ? 'dsh web' : p) + '：' + (item.ok ? 'OK' : (item.error || '失败'))).join('\n')
+        return toast('安装失败：' + verdict.message + (perProfile ? '\n' + perProfile : ''))
+      }
       await api('registry.upsertPlugin', { name, surfaces: ['tui', 'web'] })
       const per = (response.result && response.result.profiles) || {}
       const detail = Object.entries(per).map(([profile, item]) => (profile === 'web' ? 'dsh web' : profile) + (item.ok ? ' ✔' : ' ✘')).join(' · ')
@@ -601,7 +642,7 @@
   /** 商店源信息（地址、缓存位置、技能源仓库） */
   async function renderStoreSources() {
     const data = (await api('catalog.sources')).result || {}
-    $('storeSourceLine').textContent = '目录源：' + (data.sources || []).join('、')
+    $('storeSourceLine').textContent = '商店仓：' + (data.skillsRepo || '') + (data.custom ? '' : '（默认）')
       + '　生效目录：' + (data.activeDir || '') + (data.custom ? '（自定义）' : '（默认）')
     if (document.activeElement !== $('skillsRepo')) $('skillsRepo').value = data.skillsRepo || ''
   }

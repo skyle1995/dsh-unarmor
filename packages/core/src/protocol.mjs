@@ -58,7 +58,7 @@ export const OPS = [
   { name: 'catalog.plugins.install', title: '从商店安装插件（默认两端）', group: 'catalog', readonly: false, args: { name: { type: 'string' }, profile: { type: 'string', optional: true }, profiles: { type: 'string[]', optional: true }, spec: { type: 'string', optional: true } } },
   { name: 'catalog.skills.list', title: '技能仓库（目录）', group: 'catalog', readonly: true, args: {} },
   { name: 'catalog.sources', title: '商店源地址', group: 'catalog', readonly: true, args: {} },
-  { name: 'catalog.setSources', title: '设置商店源', group: 'catalog', readonly: false, args: { sources: { type: 'string', optional: true }, skillsRepo: { type: 'string', optional: true } } },
+  { name: 'catalog.setSources', title: '设置商店仓', group: 'catalog', readonly: false, args: { skillsRepo: { type: 'string', optional: true } } },
   { name: 'catalog.update', title: '从在线源更新目录', group: 'catalog', readonly: false, args: {} },
   { name: 'catalog.syncSkillsRepo', title: '同步技能源仓库', group: 'catalog', readonly: false, args: { repo: { type: 'string', optional: true } } },
   { name: 'catalog.skills.install', title: '从仓库安装技能', group: 'catalog', readonly: false, args: { name: { type: 'string' }, copy: { type: 'boolean', optional: true } } },
