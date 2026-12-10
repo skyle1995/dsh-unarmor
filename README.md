@@ -6,7 +6,7 @@
 <p>
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22.13-339933?logo=node.js&logoColor=white">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="tests" src="https://img.shields.io/badge/tests-150%20passing-success">
+  <img alt="tests" src="https://img.shields.io/badge/tests-155%20passing-success">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
@@ -25,7 +25,7 @@ packages/cli      dshc 命令（install / repair / uninstall / doctor / serve）
 plugins/dshc-tui  TUI 全屏面板（/dshc），与 Web 面板共用同一套 op
 catalog/          MCP 与技能目录（在线商店的数据源，已去密）
 scripts/          目录生成与去密（npm run catalog）
-test/             150 个用例（node --test）
+test/             155 个用例（node --test）
 ```
 
 ## 在线商店（MCP / 技能 / 插件）
@@ -97,6 +97,9 @@ dshc uninstall   # 还原到"无 dshc 改动"
 | Web | `dshc serve` → http://127.0.0.1:7788/ | 完整操作（姿态/技能/插件/补丁/诊断） |
 | TUI | `dsh plugin --profile dsh-tui add <repo>/plugins/dshc-tui`，重启后输入 `/dshc` | 在 dsh 会话里随手开 |
 
+面板里的**会话**页：列出所有会话（标题/目录/轮数/大小/最后活动），能查看对话、改名、
+归档（挪到 `~/.dsh/dshc/sessions-archive/`，dsh 里随即消失，可还原）、导出 Markdown、永久删除。
+
 面板只连本机 daemon（`DSHC_DAEMON`，默认 127.0.0.1:7788），所以两边看到的是同一份状态。
 CLI 只是"装 / 修 / 卸 + 起服务"，其余走 `dshc serve` 的网页面板。
 
@@ -127,7 +130,7 @@ dshc-tui    dshc-web(SPA)    dshc-cli         客户端（可同时 N 个）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/` | Web 面板（单页，无构建，七个页签） |
+| GET | `/` | Web 面板（单页，无构建，八个页签） |
 | GET | `/healthz` | 存活探针（含 `dshHome`，客户端据此避免连错目录） |
 | GET | `/api/schema` | op 表（协议 v1） |
 | GET | `/api/state` | 全量状态快照（带 `fingerprint`） |

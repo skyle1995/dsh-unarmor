@@ -27,6 +27,13 @@ export const OPS = [
   { name: 'backup.list', title: '备份清单', group: 'backup', readonly: true, args: {} },
   { name: 'backup.restore', title: '回滚到某份备份', group: 'backup', readonly: false, args: { id: { type: 'string' }, profile: { type: 'string', optional: true } } },
   { name: 'backup.remove', title: '删除备份', group: 'backup', readonly: false, args: { id: { type: 'string' } } },
+  { name: 'sessions.list', title: '会话列表（含归档）', group: 'sessions', readonly: true, args: {} },
+  { name: 'sessions.read', title: '看会话内容', group: 'sessions', readonly: true, args: { id: { type: 'string' }, limit: { type: 'number', optional: true } } },
+  { name: 'sessions.rename', title: '会话改名', group: 'sessions', readonly: false, args: { id: { type: 'string' }, title: { type: 'string' } } },
+  { name: 'sessions.archive', title: '归档会话（dsh 里不再显示）', group: 'sessions', readonly: false, args: { id: { type: 'string' } } },
+  { name: 'sessions.restore', title: '还原归档会话', group: 'sessions', readonly: false, args: { id: { type: 'string' } } },
+  { name: 'sessions.remove', title: '永久删除会话', group: 'sessions', readonly: false, args: { id: { type: 'string' } } },
+  { name: 'sessions.export', title: '导出会话为 Markdown', group: 'sessions', readonly: true, args: { id: { type: 'string' } } },
   { name: 'engine.livecheckConfig', title: '演练配置（用哪个 profile / 有没有 key）', group: 'engine', readonly: true, args: {} },
   {
     name: 'engine.livecheckConfigSet', title: '写演练配置', group: 'engine', readonly: false,

@@ -12,6 +12,7 @@ import * as catalogOps from './catalog.mjs'
 import { runSelftest } from './selftest.mjs'
 import { livecheck } from './livecheck.mjs'
 import * as livecheckConfig from './livecheck.mjs'
+import * as sessionsOps from './sessions.mjs'
 import * as backupOps from './backup.mjs'
 import * as registryOps from './registry.mjs'
 import { list as listPlugins } from './plugins.mjs'
@@ -31,6 +32,13 @@ export const HANDLERS = {
   'hosts.list': ctx => ({ hosts: discoverRoots({ env: ctx.env, home: ctx.home }) }),
   'profiles.list': ctx => ({ profiles: listProfiles({ dshHome: ctx.dshHome }) }),
   'capabilities.get': () => ({ capabilities: capabilityTable() }),
+  'sessions.list': ctx => sessionsOps.list({ dshHome: ctx.dshHome }),
+  'sessions.read': (ctx, args = {}) => sessionsOps.read({ dshHome: ctx.dshHome }, args),
+  'sessions.rename': (ctx, args = {}) => sessionsOps.rename({ dshHome: ctx.dshHome }, args),
+  'sessions.archive': (ctx, args = {}) => sessionsOps.archive({ dshHome: ctx.dshHome }, args),
+  'sessions.restore': (ctx, args = {}) => sessionsOps.restore({ dshHome: ctx.dshHome }, args),
+  'sessions.remove': (ctx, args = {}) => sessionsOps.remove({ dshHome: ctx.dshHome }, args),
+  'sessions.export': (ctx, args = {}) => sessionsOps.exportMarkdown({ dshHome: ctx.dshHome }, args),
   'engine.livecheck': async (ctx, args = {}) => {
     if (!args.auto) return livecheck({ dshHome: ctx.dshHome, env: ctx.env }, args)
     const started = Date.now()

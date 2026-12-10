@@ -19,7 +19,7 @@ test('panel.js 是独立文件且语法合法', () => {
 
 test('HTML 有全部页签与关键元素 id', () => {
   // 只有 7 个页签：补丁并入"解甲效果"，商店并入各自的列表页
-  for (const tab of ['overview', 'capability', 'posture', 'mcp', 'skills', 'plugins', 'doctor']) {
+  for (const tab of ['overview', 'capability', 'posture', 'mcp', 'sessions', 'skills', 'plugins', 'doctor']) {
     assert.ok(PANEL_HTML.includes(`data-tab="${tab}"`), `缺少页签 ${tab}`)
   }
   for (const id of ['storeBox', 'storeCategory', 'storeSummary', 'skillStoreBox', 'skillStoreSummary', 'pluginStoreBox', 'pluginStoreSummary', 'skillsBox', 'skillPath', 'skillInstall', 'skillState', 'skillQuery', 'mcpBox', 'mcpName', 'mcpAdd', 'mcpSummary', 'mcpAudit', 'mcpFixDry', 'mcpFixApply', 'mcpAuditOut', 'patchesBox', 'pluginsBox', 'postureOut', 'doctorOut', 'toast', 'modal', 'modalTitle', 'modalBody', 'modalFoot', 'modalClose']) {
@@ -248,4 +248,15 @@ test('演练能配模型路由（profile + key，不回显）', () => {
 test('演练必须显式传 profile（否则被自动补成 dsh-tui，交互式直接全挡）', () => {
   assert.ok(PANEL_JS.includes("profile: $('liveProfile').value"), '要传下拉里选的 profile')
   assert.ok(PANEL_HTML.includes('headless（一次性，推荐）'), '下拉只留能一次性执行的端')
+})
+
+test('会话页：列表 + 查看/改名/导出/归档/删除', () => {
+  assert.ok(PANEL_HTML.includes('data-tab="sessions"'), '要有会话页签')
+  assert.ok(PANEL_HTML.includes('id="sessionsBox"'), '活跃列表')
+  assert.ok(PANEL_HTML.includes('id="sessionsArchiveBox"'), '归档列表')
+  for (const op of ['sess.view', 'sess.rename', 'sess.export', 'sess.archive', 'sess.restore', 'sess.remove']) {
+    assert.ok(PANEL_JS.includes(`data-op="${op}"`), `缺操作 ${op}`)
+  }
+  assert.ok(PANEL_JS.includes("api('sessions.list'"), '读会话列表')
+  assert.ok(PANEL_JS.includes("'sessions.remove'"), '删除走 op')
 })

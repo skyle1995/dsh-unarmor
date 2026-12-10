@@ -122,6 +122,7 @@
     if (tab === 'doctor') runDoctor()
     if (tab === 'mcp') runMcpAudit()
     if (tab === 'doctor') { loadProbes(); loadLiveConfig() }
+    if (tab === 'sessions') renderSessions()
 
     if (tab === 'skills') renderSkillStore()
     if (tab === 'plugins') renderPluginStore()
@@ -426,6 +427,16 @@
     }
     if (op === 'plugins.update') { toast('正在更新 ' + name + '…') }
 
+    if (op.startsWith('sess.')) {
+      const id = button.dataset.id
+      if (op === 'sess.view') return viewSession(id)
+      if (op === 'sess.rename') return renameSession(id)
+      if (op === 'sess.export') return exportSession(id)
+      if (op === 'sess.archive') return sessionAction('sessions.archive', id, '归档后 dsh 里就看不到这条会话，随时可还原。', '归档会话')
+      if (op === 'sess.restore') return sessionAction('sessions.restore', id, '', '')
+      if (op === 'sess.remove') return sessionAction('sessions.remove', id, '会真删会话文件（目录 + 标题缓存），无法恢复。', '永久删除')
+      return
+    }
     if (op === 'reg.mcpToggle') {
       const response = await api('registry.setMcpEnabled', { name, enabled: button.dataset.enabled === 'true' })
       const verdict = outcome(response)
@@ -856,6 +867,111 @@
         + '</tbody></table>')
   }
 
+  /* ── 会话管理 ─────────────────────────────────────── */
+  let sessionCache = []
+
+  const fmtTime = ms => (ms ? new Date(ms).toLocaleString('zh-CN', { hour12: false }) : '—')
+  const fmtSize = bytes => (bytes > 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + 'MB' : Math.round(bytes / 1024) + 'KB')
+
+  async function renderSessions() {
+    const data = (await api('sessions.list')).result || {}
+    sessionCache = data.sessions || []
+    const active = sessionCache.filter(row => !row.archived)
+    const archived = sessionCache.filter(row => row.archived)
+    $('sessionSummary').textContent = '共 ' + sessionCache.length + ' 条 · 活跃 ' + active.length + ' · 已归档 ' + archived.length
+    paintSessionTable('sessionsBox', active, 'active')
+    paintSessionTable('sessionsArchiveBox', archived, 'archived')
+  }
+
+  function paintSessionTable(boxId, rows, mode) {
+    const keyword = ($('sessionFilter')?.value || '').trim().toLowerCase()
+    const list = rows.filter(row => !keyword || (row.title + ' ' + row.cwd).toLowerCase().includes(keyword))
+    if (!list.length) { $(boxId).innerHTML = empty(mode === 'active' ? '还没有会话' : '归档区是空的'); return }
+    $(boxId).innerHTML = wrap('<table><thead><tr>'
+      + '<th style="width:240px">标题</th><th style="width:150px">目录</th><th style="width:60px">轮数</th>'
+      + '<th style="width:74px">大小</th><th style="width:150px">最后活动</th>'
+      + '<th style="width:' + (mode === 'active' ? 300 : 230) + 'px" class="ops">操作</th></tr></thead><tbody>'
+      + list.map(row =>
+        '<tr><td class="name">' + esc(row.title || '(无标题)') + (row.locked ? ' ' + stateBadge('info', '使用中') : '') + '</td>'
+        + '<td class="meta clip" title="' + esc(row.cwd) + '">' + esc(row.cwd.split('/').pop() || row.cwd) + '</td>'
+        + '<td class="meta">' + (row.turns || 0) + '</td>'
+        + '<td class="meta">' + fmtSize(row.bytes) + '</td>'
+        + '<td class="meta">' + fmtTime(row.lastPromptAt || row.updatedAt) + '</td>'
+        + '<td class="ops">'
+        + '<button class="ghost" data-op="sess.view" data-id="' + esc(row.id) + '">查看</button> '
+        + '<button class="ghost" data-op="sess.rename" data-id="' + esc(row.id) + '">改名</button> '
+        + '<button class="ghost" data-op="sess.export" data-id="' + esc(row.id) + '">导出</button> '
+        + (mode === 'active'
+          ? '<button class="ghost" data-op="sess.archive" data-id="' + esc(row.id) + '">归档</button> '
+          : '<button class="ghost" data-op="sess.restore" data-id="' + esc(row.id) + '">还原</button> ')
+        + '<button class="ghost danger" data-op="sess.remove" data-id="' + esc(row.id) + '">删除</button>'
+        + '</td></tr>').join('')
+      + '</tbody></table>')
+  }
+
+  async function viewSession(id) {
+    const data = (await api('sessions.read', { id, limit: 100 })).result || {}
+    if (!data.ok) return toast('打不开：' + (data.error || '未知'))
+    const session = data.session
+    const body = (data.messages || []).map(message => {
+      const who = message.role === 'user' ? '用户' : message.role === 'error' ? '错误' : '助手'
+      const cls = message.role === 'user' ? 'b-info' : message.role === 'error' ? 'b-err' : 'b-ok'
+      return '<div class="sess-msg"><span class="badge ' + cls + '">' + who + '</span><pre>' + esc(message.text) + '</pre></div>'
+    }).join('') || '<p class="muted">这条会话没有可读消息</p>'
+    openModal({
+      title: '会话 · ' + (session.title || '(无标题)'),
+      body: '<p class="hint mono">' + esc(session.cwd) + ' · ' + fmtTime(session.createdAt) + ' · ' + (session.messages || 0) + ' 条消息</p>'
+        + (data.truncated ? '<p class="hint">只显示最近 100 条</p>' : '') + body,
+      foot: '<button class="ghost" id="sessViewClose">关闭</button>',
+    })
+    $('sessViewClose').onclick = closeModal
+  }
+
+  async function renameSession(id) {
+    const row = sessionCache.find(item => item.id === id)
+    openModal({
+      title: '会话改名',
+      body: '<p class="hint" style="margin-top:0">只改显示标题（存 dshc 自己的覆盖表），不动 dsh 的缓存。</p>'
+        + '<input id="sessTitle" size="48" placeholder="新标题">',
+      foot: '<button class="act" id="sessRenameSave">保存</button><button class="ghost" id="sessRenameCancel">取消</button>',
+    })
+    $('sessTitle').value = row?.title || ''
+    $('sessRenameCancel').onclick = closeModal
+    $('sessRenameSave').onclick = async () => {
+      const title = $('sessTitle').value.trim()
+      if (!title) return toast('标题不能为空')
+      const response = await api('sessions.rename', { id, title })
+      const verdict = outcome(response)
+      toast(verdict.ok ? '已改名' : ('失败：' + verdict.message))
+      if (verdict.ok) { closeModal(); await renderSessions() }
+    }
+  }
+
+  async function exportSession(id) {
+    const data = (await api('sessions.export', { id })).result || {}
+    if (!data.ok) return toast('导出失败：' + (data.error || '未知'))
+    openModal({
+      title: '导出 · ' + (data.title || '(无标题)'),
+      body: '<pre class="sess-md">' + esc(data.markdown) + '</pre>',
+      foot: '<button class="act" id="sessCopy">复制 Markdown</button><button class="ghost" id="sessExportClose">关闭</button>',
+    })
+    $('sessExportClose').onclick = closeModal
+    $('sessCopy').onclick = async () => {
+      try { await navigator.clipboard.writeText(data.markdown); toast('已复制') } catch { toast('复制失败，手动全选吧') }
+    }
+  }
+
+  async function sessionAction(op, id, message, confirmText) {
+    if (message) {
+      const yes = await confirmDanger({ title: confirmText, message, confirmText: '确认' })
+      if (!yes) return
+    }
+    const response = await api(op, { id })
+    const verdict = outcome(response)
+    toast(verdict.ok ? '完成' : ('失败：' + verdict.message))
+    await renderSessions()
+  }
+
   /** 演练：取题 + 逐条自动跑 + 贴回复判定 */
   let liveProbes = []
 
@@ -1016,6 +1132,7 @@
     patchesApply: () => act('patches.apply'),
     patchesRevert: () => act('patches.revert'),
     selftestRun: runSelftest,
+    sessionRefresh: renderSessions,
     liveJudge: judgeReply,
     liveAuto: runLiveAuto,
     liveStop: () => { liveAbort?.abort(); liveStatus('已停止（当前这条会等它自己结束）', '') },

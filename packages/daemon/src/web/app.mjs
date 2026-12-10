@@ -108,6 +108,11 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
 .audit{border:1px solid var(--line);border-radius:12px;padding:12px 15px;margin:14px 0;background:var(--panel2)}
 .audit .audit-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13.5px}
 .audit .audit-head strong{font-weight:600}
+/* 会话 */
+.sess-msg{margin:10px 0}
+.sess-msg pre{margin:4px 0 0;padding:10px 12px;border-radius:8px;background:var(--panel);
+  border:1px solid var(--line);white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.6;max-height:340px;overflow:auto}
+.sess-md{max-height:60vh;overflow:auto;white-space:pre-wrap;font-size:12.5px;line-height:1.6}
 /* 演练台 */
 .drill{margin:14px 0 18px}
 .drill h4{margin:6px 0 4px}
@@ -152,6 +157,7 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
   <button data-tab="capability">解甲效果</button>
   <button data-tab="posture">姿态设置</button>
   <button data-tab="mcp">MCP</button>
+  <button data-tab="sessions">会话</button>
   <button data-tab="skills">技能</button>
   <button data-tab="plugins">插件</button>
   <button data-tab="doctor">诊断</button>
@@ -232,6 +238,25 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
 
 
 
+
+<section id="sessions">
+  <div class="seg">
+    <button class="on" data-view="sessions-active">活跃</button>
+    <button data-view="sessions-archived">已归档</button>
+  </div>
+  <div id="sessions-active" class="view on">
+    <div class="row">
+      <input id="sessionFilter" placeholder="按标题 / 目录过滤" size="32">
+      <button class="ghost" id="sessionRefresh">刷新</button>
+      <span class="muted" id="sessionSummary"></span>
+    </div>
+    <div id="sessionsBox">…</div>
+  </div>
+  <div id="sessions-archived" class="view">
+    <p class="hint">归档=把会话目录挪到 <code>~/.dsh/dshc/sessions-archive/</code>，dsh 里就看不到了；随时可还原。</p>
+    <div id="sessionsArchiveBox">…</div>
+  </div>
+</section>
 
 <section id="skills">
   <div class="seg">
