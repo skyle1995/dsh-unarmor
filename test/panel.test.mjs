@@ -87,6 +87,13 @@ test('MCP 凭据：明文开关在面板上，迁移已收起（只留 CLI 提�
   assert.ok(/mcp\.secretSet[\s\S]{0,400}refresh\(\)/.test(PANEL_JS), '写完凭据要刷新列表')
 })
 
+test('profile 只在 op 声明了该参数时才自动补（按 /api/schema 判断）', () => {
+  assert.ok(PANEL_JS.includes("/api/schema"), '要读 op 表')
+  assert.ok(PANEL_JS.includes('OP_ARGS'), '要按 op 声明判断')
+  assert.ok(PANEL_JS.includes("'profile' in OP_ARGS[op]"), '只在声明了 profile 时才补')
+  assert.equal(/PROFILE_OPS\s*=\s*\//.test(PANEL_JS), false, '不能再按 op 名前缀瞎补参数（mcp.probeCache 这类就被多传了）')
+})
+
 test('危险操作一律走弹窗确认（不用浏览器 confirm）', () => {
   assert.ok(PANEL_JS.includes('function confirmDanger'), '需要自定义确认弹窗')
   assert.equal(/[^.]\bconfirm\(/.test(PANEL_JS), false, '不应再使用浏览器原生 confirm')

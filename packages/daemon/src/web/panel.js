@@ -4,11 +4,18 @@
 
   /** 面板不再有"安装到哪一端"：插件默认两端都装，作用域随时可改 */
   const currentProfile = () => 'dsh-tui'
-  /** 给支持 profile 的操作自动带上当前 profile */
-  const PROFILE_OPS = /^(posture\.|patches\.(apply|revert)|mcp\.|plugins\.|catalog\.mcp\.)/
+  /** op 表（契约唯一）：只在 op 真的声明了 profile 参数时才自动带上，避免多传参数被拒。 */
+  let OP_ARGS = {}
+  const schemaReady = fetch(DAEMON + '/api/schema')
+    .then(response => response.json())
+    .then(payload => {
+      for (const op of (payload?.ops || payload?.result?.ops || [])) OP_ARGS[op.name] = op.args || {}
+      return OP_ARGS
+    })
+    .catch(() => OP_ARGS)
   function withProfile(op, args) {
     const next = { ...(args || {}) }
-    if (PROFILE_OPS.test(op) && next.profile === undefined) next.profile = currentProfile()
+    if (next.profile === undefined && OP_ARGS[op] && 'profile' in OP_ARGS[op]) next.profile = currentProfile()
     return next
   }
   const $ = id => document.getElementById(id)
@@ -57,6 +64,7 @@
   }
 
   async function api(op, args, { timeoutMs = 300000 } = {}) {
+    await schemaReady                     // 先拿到 op 表，才知道要不要补 profile
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
