@@ -56,6 +56,8 @@ td.name{white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consola
 td.clip{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 td.ops{white-space:nowrap;text-align:right}
 td.status{white-space:nowrap}
+tbody tr.off td{opacity:.55}
+tbody tr.off td.name{text-decoration:line-through;text-decoration-color:var(--dim)}
 td.ops .nowrap{white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 td.meta{color:var(--dim);font-size:12.5px;white-space:nowrap}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
@@ -193,6 +195,12 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
 <section id="skills">
   <div class="row"><input id="skillPath" placeholder="本地技能目录路径（链接进共享技能目录）" size="56">
     <button class="act" id="skillInstall">安装</button></div>
+  <div class="row">
+    <select id="skillState"><option value="all">全部</option><option value="on">只看启用</option><option value="off">只看停用</option></select>
+    <input id="skillQuery" placeholder="按名称 / 说明过滤" size="28">
+    <button class="ghost" id="skillRefresh">刷新</button>
+    <span class="muted" id="skillSummary"></span>
+  </div>
   <div id="skillsBox">…</div>
 </section>
 

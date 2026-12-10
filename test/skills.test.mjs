@@ -73,3 +73,28 @@ test('说明过长时由面板截断（后端保留完整文本）', () => {
   const row = skills.list({ dshHome })[0]
   assert.equal(row.description.length, 600)
 })
+
+test('listAll 按名称排序：停用不会让行跑去最后', () => {
+  const { dshHome } = fixture()
+  // 停用一个在字母序中间偏前的技能
+  skills.archive({ dshHome }, { name: 'no-front' })
+  const rows = skills.listAll({ dshHome })
+  const names = rows.map(row => row.name)
+  assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b)), '必须按名称有序')
+  const index = names.indexOf('no-front')
+  assert.ok(index > 0, '被停用的技能仍在原位，不在末尾')
+  assert.equal(rows[index].enabled, false)
+  assert.equal(rows[index].kind, 'archived')
+})
+
+test('listAll 同时返回启用与停用，且都带说明', () => {
+  const { dshHome } = fixture()
+  skills.archive({ dshHome }, { name: 'with-front' })
+  const rows = skills.listAll({ dshHome })
+  const disabled = rows.find(row => row.name === 'with-front')
+  const enabled = rows.find(row => row.name === 'no-front')
+  assert.equal(disabled.enabled, false)
+  assert.equal(disabled.description, '这是带 front-matter 的说明')
+  assert.equal(enabled.enabled, true)
+  assert.equal(enabled.description, '这一段就是说明。')
+})

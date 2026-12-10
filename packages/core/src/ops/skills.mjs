@@ -134,7 +134,9 @@ export function listAll({ dshHome }) {
     archivedAt: row.at || 0,
   }))
   const activeNames = new Set(active.map(row => row.name))
+  // 关键：合并后按名称排序，停用/启用不会让行跳位置
   return [...active, ...archived.filter(row => !activeNames.has(row.name))]
+    .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /** 归档列表（带说明，面板要显示"这是什么技能"）。 */

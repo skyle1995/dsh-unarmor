@@ -273,6 +273,42 @@
     await refresh()
   })
 
+  /* ── 技能表 ───────────────────────────────────────── */
+  let skillCache = []
+
+  function paintSkills() {
+    const state = $('skillState').value
+    const query = $('skillQuery').value.trim().toLowerCase()
+    const rows = skillCache.filter(row =>
+      (state === 'all' || (state === 'on' ? row.enabled : !row.enabled))
+      && (!query || (row.name + ' ' + row.description).toLowerCase().includes(query)))
+    const on = skillCache.filter(row => row.enabled).length
+    $('skillSummary').textContent = '共 ' + skillCache.length + ' 个 · 启用 ' + on + ' · 停用 ' + (skillCache.length - on)
+    $('skillsBox').innerHTML =
+      '<p class="hint">停用=移到 skills-archive（可随时启用）；删除=彻底移除。列表按名称排序，停用不会改变位置。</p>'
+      + (rows.length
+        ? wrap('<table><thead><tr><th style="width:200px">技能</th><th>说明</th>'
+          + '<th style="width:76px">类型</th><th style="width:92px">状态</th><th style="width:168px" class="ops">操作</th></tr></thead><tbody>'
+          + rows.map(row =>
+            '<tr class="' + (row.enabled ? '' : 'off') + '"><td class="name">' + esc(row.name) + '</td>'
+            + '<td class="wrap' + (row.description ? '' : ' muted') + '">' + clamp(row.description || '（SKILL.md 里没有说明）') + '</td>'
+            + '<td class="meta">' + (row.kind === 'archived' ? '已归档' : row.kind === 'link' ? '链接' : '目录') + '</td>'
+            + '<td class="status">' + (row.enabled
+              ? (row.broken ? badge('error') + ' 断链' : (row.manifest ? badge('ok') + ' 启用' : badge('warn') + ' 无清单'))
+              : badge('warn') + ' 停用') + '</td>'
+            + '<td class="ops">'
+            + (row.enabled
+              ? '<button class="ghost" data-op="skills.disable" data-name="' + esc(row.name) + '">停用</button> '
+              : '<button class="ghost" data-op="skills.enable" data-name="' + esc(row.name) + '">启用</button> ')
+            + '<button class="ghost danger" data-op="skills.remove" data-name="' + esc(row.name) + '" data-hard="true">删除</button>'
+            + '</td></tr>').join('')
+          + '</tbody></table>')
+        : empty('没有匹配的技能'))
+  }
+
+  $('skillState').addEventListener('change', paintSkills)
+  $('skillQuery').addEventListener('input', paintSkills)
+
   /* ── 仓库 ─────────────────────────────────────────── */
   let mcpStoreCache = []
   async function renderMcpStore() {
@@ -388,28 +424,9 @@
           + '<td class="wrap mono muted">' + esc(JSON.stringify(caps[key].surfaces)) + '</td></tr>').join('')
         + '</tbody></table>')
 
-    /* 技能：单表，停用/启用 + 删除（与 MCP 页一致） */
-    const activeCount = skillRows.filter(row => row.enabled).length
-    $('skillsBox').innerHTML =
-      '<p class="muted" style="margin:2px 0 8px">共 ' + skillRows.length + ' 个 · 启用 ' + activeCount
-      + ' · 停用 ' + (skillRows.length - activeCount) + '　（停用=移到 skills-archive，可随时启用；删除=彻底移除）</p>'
-      + wrap('<table><thead><tr><th style="width:200px">技能</th><th>说明</th>'
-        + '<th style="width:76px">类型</th><th style="width:88px">状态</th><th style="width:168px" class="ops">操作</th></tr></thead><tbody>'
-        + (skillRows.length ? skillRows.map(row =>
-          '<tr><td class="name">' + esc(row.name) + '</td>'
-          + '<td class="wrap' + (row.description ? '' : ' muted') + '">' + clamp(row.description || '（SKILL.md 里没有说明）') + '</td>'
-          + '<td class="meta">' + (row.kind === 'archived' ? '已归档' : row.kind === 'link' ? '链接' : '目录') + '</td>'
-          + '<td class="status">' + (row.enabled
-            ? (row.broken ? badge('error') + ' 断链' : (row.manifest ? badge('ok') + ' 启用' : badge('warn') + ' 无清单'))
-            : badge('warn') + ' 停用') + '</td>'
-          + '<td class="ops">'
-          + (row.enabled
-            ? '<button class="ghost" data-op="skills.disable" data-name="' + esc(row.name) + '">停用</button> '
-            : '<button class="ghost" data-op="skills.enable" data-name="' + esc(row.name) + '">启用</button> ')
-          + '<button class="ghost danger" data-op="skills.remove" data-name="' + esc(row.name) + '" data-hard="true">删除</button>'
-          + '</td></tr>').join('')
-          : '<tr><td colspan="5"><div class="empty">还没有技能</div></td></tr>')
-        + '</tbody></table>')
+    /* 技能：单表，按名称固定排序；停用只变样式不挪位置 */
+    skillCache = skillRows
+    paintSkills()
 
     /* MCP */
     $('mcpSummary').textContent = '共 ' + (mcpData.total || 0) + ' 条 · 启用 ' + (mcpData.enabled || 0)
@@ -460,6 +477,7 @@
     mcpEditCancel: () => { $('mcpEdit').value = ''; $('mcpEditName').textContent = ''; $('mcpEditWrap').style.display = 'none' },
     storeReload: renderMcpStore,
     skillStoreReload: renderSkillStore,
+    skillRefresh: refresh,
   }
   Object.keys(bindings).forEach(id => {
     const element = $(id)
