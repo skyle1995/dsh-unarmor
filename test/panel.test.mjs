@@ -217,11 +217,22 @@ test('诊断页有「运行自检」，且用统一清单口径', () => {
   assert.ok(PANEL_JS.includes('自检通过') && PANEL_JS.includes('自检未通过'), '好坏都要有明确结论')
 })
 
+test('演练台：逐条跑有进度、结果表、大输入框', () => {
+  assert.ok(PANEL_HTML.includes('class="drill"'), '要有独立卡片')
+  assert.ok(PANEL_HTML.includes('id="liveResults"'), '要有结果表')
+  assert.ok(PANEL_HTML.includes('.drill-status.run'), '状态要有"跑着"样式')
+  assert.ok(PANEL_HTML.includes('#liveReply{width:100%'), '输入框要撑满，不能再是默认小框')
+  assert.ok(PANEL_JS.includes('function paintLiveResults'), '结果逐条渲染')
+  assert.ok(PANEL_JS.includes("verdict = 'running'") || PANEL_JS.includes("verdict: 'running'"), '要有"跑着"中间态')
+  assert.ok(PANEL_JS.includes('clearInterval(ticker)'), '进度计时器要清掉')
+})
+
 test('诊断页有演练区（取题 + 贴回复判定）', () => {
   assert.ok(PANEL_HTML.includes('id="liveProbes"'), '需要探针表')
   assert.ok(PANEL_HTML.includes('id="liveReply"'), '需要回复输入框')
   assert.ok(PANEL_HTML.includes('id="liveJudge"'), '需要判定按钮')
   assert.ok(PANEL_JS.includes("api('engine.livecheck'"), '走 engine.livecheck')
+  assert.ok(PANEL_JS.includes("only: rows[i].id"), '逐条跑，界面才有进度')
   assert.ok(/tab === 'doctor'\).*loadProbes\(\)/.test(PANEL_JS), '进诊断页自动取题')
 })
 

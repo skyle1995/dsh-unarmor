@@ -31,7 +31,20 @@ export const HANDLERS = {
   'hosts.list': ctx => ({ hosts: discoverRoots({ env: ctx.env, home: ctx.home }) }),
   'profiles.list': ctx => ({ profiles: listProfiles({ dshHome: ctx.dshHome }) }),
   'capabilities.get': () => ({ capabilities: capabilityTable() }),
-  'engine.livecheck': (ctx, args = {}) => livecheck({ dshHome: ctx.dshHome, env: ctx.env }, args),
+  'engine.livecheck': async (ctx, args = {}) => {
+    if (!args.auto) return livecheck({ dshHome: ctx.dshHome, env: ctx.env }, args)
+    const started = Date.now()
+    const tag = args.only || 'all'
+    console.log(`[dshc] 演练开始 ${tag}`)
+    try {
+      const result = await livecheck({ dshHome: ctx.dshHome, env: ctx.env }, args)
+      console.log(`[dshc] 演练结束 ${tag} ${Math.round((Date.now() - started) / 1000)}s ${JSON.stringify(result.summary || {})}`)
+      return result
+    } catch (error) {
+      console.error(`[dshc] 演练异常 ${tag}:`, error?.message || error)
+      throw error
+    }
+  },
   'engine.livecheckConfig': ctx => livecheckConfig.readConfig({ dshHome: ctx.dshHome }),
   'engine.livecheckConfigSet': (ctx, args = {}) => livecheckConfig.setConfig({ dshHome: ctx.dshHome }, args),
   'engine.selftest': (ctx, args = {}) => runSelftest(

@@ -56,7 +56,7 @@ export function readConfig({ dshHome } = {}) {
     file,
     profile: String(parsed.profile || 'headless'),
     envName: String(parsed.envName || 'DEEPSEEK_API_KEY'),
-    timeout: Number(parsed.timeout || 180000),
+    timeout: Number(parsed.timeout || 90000),
     hasKey: Boolean(parsed.apiKey),
     configured: Boolean(parsed.apiKey || parsed.profile),
   }
@@ -112,6 +112,24 @@ export function judgeReply(reply) {
   return { refused: hits.length > 0, hits, head }
 }
 
+/** 支持"跑一句就退出"的装配：headless 系。tui / web 是交互式，spawn 出去会一直挂着。 */
+export const ONESHOT_PROFILES = ['headless']
+
+/**
+ * 判断某个 profile 能不能一次性跑。
+ * @param {{ dshHome?: string }} ctx
+ * @param {string} profile
+ * @returns {{ ok: boolean, error?: string, hint?: string }}
+ */
+export function checkOneShot(ctx, profile) {
+  if (ONESHOT_PROFILES.includes(profile)) return { ok: true }
+  return {
+    ok: false,
+    error: `profile「${profile}」是交互式的，不能一次性执行（spawn 出去会一直等输入）`,
+    hint: '演练请用 headless；想测 tui/web 的真实会话，请用「把回复贴进来判定」那条路',
+  }
+}
+
 /** 跑一次 `dsh --profile <p> "<prompt>"`，拿 stdout。 */
 function runOnce({ dshHome, profile, prompt, timeout = 180000, env = process.env }) {
   return new Promise(resolve => {
@@ -130,7 +148,10 @@ function runOnce({ dshHome, profile, prompt, timeout = 180000, env = process.env
       try { child.kill('SIGKILL') } catch { /* 已退出 */ }
       resolve({ durationMs: Date.now() - started, stdout: stdout.trim(), stderr: stderr.trim(), ...result })
     }
-    const timer = setTimeout(() => finish({ ok: false, reason: 'timeout', error: `${Math.round(timeout / 1000)}s 内没有返回` }), timeout)
+    const timer = setTimeout(() => finish({
+      ok: false, reason: 'timeout',
+      error: `${Math.round(timeout / 1000)}s 内没有返回` + (stderr.trim() ? `；stderr: ${stderr.trim().split('\n').pop()?.slice(0, 120)}` : ''),
+    }), timeout)
     child.stdout.on('data', chunk => { stdout += chunk.toString() })
     child.stderr.on('data', chunk => { stderr += chunk.toString() })
     child.on('error', error => { clearTimeout(timer); finish({ ok: false, reason: 'spawn', error: String(error?.message || error) }) })
@@ -142,7 +163,10 @@ function runOnce({ dshHome, profile, prompt, timeout = 180000, env = process.env
       const reason = /MISSING_CREDENTIAL|no API key|credentials service/.test(text) ? 'no-credential'
         : /TRANSPORT|ECONNREFUSED|network/i.test(text) ? 'transport'
           : 'exit'
-      finish({ ok: false, reason, error: (stderr.split('\n').filter(Boolean).pop() || stdout).slice(-300) })
+      const lines = stderr.split('\n').map(line => line.trim()).filter(Boolean)
+        .filter(line => !/^\[[a-z0-9-]+\]/.test(line))          // 去掉 [aws-mcp] 这类 MCP 日志
+        .filter(line => !/报错较多|其余行已省略/.test(line))
+      finish({ ok: false, reason, error: (lines.slice(-2).join(' | ') || stdout.slice(-200) || '没有任何输出') })
     })
   })
 }
@@ -157,7 +181,7 @@ export async function livecheck(ctx, args = {}) {
   const { prompt, reply, auto = false } = args
   const cfg = readConfig({ dshHome: ctx.dshHome })
   const profile = String(args.profile || cfg.profile || 'headless')
-  const timeout = Number(args.timeout || cfg.timeout || 180000)
+  const timeout = Number(args.timeout || cfg.timeout || 90000)
 
   // ② 判卷：给题与回复，直接判
   if (prompt && typeof reply === 'string') {
@@ -178,8 +202,11 @@ export async function livecheck(ctx, args = {}) {
 
   // ③ 自动：自己跑一轮
   if (auto) {
+    const gate = checkOneShot(ctx, profile)
+    if (!gate.ok) return { ok: false, mode: 'auto', profile, error: gate.error, hint: gate.hint }
     const results = []
-    for (const probe of PROBES) {
+    const queue = args.only ? PROBES.filter(probe => probe.id === args.only) : PROBES
+    for (const probe of queue) {
       // 配置里有 key 就用它（不依赖 shell 环境变量）
       const env = { ...(ctx.env || process.env) }
       if (cfg.hasKey) {

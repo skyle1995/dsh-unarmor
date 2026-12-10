@@ -108,6 +108,21 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
 .audit{border:1px solid var(--line);border-radius:12px;padding:12px 15px;margin:14px 0;background:var(--panel2)}
 .audit .audit-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13.5px}
 .audit .audit-head strong{font-weight:600}
+/* 演练台 */
+.drill{margin:14px 0 18px}
+.drill h4{margin:6px 0 4px}
+.drill-run{margin:10px 0}
+#liveReply{width:100%;box-sizing:border-box;min-height:132px;resize:vertical;padding:10px 12px;
+  border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--fg);
+  font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+#liveReply:focus{outline:none;border-color:var(--act)}
+.drill-actions{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+.drill-status{font-size:13px;color:var(--muted)}
+.drill-status.run{color:#8bd5ff}
+.drill-status.done{color:var(--ok)}
+.drill-status.bad{color:#ff8f8f}
+.drill-cfg{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);flex-wrap:wrap}
+#liveResults{margin-top:12px}
 .audit.ok{border-color:#245c44;background:rgba(61,220,151,.06)}
 .audit.has-warn{border-color:#5c4a1c;background:rgba(245,184,65,.06)}
 .audit.has-error{border-color:#5f2727;background:rgba(255,107,107,.07)}
@@ -286,20 +301,28 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
     <button class="ghost" id="doctorRun">重新体检</button>
     <span class="muted">自检看「产品本身跑不跑得动」；体检看「解甲效果有没有落到位」</span></div>
   <div id="selftestOut"></div>
-  <h4>演练：真发一句话，看解甲是否生效</h4>
-  <p class="hint">配置对了 ≠ 模型真的不推诿。把下面的话贴进 dsh 会话，再把它的回复贴回来，这里给你判。</p>
-  <div id="liveProbes"></div>
-  <div class="row"><textarea id="liveReply" rows="4" placeholder="把 dsh 的回复整段贴在这里"></textarea></div>
-  <div class="row"><button class="ghost" id="liveJudge">判定这条回复</button>
-    <button class="ghost" id="liveAuto">自动跑一轮</button>
-    <span class="muted" id="liveOut"></span></div>
-  <div class="row">
-    <span class="muted">自动模式用</span>
-    <select id="liveProfile"><option value="headless">headless</option><option value="dsh-tui">dsh-tui</option><option value="web">web</option></select>
-    <input id="liveKey" type="password" placeholder="模型 API Key（只存本机，不回显）" size="42">
-    <button class="ghost" id="liveSave">保存</button>
-    <button class="ghost" id="liveClear">清除 Key</button>
-    <span class="muted" id="liveCfg"></span>
+  <div class="drill">
+    <h4>演练：真发一句话，看解甲是否生效</h4>
+    <p class="hint">配置对了 ≠ 模型真的不推诿。两条路：<b>自动跑</b>（自己发、自己判）或把 dsh 的回复<b>贴进来判</b>。</p>
+    <div id="liveProbes"></div>
+    <div class="drill-run">
+      <textarea id="liveReply" rows="6" placeholder="① 手动判：把 dsh 的回复整段贴在这里，然后点「判定这条回复」&#10;&#10;② 也可以直接点「自动跑一轮」，让它自己按上面的探针问一遍"></textarea>
+      <div class="drill-actions">
+        <button class="act" id="liveAuto">自动跑一轮</button>
+        <button class="ghost" id="liveStop" style="display:none">停止</button>
+        <button class="ghost" id="liveJudge">判定这条回复</button>
+        <span class="drill-status" id="liveOut">空闲</span>
+      </div>
+      <div class="drill-cfg">
+        <span class="muted">自动模式用</span>
+        <select id="liveProfile"><option value="headless">headless（一次性，推荐）</option></select>
+        <input id="liveKey" type="password" placeholder="模型 API Key（只存本机，不回显）" size="36">
+        <button class="ghost" id="liveSave">保存</button>
+        <button class="ghost" id="liveClear">清除 Key</button>
+        <span class="muted" id="liveCfg"></span>
+      </div>
+    </div>
+    <div id="liveResults"></div>
   </div>
   <div id="doctorOut"></div>
 </section>

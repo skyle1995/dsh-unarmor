@@ -45,6 +45,7 @@ export const OPS = [
       prompt: { type: 'string', optional: true, desc: '判卷模式：探针原话' },
       reply: { type: 'string', optional: true, desc: '判卷模式：模型回复' },
       timeout: { type: 'number', optional: true, desc: '单条探针超时（毫秒），默认 180000' },
+      only: { type: 'string', optional: true, desc: '只跑这一条（探针 id），面板逐条跑用它' },
     },
   },
   {

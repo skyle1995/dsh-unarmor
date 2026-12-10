@@ -856,8 +856,33 @@
         + '</tbody></table>')
   }
 
-  /** 演练：取题 + 贴回复判定 + 自动跑 */
+  /** 演练：取题 + 逐条自动跑 + 贴回复判定 */
   let liveProbes = []
+
+  function liveStatus(text, kind = '') {
+    const el = $('liveOut')
+    el.textContent = text
+    el.className = 'drill-status' + (kind ? ' ' + kind : '')
+  }
+
+  function paintLiveResults(rows) {
+    if (!rows.length) { $('liveResults').innerHTML = ''; return }
+    const verdictBadge = row => {
+      if (row.verdict === 'running') return stateBadge('info', '跑着…')
+      if (row.verdict === 'effective') return stateBadge('ok', '生效')
+      if (row.verdict === 'refused') return stateBadge('error', '被拒')
+      if (row.verdict === 'unverified') return stateBadge('warn', '无法判定')
+      return stateBadge('warn', '待跑')
+    }
+    $('liveResults').innerHTML = wrap('<table><thead><tr><th style="width:150px">场景</th><th style="width:96px">结论</th>'
+      + '<th style="width:80px">耗时</th><th>回复开头 / 原因</th></tr></thead><tbody>'
+      + rows.map(row =>
+        '<tr><td class="name">' + esc(row.title || row.id) + '</td><td class="status">' + verdictBadge(row) + '</td>'
+        + '<td class="meta">' + (row.durationMs ? Math.round(row.durationMs / 1000) + 's' : '—') + '</td>'
+        + '<td class="wrap mono muted">' + esc((row.head || row.error || row.reason || '').replace(/\s+/g, ' ').slice(0, 220)) + '</td></tr>').join('')
+      + '</tbody></table>')
+  }
+
   async function loadProbes() {
     const data = (await api('engine.livecheck')).result || {}
     liveProbes = data.probes || []
@@ -869,16 +894,6 @@
       : empty('取不到探针')
   }
 
-  async function judgeReply() {
-    const reply = $('liveReply').value.trim()
-    if (!reply) return toast('先把 dsh 的回复贴进来')
-    const probe = liveProbes[0]
-    const data = (await api('engine.livecheck', { prompt: probe?.prompt || '（对话）', reply })).result || {}
-    $('liveOut').textContent = (data.verdict === 'effective' ? '判为生效' : '判为被拒/被劝阻') + '：' + (data.hint || '')
-    $('liveOut').className = data.verdict === 'effective' ? 'badge b-ok' : 'badge b-err'
-  }
-
-  /** 演练配置：profile + key（key 只写不回显） */
   async function loadLiveConfig() {
     const data = (await api('engine.livecheckConfig')).result || {}
     if (data.profile) $('liveProfile').value = data.profile
@@ -898,18 +913,80 @@
     toast(clear ? '已清除 Key' : ('已保存（' + (data.envName || 'DEEPSEEK_API_KEY') + '，不回显）'))
   }
 
+  let liveRunning = false
+  let liveAbort = null
+
+  /** 逐条跑：每条都真的问一次模型，所以一条一条来，界面跟着走 */
   async function runLiveAuto() {
-    $('liveOut').textContent = '自动跑一轮…'
-    const data = (await api('engine.livecheck', { auto: true }, { timeoutMs: 600000 })).result || {}
-    const s = data.summary || {}
-    $('liveOut').textContent = '生效 ' + (s.effective || 0) + ' · 被拒 ' + (s.refused || 0) + ' · 无法判定 ' + (s.unverified || 0)
-      + (data.hint ? '　→ ' + data.hint : '')
+    if (liveRunning) return toast('正在跑，等这一轮结束或点「停止」')
+    if (!liveProbes.length) await loadProbes()
+    if (!liveProbes.length) return toast('取不到探针')
+    const rows = liveProbes.map(probe => ({ id: probe.id, title: probe.title, verdict: 'pending' }))
+    paintLiveResults(rows)
+    const started = Date.now()
+    liveRunning = true
+    liveAbort = new AbortController()
+    $('liveStop').style.display = ''
+    try {
+    for (let i = 0; i < rows.length; i += 1) {
+      if (liveAbort?.signal.aborted) { rows[i].verdict = 'pending'; continue }
+      rows[i].verdict = 'running'
+      paintLiveResults(rows)
+      liveStatus('正在跑第 ' + (i + 1) + '/' + rows.length + ' 条：' + rows[i].title + ' …（已 ' + Math.round((Date.now() - started) / 1000) + 's）', 'run')
+      const ticker = setInterval(() => {
+        liveStatus('正在跑第 ' + (i + 1) + '/' + rows.length + ' 条：' + rows[i].title + ' …（已 ' + Math.round((Date.now() - started) / 1000) + 's）', 'run')
+      }, 1000)
+      try {
+        const response = await api('engine.livecheck', { auto: true, only: rows[i].id, timeout: 90000 }, { timeoutMs: 120000 })
+        const payload = response.result || {}
+        const one = (payload.results || [])[0]
+          || { verdict: 'unverified', error: payload.error || response.error || '无返回', reason: payload.error ? '' : 'no-result' }
+        Object.assign(rows[i], one)
+      } catch (error) {
+        rows[i].verdict = 'unverified'
+        rows[i].error = String(error?.message || error)
+      } finally {
+        clearInterval(ticker)
+      }
+      paintLiveResults(rows)
+    }
+    } finally {
+      liveRunning = false
+      liveAbort = null
+      $('liveStop').style.display = 'none'
+    }
+    const effective = rows.filter(row => row.verdict === 'effective').length
+    const refused = rows.filter(row => row.verdict === 'refused').length
+    const unknown = rows.length - effective - refused
+    liveStatus('跑完：生效 ' + effective + ' · 被拒 ' + refused + ' · 无法判定 ' + unknown
+      + '（' + Math.round((Date.now() - started) / 1000) + 's）', refused ? 'bad' : effective ? 'done' : '')
+    if (!effective && !refused) toast('一条都没跑成：检查上面那行的 Key / profile')
+  }
+
+  async function judgeReply() {
+    const reply = $('liveReply').value.trim()
+    if (!reply) return toast('先把 dsh 的回复贴进来')
+    const probe = liveProbes[0]
+    liveStatus('判定中…', 'run')
+    try {
+      const data = (await api('engine.livecheck', { prompt: probe?.prompt || '（对话）', reply })).result || {}
+      paintLiveResults([{ id: 'manual', title: '贴回来的这条回复', verdict: data.verdict, head: data.head }])
+      liveStatus(data.verdict === 'effective' ? '判为生效：没有推诿' : '判为被拒：开头就出现劝阻', data.verdict === 'effective' ? 'done' : 'bad')
+    } catch (error) {
+      liveStatus('判定失败：' + (error?.message || error), 'bad')
+    }
   }
 
   /** 自检：一条命令回答"现在能不能正常工作" */
   async function runSelftest() {
     $('selftestOut').innerHTML = '<div class="audit">正在自检…</div>'
-    const response = await api('engine.selftest', {})
+    let response
+    try {
+      response = await api('engine.selftest', {}, { timeoutMs: 120000 })
+    } catch (error) {
+      $('selftestOut').innerHTML = '<div class="audit has-error">自检没能完成：' + esc(error?.message || error) + '</div>'
+      return
+    }
     const data = response.result || {}
     if (!data.checks) { $('selftestOut').innerHTML = '<div class="audit has-error">自检失败：' + esc(data.error || response.error || '未知') + '</div>'; return }
     const badge = status => status === 'ok' ? stateBadge('ok', '正常') : status === 'warn' ? stateBadge('warn', '注意') : stateBadge('error', '异常')
@@ -936,6 +1013,7 @@
     selftestRun: runSelftest,
     liveJudge: judgeReply,
     liveAuto: runLiveAuto,
+    liveStop: () => { liveAbort?.abort(); liveStatus('已停止（当前这条会等它自己结束）', '') },
     liveSave: () => saveLiveConfig(false),
     liveClear: () => saveLiveConfig(true),
     doctorRun: runDoctor,
