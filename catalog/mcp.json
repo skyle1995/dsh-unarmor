@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generatedFrom": "/mnt/d/Projects/Nodejs/dsh-controller-tui/mcp/index.json",
-  "generatedAt": "2026-12-10T20:13:22.471Z",
+  "generatedAt": "2026-12-10T20:15:41.201Z",
   "servers": [
     {
       "name": "filesystem",

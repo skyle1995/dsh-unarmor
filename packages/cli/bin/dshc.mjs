@@ -142,7 +142,7 @@ async function cmdCatalog(args) {
   }
   const { result, error } = await sendCommand(ctx, `catalog.${kind}.list`, {})
   if (error || !result?.ok) { console.log(`读取目录失败：${error || result?.error}`); return 1 }
-  console.log(`${kind} 仓库：${result.total} 条 · 已装 ${result.installed} · 目录 ${result.file}`)
+  console.log(`${kind === 'mcp' ? 'MCP' : '技能'} 商店：${result.total} 条 · 已装 ${result.installed} · 目录 ${result.file}`)
   for (const entry of result.entries) {
     const mark = entry.installed ? '✔' : '·'
     const extra = kind === 'mcp' ? `[${entry.category}] ${entry.transport}` : ''

@@ -13,7 +13,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 const REPO = path.resolve(import.meta.dirname, '..')
 const MCP_SRC = process.env.DSHC_MCP_CATALOG_SRC || '/mnt/d/Projects/Nodejs/dsh-controller-tui/mcp/index.json'
 const SKILLS_SRC = process.env.DSHC_SKILLS_CATALOG_SRC || '/mnt/d/Projects/Nodejs/dshc-store/skills'
-const PLUGINS_SRC = process.env.DSHC_PLUGINS_CATALOG_SRC || '/mnt/d/Projects/Nodejs/dsh-plugins/packages'
+// 插件来源：商店仓自带的 plugins/ + 外部插件仓（可选，逗号分隔）
+const PLUGINS_SRC = (process.env.DSHC_PLUGINS_CATALOG_SRC
+  || '/mnt/d/Projects/Nodejs/dshc-store/plugins,/mnt/d/Projects/Nodejs/dsh-plugins/packages')
+  .split(',').map(item => item.trim()).filter(Boolean)
 const OUT = path.join(REPO, 'catalog')
 
 /* ── 去密：目录是要进公开仓库的，凭据与内网地址一律脱敏 ── */
@@ -125,19 +128,29 @@ if (existsSync(SKILLS_SRC)) {
 
 /* ── 插件目录 ─────────────────────────────── */
 let pluginCount = 0
-if (existsSync(PLUGINS_SRC)) {
+{
   const plugins = []
-  for (const entry of readdirSync(PLUGINS_SRC)) {
-    const manifest = path.join(PLUGINS_SRC, entry, 'package.json')
-    if (!existsSync(manifest)) continue
-    let meta = {}
-    try { meta = JSON.parse(readFileSync(manifest, 'utf8')) } catch { continue }
-    plugins.push({
-      name: meta.name || entry,
-      version: meta.version || '',
-      description: String(meta.description || '').replace(/\s+/g, ' ').slice(0, 240),
-      spec: path.join(PLUGINS_SRC, entry),          // 本地路径 / 包名 / git 地址都可
-    })
+  const seen = new Set()
+  for (const root of PLUGINS_SRC) {
+    if (!existsSync(root)) continue
+    for (const entry of readdirSync(root)) {
+      const manifest = path.join(root, entry, 'package.json')
+      if (!existsSync(manifest)) continue
+      let meta = {}
+      try { meta = JSON.parse(readFileSync(manifest, 'utf8')) } catch { continue }
+      const name = meta.name || entry
+      if (seen.has(name)) continue
+      seen.add(name)
+      // rel：相对商店仓根的路径（换机器也能解析）；spec：本机绝对路径
+      const rel = root.includes('dshc-store') ? `plugins/${entry}` : ''
+      plugins.push({
+        name,
+        version: meta.version || '',
+        description: String(meta.description || '').replace(/\s+/g, ' ').slice(0, 240),
+        rel,
+        spec: path.join(root, entry),
+      })
+    }
   }
   plugins.sort((a, b) => a.name.localeCompare(b.name))
   pluginCount = plugins.length

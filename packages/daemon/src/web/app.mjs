@@ -127,9 +127,9 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
   <button data-tab="capability">解甲效果</button>
   <button data-tab="posture">姿态设置</button>
   <button data-tab="mcp">MCP</button>
-  <button data-tab="mcpstore">MCP 仓库</button>
+  <button data-tab="mcpstore">MCP 商店</button>
   <button data-tab="skills">技能</button>
-  <button data-tab="skillstore">技能仓库</button>
+  <button data-tab="skillstore">技能商店</button>
   <button data-tab="patches">补丁</button>
   <button data-tab="plugins">插件</button>
   <button data-tab="pluginstore">插件商店</button>

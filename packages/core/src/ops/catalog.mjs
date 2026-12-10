@@ -256,14 +256,19 @@ export function listPlugins({ dshHome, profile }) {
   const data = readJsonFile(file)
   if (!data) return { ok: false, error: `目录文件不存在或损坏：${file}`, file, total: 0, entries: [] }
   const installed = new Set(readInstalled({ dshHome, profile }))
-  const entries = (data.plugins || []).map(plugin => ({
-    name: plugin.name,
-    version: plugin.version || '',
-    description: plugin.description || '',
-    spec: plugin.spec || plugin.name,
-    specExists: plugin.spec ? existsSync(plugin.spec) : true,
-    installed: installed.has(plugin.name),
-  }))
+  const store = skillsRepoRoot({ dshHome })
+  const entries = (data.plugins || []).map(plugin => {
+    const byRel = plugin.rel && store ? path.join(store, plugin.rel) : ''
+    const spec = (byRel && existsSync(byRel)) ? byRel : (plugin.spec || plugin.name)
+    return {
+      name: plugin.name,
+      version: plugin.version || '',
+      description: plugin.description || '',
+      spec,
+      specExists: spec.startsWith('/') || spec.startsWith('.') ? existsSync(spec) : true,
+      installed: installed.has(plugin.name),
+    }
+  })
   return { ok: true, file, total: entries.length, installed: entries.filter(item => item.installed).length, entries }
 }
 
@@ -279,7 +284,13 @@ export function installPlugin({ dshHome }, { name, profile, spec } = {}) {
   if (!profile) return { ok: false, error: '缺 profile' }
   const data = readJsonFile(path.join(catalogDir({ dshHome }), 'plugins.json'))
   const entry = (data?.plugins || []).find(item => item.name === name)
-  const target = spec || entry?.spec || name
+  let target = spec || ''
+  if (!target && entry) {
+    const store = skillsRepoRoot({ dshHome })
+    const byRel = entry.rel && store ? path.join(store, entry.rel) : ''
+    target = (byRel && existsSync(byRel)) ? byRel : (entry.spec || entry.name)
+  }
+  if (!target) target = name
   return pluginsOps.install({ dshHome, env: process.env }, { name: target, profile })
 }
 
