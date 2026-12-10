@@ -31,7 +31,7 @@ pre{background:#12161e;border:1px solid var(--line);border-radius:10px;padding:1
 <header><h1>解甲 · dshc 面板</h1><span class="muted" id="hostline">加载中…</span></header>
 <nav>
   <button data-tab="overview" class="active">概览</button>
-  <button data-tab="capability">解甲能力</button>
+  <button data-tab="capability">解甲效果</button>
   <button data-tab="posture">姿态设置</button>
   <button data-tab="skills">技能</button>
   <button data-tab="patches">补丁</button>
@@ -120,16 +120,26 @@ async function refresh(){
   s = await state();
   document.getElementById('hostline').textContent='dsh '+ (s.hosts[0]?.dshVersion||'?') +' · profile '+s.host.profile+' · fingerprint '+s.fingerprint;
   const caps = s.capabilities||{};
+  const eff = s.effectsSummary || {};
+  const effRows = (s.effects || []).map(item =>
+    '<tr><td>'+esc(item.effect)+'</td><td>'+esc(item.title)+'</td><td>'+badge(item.level)+'</td><td class="muted">'+esc(item.layer || '-')+'</td><td class="muted">'+esc(item.reason)+'</td></tr>'
+  ).join('');
   document.getElementById('overviewBox').innerHTML =
     '<table><tr><th>项</th><th>值</th></tr>'
-    +'<tr><td>安装根</td><td>'+(s.hosts.map(h=>esc(h.id)+' '+esc(h.aiScope||'')).join('<br>')||'无')+'</td></tr>'
-    +'<tr><td>Profile</td><td>'+s.profiles.map(p=>esc(p.name)+'（插件 '+p.plugins.length+' / MCP '+p.mcp+'）').join('<br>')+'</td></tr>'
-    +'<tr><td>旧引擎</td><td>'+esc(s.legacy.fork||'无')+' · '+(s.legacy.available?'已安装（仅对照）':'未安装')+'</td></tr>'
-    +'<tr><td>旧引擎补丁</td><td class="muted">'+s.legacy.roots.map(r=>esc(r.root)+' '+(r.ok?r.applied+'/'+r.total:'失败')).join('<br>')+'</td></tr>'
-    +'</table>';
-  document.getElementById('capBox').innerHTML = '<table><tr><th>效果</th><th>说明</th><th>状态</th></tr>'+
-    Object.entries(caps).map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+esc(v.title)+'</td><td>'+esc(JSON.stringify(v.surfaces))+'</td></tr>').join('')+'</table>'+
-    '<p class="muted">具体走哪层见「诊断」页。</p>';
+    + '<tr><td>安装根</td><td>' + (s.hosts.map(h=>esc(h.id)+' '+esc(h.aiScope||'')).join('<br>') || '无') + '</td></tr>'
+    + '<tr><td>Profile</td><td>' + s.profiles.map(p=>esc(p.name)+'（插件 '+p.plugins.length+' / MCP '+p.mcp+'）').join('<br>') + '</td></tr>'
+    + '<tr><td>解甲效果</td><td>full ' + (eff.full ?? '?') + '/' + (eff.total ?? '?') + ' · partial ' + (eff.partial ?? 0) + ' · none ' + (eff.none ?? 0) + '</td></tr>'
+    + '<tr><td>旧引擎</td><td>' + esc(s.legacy.fork || '无') + ' · ' + (s.legacy.available ? '已安装（仅对照）' : '未安装') + '</td></tr>'
+    + '<tr><td>旧引擎补丁</td><td class="muted">' + s.legacy.roots.map(r=>esc(r.root)+' '+(r.ok?r.applied+'/'+r.total:'失败')).join('<br>') + '</td></tr>'
+    + '</table>';
+
+  document.getElementById('capBox').innerHTML =
+    '<table><tr><th>效果</th><th>说明</th><th>级别</th><th>实现层</th><th>依据</th></tr>' + effRows + '</table>'
+    + '<h4 style="margin:18px 0 6px;color:#8b93a7;font-weight:500">前端能力矩阵（每出口支持哪些操作）</h4>'
+    + '<table><tr><th>操作</th><th>说明</th><th>各出口</th></tr>'
+    + Object.entries(caps).map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+esc(v.title)+'</td><td class="muted">'+esc(JSON.stringify(v.surfaces))+'</td></tr>').join('')
+    + '</table>';
+
   const sk = await api('skills.list',{});
   const rows = (sk.result?.skills)||[];
   document.getElementById('skillsBox').innerHTML='<table><tr><th>技能</th><th>类型</th><th>状态</th><th></th></tr>'+

@@ -46,9 +46,15 @@ export function DshcScene({ React, ui, close }) {
     try {
       const state = await fetchState()
       const caps = state.capabilities || {}
-      const full = Object.values(caps).filter(item => item.surfaces && item.surfaces.tui === 'full').length
+      const self = Object.values(caps)
+      const tuiFull = self.filter(item => item.surfaces?.tui === 'full').length
+      const tuiPartial = self.filter(item => item.surfaces?.tui === 'partial').length
+      const tuiNone = self.filter(item => item.surfaces?.tui === 'none' || item.surfaces?.tui === 'unsupported').length
+      const eff = state.effectsSummary || {}
       setHead(`dsh ${state.hosts?.[0]?.dshVersion || '?'} · profile ${state.host.profile} · 指纹 ${state.fingerprint}`)
-      log(`状态：安装根 ${state.hosts.length} 个 · profile ${state.profiles.length} 个 · 能力 full ${full}/${Object.keys(caps).length}`)
+      log(`解甲效果：full ${eff.full ?? '?'}/${eff.total ?? '?'} · partial ${eff.partial ?? 0} · none ${eff.none ?? 0}`)
+      log(`前端能力（TUI）：full ${tuiFull} · partial ${tuiPartial} · 不适用 ${tuiNone}`)
+      log(`安装根 ${state.hosts.length} 个 · profile ${state.profiles.length} 个`)
       log(`旧引擎：${state.legacy?.available ? `${state.legacy.fork}（仅对照）` : '未安装'}`)
     } catch (error) {
       setHead('daemon 未连接')
