@@ -109,7 +109,7 @@ function migrationFixture() {
       // 重复：内联与密钥文件同值
       { serverName: 'dup', transport: 'streamable-http', url: 'https://d/mcp', headers: { Authorization: 'Bearer SAME_VALUE_123456' } },
       // 只在���联：应被迁移
-      { serverName: 'inline-only', transport: 'stdio', command: '/bin/x', env: { MY_API_KEY: 'sk-inlineonly1234567890abcdef' } },
+      { serverName: 'inline-only', transport: 'stdio', command: '/bin/x', env: { MY_API_KEY: 'sk-FAKE-test-value-not-a-real-key' } },
       // 配置类键：永不迁移
       { serverName: 'config-keys', transport: 'stdio', command: '/bin/y', env: { PYTHONPATH: '/opt/lib', ZT_MCP_CONFIG: '{}' } },
       // 冲突：密钥文件已有不同值
@@ -148,7 +148,7 @@ test('迁移执行：内联凭据消失，密钥文件补齐，配置键保留',
 
   const inlineOnly = servers.find(server => server.serverName === 'inline-only')
   assert.equal(inlineOnly.env, undefined, '迁移后内联字段应清空')
-  assert.equal(secrets['inline-only'].env.MY_API_KEY, 'sk-inlineonly1234567890abcdef')
+  assert.equal(secrets['inline-only'].env.MY_API_KEY, 'sk-FAKE-test-value-not-a-real-key')
 
   const configKeys = servers.find(server => server.serverName === 'config-keys')
   assert.equal(configKeys.env.PYTHONPATH, '/opt/lib', '配置键必须留在内联')

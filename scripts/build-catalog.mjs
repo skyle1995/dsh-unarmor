@@ -15,6 +15,33 @@ const MCP_SRC = process.env.DSHC_MCP_CATALOG_SRC || '/mnt/d/Projects/Nodejs/dsh-
 const SKILLS_SRC = process.env.DSHC_SKILLS_CATALOG_SRC || '/mnt/d/Projects/Nodejs/dsh-controller-tui/skills'
 const OUT = path.join(REPO, 'catalog')
 
+/* ── 去密：目录是要进公开仓库的，凭据与内网地址一律脱敏 ── */
+const SECRET_PATTERN = /^(sk-|gho_|ghp_|github_pat_|fc-|cfat_|xox|Bearer\s|Basic\s)/i
+const SECRET_KEY = /(token|secret|password|passwd|authorization|api[-_]?key|credential)/i
+const PRIVATE_HOST = /\b(127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[0-2]\d)\.\d+\.\d+)\b/g
+
+function redactValue(key, value) {
+  if (typeof value !== 'string') return value
+  if (value.includes('${')) return value                          // 已是占位符
+  if (SECRET_KEY.test(key) || SECRET_PATTERN.test(value.trim())) {
+    return '${' + String(key).toUpperCase().replace(/[^A-Z0-9]+/g, '_') + '}'
+  }
+  return value
+}
+
+function redactServer(server) {
+  const cfg = server?.config
+  if (!cfg || typeof cfg !== 'object') return server
+  const next = JSON.parse(JSON.stringify(cfg))
+  for (const field of ['headers', 'env']) {
+    if (!next[field]) continue
+    for (const [key, value] of Object.entries(next[field])) next[field][key] = redactValue(key, value)
+  }
+  if (typeof next.url === 'string') next.url = next.url.replace(PRIVATE_HOST, '<主机>')
+  if (Array.isArray(next.args)) next.args = next.args.map(item => typeof item === 'string' ? item.replace(PRIVATE_HOST, '<主机>') : item)
+  return { ...server, config: next }
+}
+
 /** 取 SKILL.md 的 front-matter。 */
 function frontMatter(file) {
   const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
@@ -32,7 +59,7 @@ function frontMatter(file) {
 let mcpCount = 0
 if (existsSync(MCP_SRC)) {
   const source = JSON.parse(readFileSync(MCP_SRC, 'utf8'))
-  const servers = (source.servers || []).map(server => ({
+  const servers = (source.servers || []).map(server => redactServer({
     name: server.name,
     category: server.category || 'other',
     transport: server.transport || 'stdio',

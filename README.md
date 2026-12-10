@@ -1,7 +1,39 @@
 # dshc · 解甲（Unarmor）
 
-> **解甲** = 给 DSH 卸掉多余的铠甲（审批弹窗、沙箱限制、官方身份）。
-> 一个常驻服务 + 任意多个瘦客户端（TUI / Web），两端消费同一份状态、同一套操作契约。
+> **给 DSH 卸掉多余的铠甲**：审批弹窗、沙箱限制、官方身份、多余的工具劝阻文案。
+> 一个常驻服务 + 瘦客户端（TUI / Web），两端消费同一份状态、同一套操作契约。
+
+<p>
+  <img alt="node" src="https://img.shields.io/badge/node-%3E%3D22.13-339933?logo=node.js&logoColor=white">
+  <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
+  <img alt="tests" src="https://img.shields.io/badge/tests-117%20passing-success">
+  <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
+</p>
+
+**它解决什么**：DSH 默认会弹审批、把沙箱限在 workspace、在系统提示里强调官方身份、
+在工具描述里劝阻某些操作。解甲把这些改成你想要的样子，并且**每一处改动都能看见、能回滚**。
+
+**它怎么做**：优先用官方配置项（`approval.policy`、`sandbox-policy.mode`、`system-prompt.*`…），
+配置改不动的才用声明式源码补丁；所有写入都有备份 + 写后冒烟 + 失败自动回滚。
+
+## 目录结构
+
+```
+packages/core     能力契约、姿态、补丁引擎、探测、schema 校验、各项 op
+packages/daemon   常驻服务：/api/state /api/events(SSE) /api/commands + 面板
+packages/cli      dshc 命令（install / repair / uninstall / doctor / serve）
+plugins/dshc-tui  TUI 全屏面板（/dshc），与 Web 面板共用同一套 op
+catalog/          MCP 与技能目录（在线商店的数据源，已去密）
+scripts/          目录生成与去密（npm run catalog）
+test/             117 个用例（node --test）
+```
+
+## 在线商店（MCP / 技能）
+
+- 目录文件：`catalog/mcp.json`（56 条，15 分类）、`catalog/skills.json`（50 条）
+- 面板里直接浏览安装：**MCP 仓库**、**技能仓库** 两页
+- 目录可指向远端：`DSHC_CATALOG_DIR` 或面板内「更新目录」
+- 重新生成（会**自动脱敏**凭据与内网地址）：`npm run catalog`
 
 ## 命名约定（重要）
 
