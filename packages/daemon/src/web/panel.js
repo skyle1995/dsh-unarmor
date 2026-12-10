@@ -36,15 +36,20 @@
   const getState = () => fetch(DAEMON + '/api/state', { headers: { accept: 'application/json' } }).then(r => r.json())
 
   /* ── 页签 ─────────────────────────────────────────── */
+  function activateTab(tab) {
+    const button = document.querySelector('nav button[data-tab="' + tab + '"]')
+    if (!button) return
+    document.querySelectorAll('nav button').forEach(item => item.classList.remove('active'))
+    document.querySelectorAll('section').forEach(item => item.classList.remove('active'))
+    button.classList.add('active')
+    const section = $(tab)
+    if (section) section.classList.add('active')
+    if (tab === 'doctor') runDoctor()
+    if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab)
+  }
+
   document.querySelectorAll('nav button').forEach(button => {
-    button.addEventListener('click', () => {
-      document.querySelectorAll('nav button').forEach(item => item.classList.remove('active'))
-      document.querySelectorAll('section').forEach(item => item.classList.remove('active'))
-      button.classList.add('active')
-      const section = $(button.dataset.tab)
-      if (section) section.classList.add('active')
-      if (button.dataset.tab === 'doctor') runDoctor()
-    })
+    button.addEventListener('click', () => activateTab(button.dataset.tab))
   })
 
   /* ── 姿态 ─────────────────────────────────────────── */
@@ -94,11 +99,21 @@
     const data = response.result || {}
     const summary = data.summary || {}
     const caps = summary.capabilities || {}
-    const head = 'ok ' + (summary.ok || 0) + ' · warn ' + (summary.warn || 0) + ' · error ' + (summary.error || 0)
-      + '    解甲效果 full ' + (caps.full || 0) + '/' + ((caps.full || 0) + (caps.partial || 0) + (caps.none || 0))
-    const lines = (data.checks || []).map(check =>
-      '[' + check.level.padEnd(5) + '] ' + check.title + '\n        ' + check.detail + (check.fix ? '\n        → ' + check.fix : ''))
-    $('doctorOut').textContent = head + '\n\n' + lines.join('\n')
+    const levelBadge = level => badge(level === 'error' ? 'error' : level === 'warn' ? 'warn' : level === 'info' ? 'info' : 'ok')
+    const rows = (data.checks || []).map(check =>
+      '<tr><td class="ops" style="text-align:left">' + levelBadge(check.level) + '</td>'
+      + '<td class="name" style="font-family:inherit">' + esc(check.title) + '</td>'
+      + '<td class="wrap">' + esc(check.detail) + '</td>'
+      + '<td class="wrap muted">' + esc(check.fix || '—') + '</td></tr>').join('')
+    $('doctorOut').innerHTML =
+      '<div class="cards">'
+      + card('体检结果', (summary.error || 0) + ' error',
+        'ok ' + (summary.ok || 0) + ' · warn ' + (summary.warn || 0), (summary.error || 0) === 0)
+      + card('解甲效果', (caps.full || 0) + ' / ' + ((caps.full || 0) + (caps.partial || 0) + (caps.none || 0)),
+        'partial ' + (caps.partial || 0) + ' · none ' + (caps.none || 0))
+      + '</div>'
+      + wrap('<table><thead><tr><th style="width:92px">级别</th><th style="width:230px">检查项</th><th>结果</th><th style="width:280px">修复建议</th></tr></thead><tbody>'
+        + rows + '</tbody></table>')
   }
 
   /* ── MCP 规范校验 / 修正 / 编辑 ─────────────────────── */
@@ -128,6 +143,62 @@
     await runMcpAudit()
   }
 
+  /* 凭据：来源（内联 / 密钥文件 / 占位符）+ 打码值 + 运行态 */
+  const credCache = {}
+
+  async function openCredentials(name) {
+    const data = (await api('mcp.credentials')).result || {}
+    const row = (data.rows || []).find(item => item.name === name)
+    if (!row) return toast('读不到该服务器的凭据信息')
+    credCache.current = { data, row }
+    const cell = (item, field) =>
+      '<tr><td class="mono">' + esc(item.key) + '</td>'
+      + '<td class="mono muted">' + esc(item.masked) + '</td>'
+      + '<td>' + (item.from === 'secrets' ? badge('ok') + ' 密钥文件' : badge('info') + ' 内联') + '</td>'
+      + '<td class="ops"><button class="ghost danger" data-op="mcp.secretRemove" data-name="' + esc(name) + '" data-field="' + field + '" data-key="' + esc(item.key) + '">删除</button></td></tr>'
+    const table = (title, list, field) => list.length
+      ? '<h4>' + title + '（' + list.length + '）</h4>' + wrap('<table><thead><tr><th>键</th><th>值（打码）</th><th>来源</th><th>操作</th></tr></thead><tbody>'
+        + list.map(item => cell(item, field)).join('') + '</tbody></table>')
+      : ''
+    const placeholders = row.placeholders.length
+      ? '<h4>环境变量占位符</h4>' + wrap('<table><thead><tr><th>变量</th><th>字段</th><th>来源</th><th>状态</th></tr></thead><tbody>'
+        + row.placeholders.map(item => '<tr><td class="mono">${' + esc(item.variable) + '}</td><td class="meta">' + esc(item.field + '.' + item.key) + '</td>'
+          + '<td class="meta">' + esc(item.source) + '</td><td>' + (item.set ? badge('ok') + ' 已设置' : badge('error') + ' 缺失（整条会跳过）') + '</td></tr>').join('')
+        + '</tbody></table>')
+      : ''
+    $('credWrap').style.display = 'block'
+    $('credWrap').innerHTML =
+      '<div class="fieldset"><h4 style="margin-top:0">凭据 · <span class="mono">' + esc(name) + '</span></h4>'
+      + '<p class="hint">密钥文件：<span class="mono">' + esc(data.secretsFile) + '</span>'
+      + (data.statusUpdatedAt ? ' · 运行态更新于 ' + esc(new Date(data.statusUpdatedAt).toLocaleTimeString()) : '') + '</p>'
+      + (row.runtime.error
+        ? '<p class="hint" style="color:var(--err)">运行失败：' + esc(row.runtime.error) + '</p>'
+        : '<p class="hint">运行态：' + (row.runtime.registered ? '已注册' : '未在运行态里（dsh 重启后才会重新注册）') + '</p>')
+      + table('请求头', row.merged.headers, 'headers')
+      + table('环境变量', row.merged.env, 'env')
+      + placeholders
+      + '<h4>写入 / 覆盖凭据（写到 mcp-secrets.json）</h4>'
+      + '<div class="row"><select id="credField"><option value="headers">headers</option><option value="env">env</option></select>'
+      + '<input id="credKey" placeholder="键名，如 Authorization" size="22">'
+      + '<input id="credValue" placeholder="值（写入后只显示打码）" size="42" type="password">'
+      + '<button class="act" id="credSave">写入</button>'
+      + '<button class="ghost" id="credClose">收起</button></div>'
+      + '<p class="hint">dsh 侧监听该文件，写入后 300ms 内热重载，无需重启。</p></div>'
+    $('credField').value = row.transport === 'stdio' ? 'env' : 'headers'
+    $('credSave').onclick = async () => {
+      const field = $('credField').value
+      const key = $('credKey').value.trim()
+      const value = $('credValue').value
+      if (!key || !value) return toast('键名与值都要填')
+      const result = await api('mcp.secretSet', { server: name, field, key, value })
+      toast(result.ok ? ('已写入 ' + field + '.' + key) : ((result.result && result.result.error) || result.error || '失败'))
+      $('credValue').value = ''
+      await openCredentials(name)
+    }
+    $('credClose').onclick = () => { $('credWrap').style.display = 'none' }
+    $('credWrap').scrollIntoView({ block: 'start', behavior: 'auto' })
+  }
+
   async function openMcpEditor(name) {
     const result = await api('mcp.get', { name })
     if (!result.ok) return toast((result.result && result.result.error) || result.error || '读取失败')
@@ -145,6 +216,13 @@
     const op = button.dataset.op
     const name = button.dataset.name
     if (op === 'mcp.edit') { await openMcpEditor(name); return }
+    if (op === 'mcp.credentials') { await openCredentials(name); return }
+    if (op === 'mcp.secretRemove') {
+      const result = await api('mcp.secretRemove', { server: name, field: button.dataset.field, key: button.dataset.key })
+      toast(result.ok ? ('已删除 ' + button.dataset.field + '.' + button.dataset.key) : ((result.result && result.result.error) || result.error || '失败'))
+      await openCredentials(name)
+      return
+    }
     if (op.indexOf('catalog.') === 0) {
       const result = await api(op, { name })
       toast(result.ok ? ('已安装 ' + name) : ((result.result && result.result.error) || result.error || '失败'))
@@ -191,13 +269,13 @@
     if (!rows.length) { $('storeBox').innerHTML = empty('没有匹配的条目'); return }
     $('storeBox').innerHTML = wrap('<table><thead><tr><th>名称</th><th>分类</th><th>传输</th><th>用途</th><th>凭据</th><th>操作</th></tr></thead><tbody>'
       + rows.map(entry =>
-        '<tr><td class="mono">' + esc(entry.name) + '</td><td class="meta">' + esc(entry.category) + '</td>'
+        '<tr><td class="name">' + esc(entry.name) + '</td><td class="meta">' + esc(entry.category) + '</td>'
         + '<td class="meta">' + esc(entry.transport) + '</td><td class="wrap">' + esc(entry.purpose) + '</td>'
-        + '<td class="meta">' + esc(entry.creds || '-') + '</td>'
-        + '<td>' + (entry.installed ? badge('ok') + ' 已装'
+        + '<td class="meta clip" title="' + esc(entry.creds || '') + '">' + esc(entry.creds || '-') + '</td>'
+        + '<td class="ops"><span class="nowrap">' + (entry.installed ? badge('ok') + ' 已装'
           : (entry.installable
             ? '<button class="ghost" data-op="catalog.mcp.install" data-name="' + esc(entry.name) + '">安装</button>'
-            : '<span class="muted">需手工配置</span>')) + '</td></tr>').join('')
+            : '<span class="muted">需手工配置</span>')) + '</span></td></tr>').join('')
       + '</tbody></table>')
   }
 
@@ -216,8 +294,8 @@
     if (!rows.length) { $('skillStoreBox').innerHTML = empty('没有匹配的技能'); return }
     $('skillStoreBox').innerHTML = wrap('<table><thead><tr><th>技能</th><th>说明</th><th>状态</th><th>操作</th></tr></thead><tbody>'
       + rows.map(entry =>
-        '<tr><td class="mono">' + esc(entry.name) + '</td><td class="wrap">' + esc(entry.description) + '</td>'
-        + '<td>' + (entry.installed ? badge('ok') + ' 已装'
+        '<tr><td class="name">' + esc(entry.name) + '</td><td class="wrap">' + esc(entry.description) + '</td>'
+        + '<td class="ops"><span class="nowrap">' + (entry.installed ? badge('ok') + ' 已装'
           : (entry.sourceExists ? badge('warn') + ' 未装' : badge('err') + ' 源缺失')) + '</td>'
         + '<td>' + (entry.installed ? '<span class="muted">—</span>'
           : (entry.sourceExists
@@ -261,7 +339,7 @@
       + '<h4>安装根</h4>'
       + wrap('<table><thead><tr><th>ID</th><th>路径</th><th>可写</th></tr></thead><tbody>'
         + (state.hosts || []).map(host =>
-          '<tr><td class="mono">' + esc(host.id) + '</td><td class="wrap mono">' + esc(host.aiScope || '-') + '</td>'
+          '<tr><td class="mono">' + esc(host.id) + '</td><td class="mono clip" title="' + esc(host.aiScope || '') + '">' + esc(host.aiScope || '-') + '</td>'
           + '<td>' + (host.editable ? badge('ok') : badge('warn')) + '</td></tr>').join('')
         + '</tbody></table>')
 
@@ -285,15 +363,15 @@
     $('skillsBox').innerHTML =
       wrap('<table><thead><tr><th>技能</th><th>类型</th><th>状态</th><th>操作</th></tr></thead><tbody>'
         + (skillRows.length ? skillRows.map(row =>
-          '<tr><td class="mono">' + esc(row.name) + '</td><td class="meta">' + esc(row.kind) + '</td>'
+          '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.kind) + '</td>'
           + '<td>' + (row.broken ? badge('error') + ' 断链' : badge('ok')) + '</td>'
-          + '<td><button class="ghost" data-op="skills.archive" data-name="' + esc(row.name) + '">归档</button></td></tr>').join('')
+          + '<td class="ops"><button class="ghost" data-op="skills.archive" data-name="' + esc(row.name) + '">归档</button></td></tr>').join('')
           : '<tr><td colspan="4"><div class="empty">还没有技能</div></td></tr>')
         + '</tbody></table>')
       + '<h4>已归档（' + archiveRows.length + '）</h4>'
       + (archiveRows.length
         ? wrap('<table><thead><tr><th>技能</th><th>操作</th></tr></thead><tbody>'
-          + archiveRows.map(row => '<tr><td class="mono">' + esc(row.name) + '</td><td>'
+          + archiveRows.map(row => '<tr><td class="name">' + esc(row.name) + '</td><td class="ops">'
             + '<button class="ghost" data-op="skills.restore" data-name="' + esc(row.name) + '">恢复</button> '
             + '<button class="ghost danger" data-op="skills.remove" data-name="' + esc(row.name) + '" data-hard="true">彻底删除</button>'
             + '</td></tr>').join('') + '</tbody></table>')
@@ -303,11 +381,12 @@
     $('mcpSummary').textContent = '共 ' + (mcpData.total || 0) + ' 条 · 启用 ' + (mcpData.enabled || 0)
     $('mcpBox').innerHTML = wrap('<table><thead><tr><th>名称</th><th>传输</th><th>目标</th><th>状态</th><th>凭据</th><th>操作</th></tr></thead><tbody>'
       + mcpRows.map(row =>
-        '<tr><td class="mono">' + esc(row.name) + '</td><td class="meta">' + esc(row.transport) + '</td>'
+        '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.transport) + '</td>'
         + '<td class="mono clip" title="' + esc(row.target) + '">' + esc(row.target) + '</td>'
         + '<td>' + (row.enabled ? badge('ok') + ' 启用' : badge('warn') + ' 停用') + '</td>'
         + '<td class="meta">' + (row.hasSecret ? 'h' + row.headerCount + ' / e' + row.envCount : '—') + '</td>'
-        + '<td><button class="ghost" data-op="mcp.setEnabled" data-name="' + esc(row.name) + '" data-enabled="' + (row.enabled ? 'false' : 'true') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
+        + '<td class="ops"><button class="ghost" data-op="mcp.setEnabled" data-name="' + esc(row.name) + '" data-enabled="' + (row.enabled ? 'false' : 'true') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
+        + '<button class="ghost" data-op="mcp.credentials" data-name="' + esc(row.name) + '">凭据</button> '
         + '<button class="ghost" data-op="mcp.edit" data-name="' + esc(row.name) + '">编辑</button> '
         + '<button class="ghost danger" data-op="mcp.remove" data-name="' + esc(row.name) + '">删除</button></td></tr>').join('')
       + '</tbody></table>')
@@ -315,7 +394,7 @@
     /* 补丁 */
     $('patchesBox').innerHTML = wrap('<table><thead><tr><th>补丁</th><th>状态</th><th>说明</th></tr></thead><tbody>'
       + patchRows.map(row =>
-        '<tr><td class="mono">' + esc(row.id) + '</td>'
+        '<tr><td class="name">' + esc(row.id) + '</td>'
         + '<td>' + badge(row.state === 'applied' ? 'ok' : row.state === 'ready' ? 'info' : 'err') + ' ' + esc(row.state) + '</td>'
         + '<td class="wrap muted">' + esc(row.detail) + '</td></tr>').join('')
       + '</tbody></table>')
@@ -323,7 +402,7 @@
     /* 插件 */
     $('pluginsBox').innerHTML = wrap('<table><thead><tr><th>插件</th><th>版本</th><th>装载</th></tr></thead><tbody>'
       + pluginRows.map(row =>
-        '<tr><td class="mono">' + esc(row.name) + '</td><td class="meta">' + esc(row.version) + '</td>'
+        '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.version) + '</td>'
         + '<td>' + (row.installed && row.bundlePatchExists !== false ? badge('ok') : badge('warn')) + '</td></tr>').join('')
       + '</tbody></table>')
   }
@@ -396,6 +475,14 @@
     await refresh()
     await runMcpAudit()
   })
+
+  // 支持深链接：#mcp 打开页签，#mcp:bitbrowser 直接打开该服务器的凭据面板
+  const initialHash = location.hash.slice(1)
+  if (initialHash) {
+    const [initialTab, initialArg] = initialHash.split(':')
+    activateTab(initialTab)
+    if (initialTab === 'mcp' && initialArg) setTimeout(() => openCredentials(initialArg), 900)
+  }
 
   refresh()
   runDoctor()

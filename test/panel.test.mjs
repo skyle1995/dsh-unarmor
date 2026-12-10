@@ -58,6 +58,14 @@ test('排版：卡片式概览 + 表格横向滚动 + 长文本换行', () => {
   assert.ok(PANEL_JS.includes('class="wrap"'), '长文本列应可换行')
 })
 
+test('MCP 凭据：面板能看来源、缺变量、并写入密钥文件', () => {
+  assert.ok(PANEL_JS.includes('mcp.credentials'), '需要凭据视图 op')
+  assert.ok(PANEL_JS.includes('mcp.secretSet'), '需要写入密钥 op')
+  assert.ok(PANEL_JS.includes('mcp.secretRemove'), '需要删除密钥 op')
+  assert.ok(PANEL_JS.includes('缺失（整条会跳过）'), '要提示占位符缺失后果')
+  assert.ok(PANEL_HTML.includes('id="credWrap"'), '需要凭据面板容器')
+})
+
 test('面板不再出现旧引擎字样', () => {
   assert.equal(/旧引擎|legacy/.test(PANEL_HTML + PANEL_JS), false)
 })

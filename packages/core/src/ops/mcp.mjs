@@ -48,7 +48,12 @@ export function writeConfig({ dshHome, profile }, { version, servers }) {
 /** 脱敏后的清单。 */
 export function list({ dshHome, profile }) {
   const { file, servers } = readConfig({ dshHome, profile })
-  const rows = servers.map(server => ({
+  const secrets = readJson(path.join(dshHome, 'mcp-secrets.json')) || {}
+  const rows = servers.map(server => {
+    const own = secrets[String(server.serverName || '')] || {}
+    const headerKeys = new Set([...Object.keys(server.headers || {}), ...Object.keys(own.headers || {})])
+    const envKeys = new Set([...Object.keys(server.env || {}), ...Object.keys(own.env || {})])
+    return {
     name: String(server.serverName || ''),
     transport: String(server.transport || 'stdio'),
     target: server.transport === 'stdio'
@@ -57,10 +62,12 @@ export function list({ dshHome, profile }) {
     enabled: server.disabled !== true,
     claude: server.claude !== false,
     note: String(server.note || ''),
-    headerCount: Object.keys(server.headers || {}).length,
-    envCount: Object.keys(server.env || {}).length,
-    hasSecret: Object.keys(server.headers || {}).length > 0 || Object.keys(server.env || {}).length > 0,
-  }))
+      headerCount: headerKeys.size,
+      envCount: envKeys.size,
+      secretCount: Object.keys(own.headers || {}).length + Object.keys(own.env || {}).length,
+      hasSecret: headerKeys.size > 0 || envKeys.size > 0,
+    }
+  })
   return {
     file,
     total: rows.length,
@@ -307,4 +314,164 @@ export function get({ dshHome, profile }, { name } = {}) {
   const found = servers.find(server => server.serverName === name)
   if (!found) return { ok: false, error: `没有这个 MCP 服务器: ${name}` }
   return { ok: true, server: found }
+}
+
+/* ────────────────────────────────────────────────────────────
+ * 凭据：面板要能看清"这把钥匙存在哪、缺什么"
+ *
+ * 解析顺序（由 @local/dsh-mcp-bridge 决定）：
+ *   1. mcp-servers.json 条目的 headers/env（内联，可写 ${VAR} 占位）
+ *   2. $DSH_HOME/mcp-secrets.json 同名条目的 headers/env（叠加）
+ *   3. ${VAR} 从进程环境展开；缺失 → 整条服务器不注册
+ * 运行态另存 $DSH_HOME/dsh-controller/mcp-bridge-status.json（registered / failed）。
+ * ──────────────────────────────────────────────────────────── */
+
+const PLACEHOLDER = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g
+
+export function secretsFile({ dshHome }) {
+  return path.join(dshHome, 'mcp-secrets.json')
+}
+
+export function readSecrets({ dshHome }) {
+  return readJson(secretsFile({ dshHome })) || {}
+}
+
+/** 写回密钥文件（备份 + 原子写）。 */
+export function writeSecrets({ dshHome }, data) {
+  const file = secretsFile({ dshHome })
+  mkdirSync(path.dirname(file), { recursive: true })
+  let backup = ''
+  if (existsSync(file)) {
+    backup = `${file}.bak-dshc-${Date.now()}`
+    copyFileSync(file, backup)
+  }
+  const tmp = `${file}.dshc-tmp`
+  writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, 'utf8')
+  renameSync(tmp, file)
+  prune(file)
+  return { file, backup }
+}
+
+/** 打码：只留头尾，避免面板/截图泄露。 */
+export function maskValue(value) {
+  const text = String(value == null ? '' : value)
+  if (!text) return ''
+  if (text.includes('${')) return text                       // 占位符原样展示
+  if (text.length <= 8) return '••••'
+  return `${text.slice(0, 4)}…${text.slice(-3)}（${text.length} 位）`
+}
+
+/** 收集一个对象里的占位符。 */
+function placeholdersOf(source, field, object) {
+  const out = []
+  for (const [key, value] of Object.entries(object || {})) {
+    if (typeof value !== 'string') continue
+    for (const match of value.matchAll(PLACEHOLDER)) {
+      out.push({ field, key, variable: match[1], set: Boolean(process.env[match[1]]) })
+    }
+  }
+  return out
+}
+
+/** bridge 运行态（已注册 / 失败原因）。 */
+export function bridgeStatus({ dshHome }) {
+  const file = path.join(dshHome, 'dsh-controller', 'mcp-bridge-status.json')
+  const data = readJson(file)
+  if (!data) return { ok: false, file, registered: [], failed: [] }
+  return {
+    ok: true,
+    file,
+    updatedAt: data.updatedAt || '',
+    total: data.total || 0,
+    registered: data.registered || [],
+    failed: data.failed || [],
+  }
+}
+
+/** 逐条服务器的凭据视图（全部打码）。 */
+export function credentials({ dshHome, profile }) {
+  const { file, servers } = readConfig({ dshHome, profile })
+  const secrets = readSecrets({ dshHome })
+  const status = bridgeStatus({ dshHome })
+  const failedBy = new Map(status.failed.map(item => [item.name, item.error]))
+  const registeredBy = new Set(status.registered.map(item => item.name))
+
+  const rows = servers.map(server => {
+    const name = String(server.serverName || '')
+    const own = secrets[name] || {}
+    const inline = { headers: server.headers || {}, env: server.env || {} }
+    const merged = { headers: { ...(inline.headers), ...(own.headers || {}) }, env: { ...(inline.env), ...(own.env || {}) } }
+    const placeholders = [
+      ...placeholdersOf('inline', 'headers', inline.headers),
+      ...placeholdersOf('inline', 'env', inline.env),
+      ...placeholdersOf('secrets', 'headers', own.headers),
+      ...placeholdersOf('secrets', 'env', own.env),
+    ]
+    return {
+      name,
+      transport: String(server.transport || ''),
+      enabled: server.disabled !== true,
+      inline: {
+        headers: Object.keys(inline.headers),
+        env: Object.keys(inline.env),
+      },
+      secrets: {
+        headers: Object.keys(own.headers || {}),
+        env: Object.keys(own.env || {}),
+      },
+      merged: {
+        headers: Object.entries(merged.headers).map(([key, value]) => ({ key, masked: maskValue(value), from: key in (own.headers || {}) ? 'secrets' : 'inline' })),
+        env: Object.entries(merged.env).map(([key, value]) => ({ key, masked: maskValue(value), from: key in (own.env || {}) ? 'secrets' : 'inline' })),
+      },
+      placeholders,
+      missingVariables: placeholders.filter(item => !item.set).map(item => item.variable),
+      runtime: {
+        registered: registeredBy.has(name),
+        error: failedBy.get(name) || '',
+      },
+    }
+  })
+
+  return {
+    ok: true,
+    file,
+    secretsFile: secretsFile({ dshHome }),
+    statusFile: status.file,
+    statusUpdatedAt: status.updatedAt,
+    rows,
+    summary: {
+      total: rows.length,
+      withSecrets: rows.filter(row => row.secrets.headers.length || row.secrets.env.length).length,
+      missingVariables: [...new Set(rows.flatMap(row => row.missingVariables))],
+      failed: rows.filter(row => row.runtime.error).length,
+    },
+  }
+}
+
+/** 写入/覆盖一条凭据到 mcp-secrets.json。 */
+export function secretSet({ dshHome }, { server, field = 'headers', key, value } = {}) {
+  if (!server) return { ok: false, error: '缺 server' }
+  if (field !== 'headers' && field !== 'env') return { ok: false, error: 'field 只能是 headers 或 env' }
+  if (!key) return { ok: false, error: '缺 key' }
+  if (typeof value !== 'string' || !value.trim()) return { ok: false, error: '缺 value' }
+  const data = readSecrets({ dshHome })
+  const entry = { ...(data[server] || {}) }
+  entry[field] = { ...(entry[field] || {}), [key]: value.trim() }
+  data[server] = entry
+  const written = writeSecrets({ dshHome }, data)
+  return { ok: true, server, field, key, ...written }
+}
+
+/** 删除一条凭据（key 为空则删整个服务器的密钥条目）。 */
+export function secretRemove({ dshHome }, { server, field, key } = {}) {
+  const data = readSecrets({ dshHome })
+  if (!data[server]) return { ok: false, error: `${server} 没有密钥条目` }
+  if (!field) { delete data[server] }
+  else {
+    if (data[server][field]) delete data[server][field][key]
+    if (data[server][field] && !Object.keys(data[server][field]).length) delete data[server][field]
+    if (!Object.keys(data[server]).length) delete data[server]
+  }
+  const written = writeSecrets({ dshHome }, data)
+  return { ok: true, server, ...written }
 }

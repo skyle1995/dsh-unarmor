@@ -43,13 +43,18 @@ section{display:none;animation:fade .18s ease}section.active{display:block}
 
 /* 表格 */
 .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel2);margin:10px 0 22px}
-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px}
+table{width:100%;min-width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px}
 th{position:sticky;top:0;z-index:1;background:#171d28;color:var(--dim);font-weight:500;
-  text-align:left;padding:11px 15px;border-bottom:1px solid var(--line);white-space:nowrap;font-size:12.5px}
-td{padding:11px 15px;border-bottom:1px solid var(--line);vertical-align:top}
+  text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);white-space:nowrap;font-size:12.5px}
+td{padding:9px 14px;border-bottom:1px solid var(--line);vertical-align:middle;line-height:1.5}
 tbody tr:last-child td{border-bottom:none}
 tbody tr:hover{background:#181f2b}
-td.wrap{white-space:normal;word-break:break-word;max-width:460px;color:#cdd6e5}
+td.wrap{white-space:normal;word-break:break-word;min-width:240px;max-width:560px;color:#cdd6e5;
+  max-height:3.2em;overflow:hidden}
+td.name{white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+td.clip{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+td.ops{white-space:nowrap;text-align:right}
+td.ops .nowrap{white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 td.meta{color:var(--dim);font-size:12.5px;white-space:nowrap}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
 .clip{max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -70,7 +75,8 @@ select:focus,input:focus,textarea:focus{border-color:var(--acc);box-shadow:0 0 0
 button.act{background:var(--acc);color:#06121f;border:none;padding:8px 16px;border-radius:10px;
   cursor:pointer;font-weight:600;font-size:13px}
 button.ghost{background:var(--panel);color:var(--fg);border:1px solid var(--line2);
-  padding:8px 14px;border-radius:10px;cursor:pointer;font-size:13px}
+  padding:7px 13px;border-radius:10px;cursor:pointer;font-size:13px}
+td.ops button{padding:5px 11px;font-size:12.5px;border-radius:8px}
 button.act:hover,button.ghost:hover{filter:brightness(1.18)}
 button.ghost.danger:hover{border-color:var(--err);color:var(--err)}
 
@@ -86,6 +92,7 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
 #toast{position:fixed;right:20px;bottom:20px;max-width:480px;padding:13px 17px;border-radius:12px;
   background:#182031;border:1px solid var(--acc);box-shadow:0 12px 32px rgba(0,0,0,.45);
   display:none;white-space:pre-wrap;font-size:13px;z-index:50}
+#credWrap,#mcpEditWrap{scroll-margin-top:124px}
 #mcpEditWrap{display:none;border:1px solid var(--acc);border-radius:var(--radius);
   padding:16px 18px;margin:14px 0;background:linear-gradient(180deg,var(--acc2),var(--panel) 60%)}
 #mcpEditWrap textarea{width:100%;min-height:240px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
@@ -148,6 +155,7 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
     <input id="mcpTarget" placeholder="stdio：命令 + 参数；http：URL" size="48">
     <button class="act" id="mcpAdd">添加</button>
   </div>
+  <div id="credWrap" style="display:none"></div>
   <div id="mcpEditWrap">
     <h4 style="margin-top:0">编辑单条配置 <span class="muted" id="mcpEditName"></span></h4>
     <p class="hint">含明文密钥，注意屏幕安全。保存会整条替换该服务器。</p>
@@ -199,7 +207,7 @@ pre{background:var(--panel2);border:1px solid var(--line);border-radius:var(--ra
 
 <section id="doctor">
   <div class="row"><button class="ghost" id="doctorRun">重新体检</button></div>
-  <pre id="doctorOut"></pre>
+  <div id="doctorOut"></div>
 </section>
 </main>
 <div id="toast"></div>

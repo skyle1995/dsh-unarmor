@@ -104,6 +104,21 @@ async function cmdCatalog(args) {
 
 async function cmdMcp(args) {
   const sub = args._[1] || 'list'
+  if (sub === 'creds') {
+    const { result, error } = await sendCommand(ctx, 'mcp.credentials', {})
+    if (error) { console.log(error); return 1 }
+    console.log(`凭据：${result.summary.total} 条 · 有独立密钥 ${result.summary.withSecrets} · 缺环境变量 ${result.summary.missingVariables.length} · 运行失败 ${result.summary.failed}`)
+    console.log(`密钥文件 ${result.secretsFile}`)
+    for (const row of result.rows) {
+      const marks = []
+      if (row.secrets.headers.length) marks.push(`headers×${row.secrets.headers.length}`)
+      if (row.secrets.env.length) marks.push(`env×${row.secrets.env.length}`)
+      if (row.missingVariables.length) marks.push(`缺 ${row.missingVariables.join(',')}`)
+      if (row.runtime.error) marks.push(`失败：${row.runtime.error}`)
+      console.log(`  ${row.name.padEnd(22)} ${row.transport.padEnd(16)} ${marks.join(' · ') || '内联或无凭据'}`)
+    }
+    return 0
+  }
   if (sub === 'audit') {
     const { result, error } = await sendCommand(ctx, 'mcp.audit', {})
     if (error) { console.log(error); return 1 }
@@ -370,7 +385,7 @@ function help() {
 设置类操作（姿态/技能/插件）全部在面板里完成：
   启动 dshc serve 后打开 http://127.0.0.1:7788/
 
-高级/调试命令（一般不用）: status state catalog <mcp|skills> [install <名>] mcp <list|audit|fix> patches <status|apply|revert|suggest|anchor> probe posture <子命令> skills <子命令> plugins <子命令> ops
+高级/调试命令（一般不用）: status state catalog <mcp|skills> [install <名>] mcp <list|creds|audit|fix> patches <status|apply|revert|suggest|anchor> probe posture <子命令> skills <子命令> plugins <子命令> ops
 环境: DSHC_DAEMON=${DEFAULT_DAEMON} · DSH_HOME`)
 }
 

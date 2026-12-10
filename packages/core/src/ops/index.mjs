@@ -52,6 +52,10 @@ export const HANDLERS = {
   'mcp.update': (ctx, args) => mcpOps.update({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'mcp.remove': (ctx, args) => mcpOps.remove({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'mcp.get': (ctx, args) => mcpOps.get({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+  'mcp.credentials': (ctx, args = {}) => mcpOps.credentials({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
+  'mcp.secretSet': (ctx, args) => mcpOps.secretSet({ dshHome: ctx.dshHome }, args),
+  'mcp.secretRemove': (ctx, args) => mcpOps.secretRemove({ dshHome: ctx.dshHome }, args),
+  'mcp.bridgeStatus': ctx => mcpOps.bridgeStatus({ dshHome: ctx.dshHome }),
   'mcp.audit': (ctx, args = {}) => mcpOps.audit({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
   'mcp.normalize': (ctx, args = {}) => mcpOps.normalize({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, { apply: args.apply === true }),
 
