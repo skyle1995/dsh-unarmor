@@ -481,7 +481,6 @@
       }
       // 作用域按插件自己声明的来（catalog 里的 surfaces），面板不硬塞两端
       const declared = (response.result && response.result.surfaces) || ['tui', 'web']
-      await api('registry.upsertPlugin', { name, surfaces: declared })
       const per = (response.result && response.result.profiles) || {}
       const detail = Object.entries(per).map(([profile, item]) => (profile === 'web' ? 'dsh web' : profile) + (item.ok ? ' ✔' : ' ✘')).join(' · ')
       toast('已安装 ' + name + (detail ? '（' + detail + '）' : '') + '\n作用域：' + declared.map(surface => (surface === 'web' ? 'dsh web' : surface)).join(' + '))

@@ -14,6 +14,7 @@ import path from 'node:path'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readJson } from '../util/json.mjs'
 import * as mcpOps from './mcp.mjs'
+import * as skillsOps from './skills.mjs'
 
 /** 作用域：只有两个端——tui（dsh-tui 终端）与 web（dsh web 浏览器端）。本工具不支持桌面版。 */
 export const SURFACES = ['tui', 'web']
@@ -79,9 +80,14 @@ export function absorb({ dshHome }) {
       const name = String(server.serverName || '')
       if (!name) continue
       const existing = registry.mcp[name]
-      entriesAddSurface(registry.mcp, name, profile.surface, {
-        config: existing?.config || server,
-      })
+      const declared = catalogSurfaces({ dshHome, name })      // 目录里写的适用端优先
+      if (declared) {
+        registry.mcp[name] = { surfaces: declared, config: existing?.config || server }
+      } else {
+        entriesAddSurface(registry.mcp, name, profile.surface, {
+          config: existing?.config || server,
+        })
+      }
     }
 
     const manifest = readJson(path.join(dshHome, 'profiles', profile.name, 'package.json')) || {}
@@ -92,12 +98,16 @@ export function absorb({ dshHome }) {
     }
   }
 
-  // 技能：全局共享，默认对所有存在的表面生效
+  // 技能：内容全局共享；作用域看技能自己在 SKILL.md 里怎么写（没写=所有存在的端）
   const skillsDir = path.join(dshHome, 'skills')
   if (existsSync(skillsDir)) {
     for (const entry of readdirSync(skillsDir)) {
       if (entry.startsWith('.')) continue
-      registry.skills[entry] = { surfaces: profiles.map(profile => profile.surface) }
+      const declared = skillsOps.readManifest(path.join(skillsDir, entry))?.surfaces || []
+      registry.skills[entry] = {
+        surfaces: (declared.length ? declared : profiles.map(profile => profile.surface))
+          .filter(surface => SURFACES.includes(surface)),
+      }
     }
   }
   return registry
@@ -144,10 +154,11 @@ export function upsertMcp({ dshHome }, { name, config, surfaces } = {}) {
   if (!target) return { ok: false, error: '缺名称' }
   const registry = read({ dshHome })
   const serverName = String(config?.serverName || target)
-  const wanted = (Array.isArray(surfaces) && surfaces.length ? surfaces : registry.mcp[target]?.surfaces || ['tui'])
+  const fallback = registry.mcp[target]?.surfaces || catalogSurfaces({ dshHome, name: target }) || [...SURFACES]
+  const wanted = (Array.isArray(surfaces) && surfaces.length ? surfaces : fallback)
     .filter(item => SURFACES.includes(item))
   registry.mcp[target] = {
-    surfaces: wanted.length ? [...new Set(wanted)].sort() : ['tui'],
+    surfaces: wanted.length ? [...new Set(wanted)].sort() : [...SURFACES],
     config: { ...config, serverName },
   }
   const written = write({ dshHome }, registry)
@@ -213,6 +224,15 @@ export function removeEntry({ dshHome }, { kind, name } = {}) {
  * @param {{ dshHome?: string, name: string }} options
  * @returns {string}
  */
+export function catalogSurfaces({ dshHome, name }) {
+  const file = path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'catalog-cache', 'mcp.json')
+  try {
+    const data = JSON.parse(readFileSync(file, 'utf8'))
+    const list = ((data?.servers || []).find(item => item.name === name)?.surfaces || []).filter(item => SURFACES.includes(item))
+    return list.length ? list : null
+  } catch { return null }
+}
+
 export function catalogDeps({ dshHome, name }) {
   const file = path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'catalog-cache', 'mcp.json')
   try {

@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process'
 import * as mcpOps from './mcp.mjs'
 import * as skillsOps from './skills.mjs'
 import * as pluginsOps from './plugins.mjs'
+import * as registryOps from './registry.mjs'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..')
 
@@ -286,7 +287,10 @@ export async function installPlugin({ dshHome }, { name, profile, profiles, spec
     target = `${STORE_GH_SPEC}#path:/${entry.rel}`
   }
   const result = await pluginsOps.install({ dshHome, env: process.env }, { name: target, profile: targets[0] })
-  return { ...result, surfaces: allowed.filter(item => targets.includes(item)) }
+  const surfaces = allowed.filter(item => targets.includes(item))
+  // 作用域是插件自己的属性，装完由 core 直接登记，客户端不许改
+  if (result.ok) registryOps.upsertPlugin({ dshHome }, { name, surfaces })
+  return { ...result, surfaces }
 }
 
 /** 把商店仓里的 catalog/*.json 导进缓存（一次同步齐活）。 */

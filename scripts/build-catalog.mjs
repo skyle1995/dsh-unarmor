@@ -111,6 +111,9 @@ if (existsSync(MCP_SRC)) {
   const source = JSON.parse(readFileSync(MCP_SRC, 'utf8'))   // 商店仓里的目录本身已是脱敏产物
   const servers = (source.servers || []).map(server => redactServer({
     name: server.name,
+    ...(Array.isArray(server.surfaces) && server.surfaces.length
+      ? { surfaces: server.surfaces.filter(item => item === 'tui' || item === 'web') }
+      : {}),
     category: server.category || 'other',
     transport: server.transport || 'stdio',
     purpose: redactProse(server.purpose),
@@ -145,6 +148,7 @@ if (existsSync(SKILLS_SRC)) {
     // 内容由使用方配置的「技能源仓库」按需克隆。
     skills.push({
       name: meta.name || entry,
+      ...(String(meta.surfaces || '').trim() ? { surfaces: String(meta.surfaces).split(/[\s,]+/).filter(item => item === 'tui' || item === 'web') } : {}),
       dir: entry,
       description,
     })

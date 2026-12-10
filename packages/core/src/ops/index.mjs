@@ -57,10 +57,7 @@ export const HANDLERS = {
   'registry.upsertMcp': (ctx, args) => registryOps.upsertMcp({ dshHome: ctx.dshHome }, args),
   'registry.removeMcp': (ctx, args) => registryOps.removeMcp({ dshHome: ctx.dshHome }, args),
   'registry.setMcpEnabled': (ctx, args) => registryOps.setMcpEnabled({ dshHome: ctx.dshHome }, args),
-  'registry.upsertSkill': (ctx, args) => registryOps.upsertSkill({ dshHome: ctx.dshHome }, args),
-  'registry.upsertPlugin': (ctx, args) => registryOps.upsertPlugin({ dshHome: ctx.dshHome }, args),
   'registry.removeEntry': (ctx, args) => registryOps.removeEntry({ dshHome: ctx.dshHome }, args),
-  'registry.setSurfaces': (ctx, args) => registryOps.setSurfaces({ dshHome: ctx.dshHome }, args),
   'registry.render': (ctx, args = {}) => registryOps.render({ dshHome: ctx.dshHome }, { dryRun: args.dryRun === true }),
 
   'backup.create': (ctx, args = {}) => backupOps.create({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),

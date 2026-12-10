@@ -35,10 +35,18 @@ export function readManifest(dir) {
           .find(line => line && !line.startsWith('#') && !line.startsWith('---'))
         if (paragraph) meta.description = paragraph
       }
-      return { file, name: meta.name || '', description: String(meta.description || '').replace(/\s+/g, ' ').trim() }
+      // surfaces：技能自己声明适用哪些端（留空=两端都适用）
+      const surfaces = String(meta.surfaces || '')
+        .split(/[\s,]+/).map(item => item.trim()).filter(item => item === 'tui' || item === 'web')
+      return {
+        file,
+        name: meta.name || '',
+        description: String(meta.description || '').replace(/\s+/g, ' ').trim(),
+        surfaces: [...new Set(surfaces)],
+      }
     } catch { /* 读不到就跳过 */ }
   }
-  return { file: '', name: '', description: '' }
+  return { file: '', name: '', description: '', surfaces: [] }
 }
 
 /** 列技能：类型、链接目标、是否断链、说明。 */

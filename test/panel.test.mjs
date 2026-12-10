@@ -152,7 +152,7 @@ test('插件商店：目录 + 安装 + 写入清单（插件页内分组，不�
   assert.ok(PANEL_HTML.includes('id="pluginStoreBox"'), '需要插件商店列表容器')
   assert.ok(PANEL_JS.includes('catalog.plugins.list'), '需要读插件目录')
   assert.ok(PANEL_JS.includes('catalog.plugins.install'), '需要装插件')
-  assert.ok(PANEL_JS.includes('registry.upsertPlugin'), '安装后登记作用域')
+  assert.equal(PANEL_JS.includes('registry.upsertPlugin'), false, '作用域由 core 登记，面板不碰')
 })
 
 test('面板不再出现旧引擎字样', () => {
