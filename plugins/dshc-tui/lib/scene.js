@@ -36,11 +36,14 @@ export function DshcScene({ React, ui, close }) {
   const h = React.createElement
   const { Box, Text, useInput } = ui
   const [cursor, setCursor] = React.useState(0)
-  const [lines, setLines] = React.useState(['正在连接 daemon…'])
+  const [lines, setLines] = React.useState([])
   const [busy, setBusy] = React.useState(false)
-  const [head, setHead] = React.useState('')
+  const [head, setHead] = React.useState('正在连接 daemon…')
 
+  /** 追加日志（动作结果用这个） */
   const log = (...next) => setLines(previous => [...previous, ...next].slice(-14))
+  /** 覆盖日志（刷新状态用：整屏只显示当前快照，不再残留"正在连接"） */
+  const setLog = (...next) => setLines(next.slice(-14))
 
   const refresh = React.useCallback(async () => {
     try {
@@ -52,13 +55,20 @@ export function DshcScene({ React, ui, close }) {
       const tuiNone = self.filter(item => item.surfaces?.tui === 'none' || item.surfaces?.tui === 'unsupported').length
       const eff = state.effectsSummary || {}
       setHead(`dsh ${state.hosts?.[0]?.dshVersion || '?'} · profile ${state.host.profile} · 指纹 ${state.fingerprint}`)
-      log(`解甲效果：full ${eff.full ?? '?'}/${eff.total ?? '?'} · partial ${eff.partial ?? 0} · none ${eff.none ?? 0}`)
-      log(`前端能力（TUI）：full ${tuiFull} · partial ${tuiPartial} · 不适用 ${tuiNone}`)
-      log(`安装根 ${state.hosts.length} 个 · profile ${state.profiles.length} 个`)
+      setLog(
+        `✅ 已连上 daemon（${DAEMON}）`,
+        `解甲效果：full ${eff.full ?? '?'}/${eff.total ?? '?'} · partial ${eff.partial ?? 0} · none ${eff.none ?? 0}`,
+        `前端能力（TUI）：full ${tuiFull} · partial ${tuiPartial} · 不适用 ${tuiNone}`,
+        `安装根 ${state.hosts.length} 个 · profile ${state.profiles.length} 个`,
+      )
     } catch (error) {
       setHead('daemon 未连接')
-      log(`连不上 daemon（${DAEMON}）`)
-      log('先在终端执行：dshc serve')
+      setLog(
+        `❌ 连不上 daemon（${DAEMON}）`,
+        '面板只是客户端，设置与状态都在 daemon 里。',
+        '启动它：终端执行 dshc serve（已在 systemd 里则 systemctl start dshc-daemon）',
+        '然后按 ↑ 到「刷新状态」回车重试。',
+      )
     }
   }, [])
 
