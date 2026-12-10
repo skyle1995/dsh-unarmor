@@ -105,6 +105,7 @@ export function readWorkspaces({ dshHome } = {}) {
     const sessionIds = (record?.sessionIds || []).map(String)
     list.push({ id, title: String(record?.title || ''), path: String(record?.path || ''), sessionIds })
     for (const sid of sessionIds) bySession.set(normalizeId(sid), id)
+    // sessionIds 里可能留着已经不存在的会话，计数按"真的还在"的算
   }
   return { list, bySession }
 }
@@ -191,6 +192,37 @@ function guardHosts(env, force = false) {
   }
 }
 
+/**
+ * 删除一个工作区记账（只允许空工作区：里面还有会话就先拒绝）。
+ * 这是 dsh 自己的 storages/workspace.json，改之前先备份，且宿主在跑时要用户确认。
+ * @param {{ dshHome?: string, env?: object }} ctx
+ * @param {{ id: string, force?: boolean }} args
+ */
+export function removeWorkspace({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
+  const gate = guardHosts(env, force)
+  if (!gate.ok) return { ok: false, error: gate.error }
+  const file = workspaceFile({ dshHome })
+  let data
+  try { data = JSON.parse(readFileSync(file, 'utf8')) } catch { return { ok: false, error: '读不到 workspace.json' } }
+  const table = data?.tables?.workspaces || {}
+  const record = table[id]
+  if (!record) return { ok: false, error: '没有这个工作区' }
+  // 记账里可能留着早已不存在的会话 id，只有"磁盘上真的还在"的才算非空
+  const liveIds = new Set(list({ dshHome }).sessions.map(row => normalizeId(row.id)))
+  const sessionsIn = (record.sessionIds || []).filter(Boolean).filter(sid => liveIds.has(normalizeId(sid)))
+  if (sessionsIn.length) {
+    return { ok: false, error: `这个工作区里还有 ${sessionsIn.length} 条会话，先把它们移走或删掉再来删工作区` }
+  }
+  // 备份一份再改
+  try { writeFileSync(`${file}.bak-dshc`, readFileSync(file)) } catch { /* 备份失败也不阻塞 */ }
+  delete table[id]
+  data.tables = { ...(data.tables || {}), workspaces: table }
+  try { writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`, 'utf8') } catch (error) {
+    return { ok: false, error: `写回 workspace.json 失败：${error?.message || error}` }
+  }
+  return { ok: true, id, removed: String(record.title || ''), backup: `${file}.bak-dshc` }
+}
+
 /** 扫描所有会话（含归档区），返回扁平列表。 */
 export function list({ dshHome } = {}) {
   const meta = readMeta({ dshHome })
@@ -239,11 +271,16 @@ export function list({ dshHome } = {}) {
   walk(archiveRoot({ dshHome }), 'archived')
   // 回收站结构是 <时间戳>/<原目录>/<会话>，比别的多一层
   rows.sort((a, b) => (b.lastPromptAt || b.updatedAt) - (a.lastPromptAt || a.updatedAt))
+  const liveIds = new Set(rows.map(row => normalizeId(row.id)))
   return {
     total: rows.length,
     active: rows.filter(row => !row.archived).length,
     archived: rows.filter(row => row.archived).length,
-    workspaces: workspaces.list,
+    workspaces: workspaces.list.map(item => ({
+      ...item,
+      liveSessions: item.sessionIds.filter(sid => liveIds.has(normalizeId(sid))).length,
+      empty: item.sessionIds.filter(sid => liveIds.has(normalizeId(sid))).length === 0,
+    })),
     hosts: runningHosts(),          // 有 dsh 在跑时，归档/删除会被拒绝，面板要提示
     sessions: rows,
   }

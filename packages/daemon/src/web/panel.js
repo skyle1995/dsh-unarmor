@@ -442,6 +442,22 @@
       return
     }
     if (op === 'sess.checkAll') { toggleAll(); return }
+    if (op === 'sess.removeWorkspace') {
+      const id = button.dataset.ws
+      const label = button.dataset.name || id
+      const yes = await confirmDanger({
+        title: '删除工作区',
+        message: (hostsBusy ? '⚠ dsh 正在运行，改它的工作区记账可能被覆盖，最好先关掉。\n\n' : '')
+          + '会从 dsh 的工作区记账里删掉「' + label + '」（只删记账，不动磁盘文件）。',
+        confirmText: '删除工作区',
+      })
+      if (!yes) return
+      const response = await api('sessions.removeWorkspace', { id, force: hostsBusy })
+      const verdict = outcome(response)
+      toast(verdict.ok ? ('已删除工作区「' + label + '」') : ('失败：' + verdict.message))
+      await renderSessions()
+      return
+    }
     if (op === 'sess.pickGroup') {
       const key = button.dataset.key
       const targets = visibleSessions().filter(row => groupOf(row) === key)
@@ -893,6 +909,7 @@
 
   /* ── 会话管理：一张表 + 行内状态 + 多选批量 ───────────── */
   let sessionCache = []
+  let workspaceCache = []
   let hostsBusy = false
   const picked = new Set()
 
@@ -904,6 +921,7 @@
   async function renderSessions() {
     const data = (await api('sessions.list')).result || {}
     sessionCache = data.sessions || []
+    workspaceCache = data.workspaces || []
     hostsBusy = Boolean(data.hosts?.running)
     const ids = new Set(sessionCache.map(row => row.id))
     for (const id of [...picked]) if (!ids.has(id)) picked.delete(id)
@@ -979,12 +997,25 @@
         if (!buckets.has(key)) buckets.set(key, [])
         buckets.get(key).push(row)
       }
-      for (const [key, group] of [...buckets.entries()].sort((a, b) => b[1].length - a[1].length)) {
+      // 空工作区也要显示（顺带可以删掉它）
+      for (const workspace of workspaceCache) {
+        if (workspace.empty && !buckets.has(workspace.title || workspace.id)) {
+          buckets.set(workspace.title || workspace.id, [])
+        }
+      }
+      const entries = [...buckets.entries()].sort((a, b) => b[1].length - a[1].length)
+      for (const [key, group] of entries) {
         const lead = group[0]
-        const path = (lead.workspace?.title ? lead.workspace.path : lead.cwd) || ''
+        const workspace = workspaceCache.find(item => (item.title || item.id) === key)
+        const path = (lead?.workspace?.title ? lead.workspace.path : lead?.cwd) || workspace?.path || ''
         body += '<tr class="group"><td colspan="8">' + esc(key)
           + '<span class="muted"> · ' + group.length + ' 条 · ' + esc(path) + '</span>'
-          + ' <button class="ghost" data-op="sess.pickGroup" data-key="' + esc(key) + '">选中本组</button></td></tr>'
+          + (group.length ? ' <button class="ghost" data-op="sess.pickGroup" data-key="' + esc(key) + '">选中本组</button>' : '')
+          + (workspace && group.length === 0
+            ? ' <button class="ghost danger" data-op="sess.removeWorkspace" data-ws="' + esc(workspace.id) + '" data-name="' + esc(key) + '">删除工作区</button>'
+              + ' <span class="muted">空工作区</span>'
+            : '')
+          + '</td></tr>'
           + group.map(sessionRow).join('')
       }
     } else {
