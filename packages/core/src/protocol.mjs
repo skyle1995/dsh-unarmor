@@ -48,9 +48,9 @@ export const OPS = [
     name: 'engine.probe', title: '解甲能力探测', group: 'engine', readonly: true,
     args: { profile: { type: 'string', optional: true, desc: '探测哪个 profile，默认取当前' } },
   },
-  { name: 'posture.show', title: '当前姿态', group: 'posture', readonly: true, args: { profile: { type: 'string', optional: true } } },
-  { name: 'posture.diff', title: '姿态改动预览', group: 'posture', readonly: true, args: { profile: { type: 'string', optional: true } } },
-  { name: 'posture.apply', title: '姿态落盘（写后冒烟，失败自动回滚）', group: 'posture', readonly: false, args: { profile: { type: 'string', optional: true }, dryRun: { type: 'boolean', optional: true } } },
+  { name: 'posture.show', title: '当前姿态', group: 'posture', readonly: true, args: { posture: { type: 'object', optional: true, desc: '一次性覆盖姿态（不改文件），用于「解甲：打开/关闭」' }, profile: { type: 'string', optional: true } } },
+  { name: 'posture.diff', title: '姿态改动预览', group: 'posture', readonly: true, args: { posture: { type: 'object', optional: true, desc: '一次性覆盖姿态（不改文件），用于「解甲：打开/关闭」' }, profile: { type: 'string', optional: true } } },
+  { name: 'posture.apply', title: '姿态落盘（写后冒烟，失败自动回滚）', group: 'posture', readonly: false, args: { posture: { type: 'object', optional: true, desc: '一次性覆盖姿态（不改文件），用于「解甲：打开/关闭」' }, profile: { type: 'string', optional: true }, dryRun: { type: 'boolean', optional: true } } },
   { name: 'posture.revert', title: '姿态回滚', group: 'posture', readonly: false, args: { profile: { type: 'string', optional: true } } },
   { name: 'posture.verify', title: '姿态复核（dump-config）', group: 'posture', readonly: true, args: { profile: { type: 'string', optional: true } } },
   {

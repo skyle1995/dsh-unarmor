@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { mkdirSync, writeFileSync, symlinkSync } from 'node:fs'
+import { mkdirSync, writeFileSync, symlinkSync, readFileSync } from 'node:fs'
 import { tmp, writeJson } from './helpers.mjs'
 import { resolveCapability, resolveAll, CAPABILITY_CONTRACT } from '../packages/core/src/engine/contract.mjs'
 import { doctor, checkSkills, classifyComposeWarnings } from '../packages/core/src/engine/doctor.mjs'
+import { OPS_BY_NAME } from '../packages/core/src/protocol.mjs'
 
 function rowsFrom(spec) {
   const rows = new Map()
@@ -113,4 +114,25 @@ test('组装告警分级：未启用可选 bundle 归 optional，真缺包归 mi
   })
   assert.deepEqual(result.optional, ['tool-ralph'])
   assert.deepEqual(result.missing, ['tool-ghost'])
+})
+
+test('TUI / Web 面板发的每个参数都已进协议（防"op 不接受参数"复发）', () => {
+  const sources = {
+    'plugins/dshc-tui/lib/scene.js': readFileSync(path.resolve(import.meta.dirname, '..', 'plugins/dshc-tui/lib/scene.js'), 'utf8'),
+    'packages/daemon/src/web/panel.js': readFileSync(path.resolve(import.meta.dirname, '..', 'packages/daemon/src/web/panel.js'), 'utf8'),
+  }
+  const problems = []
+  for (const [label, source] of Object.entries(sources)) {
+    // 抓 api('op', { k: ... }) / api('op', { k }) 里的顶层键
+    for (const match of source.matchAll(/api\('([a-zA-Z.]+)',\s*\{([^{}]*)\}/g)) {
+      const [, op, raw] = match
+      const declared = OPS_BY_NAME.get(op)
+      if (!declared) { problems.push(`${label}: 协议里没有 op ${op}`); continue }
+      const keys = [...raw.matchAll(/(?:^|,)\s*([a-zA-Z_$][\w$]*)\s*(?::|,|$)/g)].map(item => item[1])
+      for (const key of keys) {
+        if (!(key in declared.args)) problems.push(`${label}: ${op} 不接受参数 ${key}`)
+      }
+    }
+  }
+  assert.deepEqual(problems, [], problems.join('\n'))
 })
