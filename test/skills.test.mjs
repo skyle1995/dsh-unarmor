@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { mkdirSync, writeFileSync, symlinkSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs'
 import { tmp } from './helpers.mjs'
 import * as skills from '../packages/core/src/ops/skills.mjs'
 
@@ -97,4 +97,41 @@ test('listAll 同时返回启用与停用，且都带说明', () => {
   assert.equal(disabled.description, '这是带 front-matter 的说明')
   assert.equal(enabled.enabled, true)
   assert.equal(enabled.description, '这一段就是说明。')
+})
+
+test('skills.read / write：读正文、写回并备份', () => {
+  const { dshHome } = fixture()
+  const read = skills.read({ dshHome }, { name: 'with-front' })
+  assert.equal(read.ok, true)
+  assert.match(read.content, /这是带 front-matter 的说明/)
+  assert.equal(read.archived, false)
+
+  const written = skills.write({ dshHome }, { name: 'with-front', content: '---\nname: with-front\ndescription: 改过的说明\n---\n' })
+  assert.equal(written.ok, true)
+  assert.equal(written.description, '改过的说明')
+  assert.ok(written.backup.includes('.bak-dshc-'), '写入前要备份')
+
+  const after = skills.read({ dshHome }, { name: 'with-front' })
+  assert.match(after.content, /改过的说明/)
+})
+
+test('skills.read：链接技能写到源目录', () => {
+  const home = tmp()
+  const source = path.join(home, 'src-skill')
+  mkdirSync(source, { recursive: true })
+  writeFileSync(path.join(source, 'SKILL.md'), '---\nname: linked\ndescription: 原始\n---\n')
+  const dshHome = path.join(home, '.dsh')
+  mkdirSync(path.join(dshHome, 'skills'), { recursive: true })
+  symlinkSync(source, path.join(dshHome, 'skills', 'linked'))
+
+  const result = skills.write({ dshHome }, { name: 'linked', content: '---\nname: linked\ndescription: 改过\n---\n' })
+  assert.equal(result.ok, true)
+  assert.equal(readFileSync(path.join(source, 'SKILL.md'), 'utf8').includes('改过'), true, '应写穿到源目录')
+})
+
+test('skills.read：没有 SKILL.md 的技能报错', () => {
+  const { dshHome } = fixture()
+  const result = skills.read({ dshHome }, { name: 'empty-skill' })
+  assert.equal(result.ok, false)
+  assert.match(result.error, /SKILL\.md/)
 })

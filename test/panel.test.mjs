@@ -87,6 +87,22 @@ test('MCP 凭据迁移与明文开关都在面板上', () => {
   assert.ok(/mcp\.secretSet[\s\S]{0,400}refresh\(\)/.test(PANEL_JS), '写完凭据要刷新列表')
 })
 
+test('危险操作一律走弹窗确认（不用浏览器 confirm）', () => {
+  assert.ok(PANEL_JS.includes('function confirmDanger'), '需要自定义确认弹窗')
+  assert.equal(/[^.]\bconfirm\(/.test(PANEL_JS), false, '不应再使用浏览器原生 confirm')
+  for (const op of ["'skills.remove'", "'mcp.remove'", "'mcp.secretRemove'", "'posture.revert'", "'patches.revert'"]) {
+    assert.ok(PANEL_JS.includes(op), '缺少危险操作：' + op)
+  }
+  assert.ok(PANEL_JS.includes('DESTRUCTIVE'), '破坏性操作应有清单')
+})
+
+test('技能有编辑功能（读写 SKILL.md）', () => {
+  assert.ok(PANEL_JS.includes("api('skills.read'"), '需要读取技能正文')
+  assert.ok(PANEL_JS.includes("api('skills.write'"), '需要保存技能正文')
+  assert.ok(PANEL_JS.includes('function openSkillEditor'), '需要编辑弹窗')
+  assert.ok(PANEL_JS.includes('data-op="skills.edit"'), '技能行要有编辑按钮')
+})
+
 test('面板不再出现旧引擎字样', () => {
   assert.equal(/旧引擎|legacy/.test(PANEL_HTML + PANEL_JS), false)
 })

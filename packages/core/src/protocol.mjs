@@ -56,6 +56,8 @@ export const OPS = [
   { name: 'mcp.normalize', title: '按规范修正（默认试运行）', group: 'mcp', readonly: false, args: { apply: { type: 'boolean', optional: true }, profile: { type: 'string', optional: true } } },
   { name: 'skills.list', title: '技能清单（仅启用）', group: 'skills', readonly: true, args: {} },
   { name: 'skills.all', title: '技能清单（启用 + 停用）', group: 'skills', readonly: true, args: {} },
+  { name: 'skills.read', title: '读取技能正文（SKILL.md）', group: 'skills', readonly: true, args: { name: { type: 'string' } } },
+  { name: 'skills.write', title: '保存技能正文', group: 'skills', readonly: false, args: { name: { type: 'string' }, content: { type: 'string' } } },
   { name: 'skills.disable', title: '停用技能（= 归档）', group: 'skills', readonly: false, args: { name: { type: 'string' } } },
   { name: 'skills.enable', title: '启用技能（= 从归档恢复）', group: 'skills', readonly: false, args: { name: { type: 'string' } } },
   { name: 'skills.archiveList', title: '归档技能', group: 'skills', readonly: true, args: {} },

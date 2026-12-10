@@ -2,7 +2,7 @@
  * 技能管理（D3）：技能是**共享资源**（$DSH_HOME/skills），不按 profile 复制。
  */
 import path from 'node:path'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, cpSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, cpSync, writeFileSync } from 'node:fs'
 
 const SKILLS = 'skills'
 const ARCHIVE = 'skills-archive'
@@ -69,6 +69,53 @@ export function list({ dshHome }) {
       manifest: manifest.file,
     }
   })
+}
+
+/** 找到技能的实际目录（链接则解析到源目录）。 */
+function resolveDir({ dshHome }, name) {
+  const active = path.join(skillsDir({ dshHome }), String(name || ''))
+  const archived = path.join(archiveDir({ dshHome }), String(name || ''))
+  const base = existsSync(active) ? active : existsSync(archived) ? archived : ''
+  if (!base) return { base: '', dir: '', archived: false }
+  let dir = base
+  try {
+    if (lstatSync(base).isSymbolicLink()) dir = realpathSync(base)
+  } catch { /* 断链就保持原路径 */ }
+  return { base, dir, archived: !existsSync(active) }
+}
+
+/** 读技能正文（SKILL.md），供面板编辑。 */
+export function read({ dshHome }, { name } = {}) {
+  if (!name) return { ok: false, error: '缺少技能名' }
+  const { base, dir, archived } = resolveDir({ dshHome }, name)
+  if (!base) return { ok: false, error: `技能不存在: ${name}` }
+  const file = ['SKILL.md', 'skill.md'].map(item => path.join(dir, item)).find(item => existsSync(item))
+  if (!file) return { ok: false, base, dir, archived, error: '该技能没有 SKILL.md' }
+  return {
+    ok: true,
+    name,
+    archived,
+    file,
+    writable: existsSync(path.dirname(file)),
+    content: readFileSync(file, 'utf8'),
+  }
+}
+
+/** 写技能正文（带 .bak-dshc 备份；软链会写到源目录）。 */
+export function write({ dshHome }, { name, content } = {}) {
+  if (!name) return { ok: false, error: '缺少技能名' }
+  if (typeof content !== 'string') return { ok: false, error: '缺少 content' }
+  const current = read({ dshHome }, { name })
+  if (!current.ok) return current
+  const backup = `${current.file}.bak-dshc-${Date.now()}`
+  try {
+    copyFileSync(current.file, backup)
+    writeFileSync(current.file, content, 'utf8')
+  } catch (error) {
+    return { ok: false, error: String(error?.message || error).slice(0, 200) }
+  }
+  const manifest = readManifest(path.dirname(current.file))
+  return { ok: true, name, file: current.file, backup, description: manifest.description }
 }
 
 /** 安装：从本地目录/文件链接或复制到共享技能目录。 */

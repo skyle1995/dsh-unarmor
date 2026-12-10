@@ -70,6 +70,22 @@
     if (!modal().open) modal().showModal()
   }
   function closeModal() { if (modal().open) modal().close() }
+
+  /** 危险操作确认（用自己的弹窗，不用浏览器 confirm） */
+  function confirmDanger({ title, message, confirmText = '确认删除' }) {
+    return new Promise(resolve => {
+      openModal({
+        title: title || '确认操作',
+        body: '<p style="margin:0;color:#ffd7d7">' + esc(message) + '</p><p class="hint">此操作不可撤销。</p>',
+        foot: '<button class="ghost" id="confirmCancel">取消</button>'
+          + '<button class="act" id="confirmOk" style="background:var(--err);color:#1a0505">' + esc(confirmText) + '</button>',
+      })
+      const done = value => { closeModal(); resolve(value) }
+      $('confirmOk').onclick = () => done(true)
+      $('confirmCancel').onclick = () => done(false)
+      modal().addEventListener('close', () => resolve(false), { once: true })
+    })
+  }
   $('modalClose').addEventListener('click', closeModal)
   modal().addEventListener('click', event => { if (event.target === modal()) closeModal() })   // 点遮罩关闭
 
@@ -100,7 +116,14 @@
     await refresh()
   }
 
+  const DESTRUCTIVE = {
+    'posture.revert': { title: '回滚姿态', message: '将移除 profile 里的托管段，解甲效果会失效（可再次应用）。' },
+    'patches.revert': { title: '还原补丁', message: '将把已打的源码补丁恢复为宿主原始内容。' },
+  }
+
   async function act(op) {
+    const danger = DESTRUCTIVE[op]
+    if (danger && !(await confirmDanger({ ...danger, confirmText: '确认执行' }))) return
     toast('执行中…')
     const result = await api(op)
     if (op === 'engine.doctor') return renderDoctor(result)
@@ -154,6 +177,7 @@
   }
 
   async function runMcpFix(apply) {
+    if (apply && !(await confirmDanger({ title: '批量修正 MCP 配置', message: '会把所有可自动修的问题一次写入两个配置文件（带备份）。', confirmText: '确认写入' }))) return
     const data = (await api('mcp.normalize', { apply: !!apply })).result || {}
     const planned = data.planned || []
     if (!planned.length) return toast('没有需要修正的项，配置已符合规范')
@@ -253,8 +277,34 @@
     }
   }
 
+  /* ── 技能编辑 ─────────────────────────────────────── */
+  async function openSkillEditor(name) {
+    const result = await api('skills.read', { name })
+    if (!result.ok) return toast((result.result && result.result.error) || result.error || '读取失败')
+    const data = result.result
+    openModal({
+      title: '编辑技能 · ' + name + (data.archived ? '（已停用）' : ''),
+      body: '<p class="hint" style="margin-top:0">文件：<span class="mono">' + esc(data.file) + '</span>'
+        + '<br>保存前会自动备份 .bak-dshc；链接技能会写到源目录。</p>'
+        + '<textarea id="skillEdit" spellcheck="false" style="min-height:420px"></textarea>',
+      foot: '<button class="act" id="skillEditSave">保存</button><button class="ghost" id="skillEditCancel">取消</button>',
+    })
+    $('skillEdit').value = data.content
+    $('skillEditCancel').onclick = closeModal
+    $('skillEditSave').onclick = async () => {
+      const content = $('skillEdit').value
+      const saved = await api('skills.write', { name, content })
+      toast(saved.ok
+        ? ('已保存 ' + name + (saved.result.description ? '（说明：' + saved.result.description.slice(0, 40) + '…）' : ''))
+        : ((saved.result && saved.result.error) || saved.error || '失败'))
+      if (saved.ok) closeModal()
+      await refresh()
+    }
+  }
+
   /* ── 凭据迁移（内联 → 密钥文件） ─────────────────────── */
   async function runMigrate(apply) {
+    if (apply && !(await confirmDanger({ title: '迁移凭据', message: '会把内联明文凭据搬进 mcp-secrets.json（两个文件都带备份）。', confirmText: '确认迁移' }))) return
     const data = (await api('mcp.migrateSecrets', { apply: !!apply })).result || {}
     const sum = data.summary || {}
     const lines = ['可迁移 ' + (sum.move || 0) + ' · 内联重复 ' + (sum.removeDuplicate || 0)
@@ -274,6 +324,7 @@
     const op = button.dataset.op
     const name = button.dataset.name
     if (op === 'mcp.edit') { await openMcpEditor(name); return }
+    if (op === 'skills.edit') { await openSkillEditor(name); return }
     if (op === 'mcp.credentials') { await openCredentials(name); return }
     if (op === 'mcp.secretRemove') {
       const result = await api('mcp.secretRemove', { server: name, field: button.dataset.field, key: button.dataset.key })
@@ -300,8 +351,18 @@
       'skills.disable': '已停用 ', 'skills.enable': '已启用 ',
       'skills.archive': '已停用 ', 'skills.restore': '已启用 ', 'skills.remove': '已删除 ',
     }
-    if (op === 'skills.remove' && !confirm('彻底删除技能「' + name + '」？此操作不可恢复。')) return
-    if (op === 'mcp.remove' && !confirm('删除 MCP 服务器「' + name + '」？')) return
+    if (op === 'skills.remove') {
+      const ok = await confirmDanger({ title: '删除技能', message: '将彻底删除技能「' + name + '」，包括源目录内容。' })
+      if (!ok) return
+    }
+    if (op === 'mcp.remove') {
+      const ok = await confirmDanger({ title: '删除 MCP 服务器', message: '将从 mcp-servers.json 移除「' + name + '」。' })
+      if (!ok) return
+    }
+    if (op === 'mcp.secretRemove') {
+      const ok = await confirmDanger({ title: '删除凭据', message: '将从 mcp-secrets.json 删除 ' + button.dataset.field + '.' + button.dataset.key + '。', confirmText: '确认删除' })
+      if (!ok) return
+    }
     toast(result.ok ? ((labels[op] || '完成 ') + name) : ((result.result && result.result.error) || result.error || '失败'))
     await refresh()
   })
@@ -321,7 +382,7 @@
       '<p class="hint">停用=移到 skills-archive（可随时启用）；删除=彻底移除。列表按名称排序，停用不会改变位置。</p>'
       + (rows.length
         ? wrap('<table><thead><tr><th style="width:200px">技能</th><th>说明</th>'
-          + '<th style="width:76px">类型</th><th style="width:92px">状态</th><th style="width:168px" class="ops">操作</th></tr></thead><tbody>'
+          + '<th style="width:76px">类型</th><th style="width:92px">状态</th><th style="width:246px" class="ops">操作</th></tr></thead><tbody>'
           + rows.map(row =>
             '<tr><td class="name">' + esc(row.name) + '</td>'
             + '<td class="wrap' + (row.description ? '' : ' muted') + '">' + clamp(row.description || '（SKILL.md 里没有说明）') + '</td>'
@@ -330,6 +391,7 @@
               ? (row.broken ? stateBadge('error', '断链') : (row.manifest ? stateBadge('ok', '启用') : stateBadge('warn', '无清单')))
               : stateBadge('warn', '停用')) + '</td>'
             + '<td class="ops">'
+            + '<button class="ghost" data-op="skills.edit" data-name="' + esc(row.name) + '">编辑</button> '
             + (row.enabled
               ? '<button class="ghost" data-op="skills.disable" data-name="' + esc(row.name) + '">停用</button> '
               : '<button class="ghost" data-op="skills.enable" data-name="' + esc(row.name) + '">启用</button> ')
