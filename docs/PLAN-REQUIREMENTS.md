@@ -70,8 +70,8 @@
 | 步 | 内容 | 产出 / 验收 |
 |---|---|---|
 | **E0** | 能力探测：宿主暴露了哪些 L1 配置键、L2 API、哪些只能 L4 | `dshc probe` 输出「74 条竞品补丁 → 我们各走哪层」的实测表 |
-| **E1** | `posture` 姿态 → 配置覆盖计划（只读 diff） | `dshc posture diff` 显示将改哪些 profile 行 |
-| **E2** | L1 落地 + 复核 + 一条命令还原 | `dshc posture apply/revert`；`dshc status` 显示姿态 |
+| **E1** ✅ | `posture` 姿态 → 配置覆盖计划（只读 diff） | `dshc posture diff` 显示将改哪些 profile 行 |
+| **E2** ✅ | L1 落地 + 复核 + 一条命令还原 | `dshc posture apply/revert`；`dshc posture verify`（dump-config） |
 | **E3** | L2 注入器（systemPrompt 段 + 开关 + 装配快照） | 面板显示"当前注入了哪些段" |
 | **E4** | L4 补丁引擎（声明式 + 漂移 + 事务 + 备份 + 离体审计） | 只覆盖 E0 探测出的缺口 |
 | **E5** | 双端面板：TUI 场景 + Web 面板 | 两端操作同一 posture |
@@ -99,6 +99,26 @@ E3 覆盖 P1/P7，E4 只补 P4/P6 的缺口，E5 是"双端"的交付物，E6 �
 
 另有一个发现：竞品的补丁集本身在漂移（`compaction-tool-result-pruner` 已消失仍然留着补丁），
 这正是"自研 + 每次探测"相对"照抄补丁表"的优势。
+
+## 5.5 E1/E2 交付记录（2026-12-11）
+
+已实现并验证（`packages/core/src/engine/{blocks,posture}.mjs`）：
+
+| 能力 | 命令 | 实测 |
+|---|---|---|
+| 读当前姿态 vs 期望 | `dshc posture show` | approval/sandbox 显示宿主里的 `!!js` 表达式原值 |
+| 预览改动 | `dshc posture diff` | 只列变化项：`policy: <expr> → never`、`mode: <expr> → danger-full-access` |
+| 落盘 | `dshc posture apply` | 写入 `# >>> dshc managed` 托管段，带 `.bak-dshc-<ts>` 备份；重复执行不叠加 |
+| 复核 | `dshc posture verify` | 跑 `dsh --profile X --dump-config` 逐键核对 |
+| 回滚 | `dshc posture revert` | 只删托管段，用户自己写的行保留 |
+
+**两条关键实现约束（实测得出）**：
+1. 行覆盖是**整段替换** → 写入时必须把该行现有 config 原样带上（`sandbox-policy.workspaceRoot: !!js process.cwd()` 已验证保留）。
+2. 宿主有些行的 `config` 是**整段 JS 表达式**（如 dsh-tui 的 `system-prompt` 用 `!!js >-` 返回整个对象）→
+   不能按键插入，改为包一层 `Object.assign({}, 原结果, {覆盖项})`，原逻辑原样保留。
+
+**真启动验证**：`DSH_HOME=<测试> dsh headless "..."` 只报 API key 无效，说明表达式求值通过（配置没炸）。
+单测 8 个（block 边界 / 键保留 / 表达式包裹 / 托管段幂等 / 回滚），全绿。
 
 ## 6. 与非目标
 

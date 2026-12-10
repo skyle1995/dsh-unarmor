@@ -23,6 +23,15 @@ export const OPS = [
     name: 'engine.probe', title: '破甲能力探测', group: 'engine', readonly: true,
     args: { profile: { type: 'string', optional: true, desc: '探测哪个 profile，默认取当前' } },
   },
+  { name: 'posture.show', title: '当前姿态', group: 'posture', readonly: true, args: { profile: { type: 'string', optional: true } } },
+  { name: 'posture.diff', title: '姿态改动预览', group: 'posture', readonly: true, args: { profile: { type: 'string', optional: true } } },
+  { name: 'posture.apply', title: '姿态落盘', group: 'posture', readonly: false, args: { profile: { type: 'string', optional: true } } },
+  { name: 'posture.revert', title: '姿态回滚', group: 'posture', readonly: false, args: { profile: { type: 'string', optional: true } } },
+  { name: 'posture.verify', title: '姿态复核（dump-config）', group: 'posture', readonly: true, args: { profile: { type: 'string', optional: true } } },
+  {
+    name: 'posture.set', title: '改姿态文件', group: 'posture', readonly: false,
+    args: { set: { type: 'object', optional: true, desc: '键值对，如 {approval:"never"}' } },
+  },
   {
     name: 'plugins.list', title: '插件清单', group: 'plugins', readonly: true,
     args: { surface: { type: 'string', optional: true, desc: 'tui | web | headless' } },
@@ -54,6 +63,9 @@ export function validateArgs(opName, args = {}) {
     if (argSpec.type === 'string' && typeof value !== 'string') return { ok: false, error: `参数 ${key} 应为字符串` }
     if (argSpec.type === 'number' && typeof value !== 'number') return { ok: false, error: `参数 ${key} 应为数字` }
     if (argSpec.type === 'boolean' && typeof value !== 'boolean') return { ok: false, error: `参数 ${key} 应为布尔` }
+    if (argSpec.type === 'object' && (typeof value !== 'object' || value === null || Array.isArray(value))) {
+      return { ok: false, error: `参数 ${key} 应为对象` }
+    }
   }
   return { ok: true }
 }

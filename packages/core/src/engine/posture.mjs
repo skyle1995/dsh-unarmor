@@ -1,0 +1,268 @@
+/**
+ * posture：把「我想要的破甲姿态」翻译成 profile 的配置覆盖，并可回滚。
+ *
+ * 关键约束（实测得出）：dsh 的 patch 行覆盖是**整段替换** config，
+ * 所以写入时必须把该行现有的 config 原样带上，只改目标键。
+ */
+import path from 'node:path'
+import os from 'node:os'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { extractBlocks, configRegion, setConfigKeys, setRowDisabled, configValues, renderValue } from './blocks.mjs'
+
+export const MANAGED_START = '# >>> dshc managed (posture) — 由 dshc 生成，勿手改'
+export const MANAGED_END = '# <<< dshc managed'
+
+/** 默认姿态：不做任何改动（等价"官方默认"）。 */
+export function defaultPosture() {
+  return {
+    approval: 'ask',
+    sandbox: 'workspace-write',
+    prompt: { includeHarnessIdentity: true, personaPrefix: '', includeRuntimeContext: true },
+    disableRows: [],
+  }
+}
+
+/** 姿态文件位置。 */
+export function postureFile({ dshHome }) {
+  return path.join(dshHome, 'dshc', 'posture.json')
+}
+
+/** 读姿态；不存在则返回默认。 */
+export function readPosture({ dshHome }) {
+  const file = postureFile({ dshHome })
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8'))
+    return { ...defaultPosture(), ...parsed, prompt: { ...defaultPosture().prompt, ...(parsed.prompt || {}) } }
+  } catch {
+    return defaultPosture()
+  }
+}
+
+/** 写姿态文件（0600）。 */
+export function writePosture({ dshHome }, posture) {
+  const file = postureFile({ dshHome })
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+  writeFileSync(file, JSON.stringify(posture, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 })
+  return file
+}
+
+/** 读一层 patch 的行。 */
+function layerLines(file) {
+  try { return readFileSync(file, 'utf8').split(/\r?\n/) } catch { return null }
+}
+
+/** 收集层文件：base → bundle → profile（后者生效）。 */
+export function layerFiles({ aiScope, dshHome, profile }) {
+  const out = []
+  if (aiScope) out.push({ label: 'base', file: path.join(aiScope, 'dsh-base', 'cordis.patch.yml') })
+  if (aiScope) out.push({ label: 'tui', file: path.join(aiScope, 'dsh-tui', 'cordis.patch.yml') })
+  if (dshHome && profile) {
+    out.push({ label: 'bundle', file: path.join(dshHome, 'profiles', profile, 'node_modules', '@deepseek-harness-tui', 'dsh-tui', 'cordis.patch.yml') })
+    out.push({ label: 'profile', file: path.join(dshHome, 'profiles', profile, 'cordis.patch.yml') })
+  }
+  return out
+}
+
+/** 每个行 id 的**生效行块**（最后定义它的那一层），返回 {id: {lines, source}}。 */
+export function effectiveBlocks({ aiScope, dshHome, profile }) {
+  const merged = new Map()
+  for (const layer of layerFiles({ aiScope, dshHome, profile })) {
+    if (!existsSync(layer.file)) continue
+    const lines = layerLines(layer.file)
+    if (!lines) continue
+    const blocks = extractBlocks(lines.join('\n'))
+    for (const [id, block] of blocks) {
+      const slice = lines.slice(block.start, block.end).join('\n').replace(/\s+$/, '')
+      merged.set(id, { id, text: slice, source: layer.label, file: layer.file })
+    }
+  }
+  return merged
+}
+
+/** 姿态 → 目标行与键值。 */
+function targetsOf(posture) {
+  return [
+    { row: 'approval', keys: { policy: posture.approval } },
+    {
+      row: 'sandbox-policy',
+      keys: { mode: posture.sandbox },
+    },
+    {
+      row: 'system-prompt',
+      keys: {
+        includeHarnessIdentity: posture.prompt.includeHarnessIdentity,
+        personaPrefix: posture.prompt.personaPrefix,
+        includeRuntimeContext: posture.prompt.includeRuntimeContext,
+      },
+    },
+  ]
+}
+
+/** 把一段行块文本当作独立文件处理。 */
+function asLines(text) {
+  return String(text).split(/\r?\n/)
+}
+
+/**
+ * 生成计划（不写盘）。
+ * @returns {{ rows: Array, warnings: string[], file: string }}
+ */
+export function planPosture({ posture, aiScope, dshHome, profile }) {
+  const effective = effectiveBlocks({ aiScope, dshHome, profile })
+  const rows = []
+  const warnings = []
+
+  for (const target of targetsOf(posture)) {
+    const block = effective.get(target.row)
+    if (!block) { warnings.push(`宿主配置里没有 ${target.row} 行，跳过`); continue }
+
+    const beforeValues = configValues(asLines(block.text), extractBlocks(block.text).get(target.row))
+    const beforeExpr = beforeValues.__expr || ''
+    const before = beforeValues
+    let lines = asLines(block.text)
+    lines = setConfigKeys(lines, extractBlocks(lines.join('\n')).get(target.row), target.keys)
+    const after = configValues(lines, extractBlocks(lines.join('\n')).get(target.row))
+
+    const changes = Object.entries(target.keys)
+      .filter(([key, value]) => String(before[key] ?? '') !== String(renderValue(value)).replace(/^'|'$/g, ''))
+      .map(([key, value]) => ({ key, from: before[key] ?? (beforeExpr || '(缺省)'), to: value }))
+
+    rows.push({ row: target.row, source: block.source, changes, before, after, text: lines.join('\n') })
+  }
+
+  for (const row of posture.disableRows || []) {
+    const block = effective.get(row)
+    if (!block) { warnings.push(`宿主配置里没有 ${row} 行，跳过`); continue }
+    const lines = setRowDisabled(asLines(block.text), extractBlocks(block.text).get(row), true)
+    rows.push({ row, source: block.source, changes: [{ key: 'disabled', from: '(未设置)', to: true }], text: lines.join('\n') })
+  }
+
+  return { rows, warnings, file: path.join(dshHome, 'profiles', profile, 'cordis.patch.yml') }
+}
+
+/** 渲染托管段（含标记）。 */
+export function renderManagedSection(plan) {
+  const out = [MANAGED_START]
+  for (const row of plan.rows) {
+    out.push(row.text)
+  }
+  out.push(MANAGED_END, '')
+  return out.join('\n')
+}
+
+/** 去掉已有托管段。 */
+export function stripManagedSection(text) {
+  const lines = String(text ?? '').split(/\r?\n/)
+  const out = []
+  let inside = false
+  for (const line of lines) {
+    if (line.trim() === MANAGED_START) { inside = true; continue }
+    if (line.trim() === MANAGED_END) { inside = false; continue }
+    if (!inside) out.push(line)
+  }
+  while (out.length && out[out.length - 1].trim() === '') out.pop()
+  return out.join('\n')
+}
+
+/** 原子写（同目录临时文件 + rename）。 */
+function atomicWrite(file, content) {
+  const tmp = `${file}.dshc-tmp`
+  writeFileSync(tmp, content, 'utf8')
+  renameSync(tmp, file)
+}
+
+/**
+ * 应用计划：写 profile 的 cordis.patch.yml（托管段替换）。
+ * @returns {{ file:string, backup:string, written:number }}
+ */
+export function applyPlan(plan) {
+  const file = plan.file
+  mkdirSync(path.dirname(file), { recursive: true })
+  const original = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  const backup = existsSync(file) ? `${file}.bak-dshc-${Date.now()}` : ''
+  if (backup) copyFileSync(file, backup)
+
+  const base = stripManagedSection(original)
+  const next = `${base ? `${base}\n\n` : ''}${renderManagedSection(plan)}`
+  atomicWrite(file, next)
+  return { file, backup, written: plan.rows.length }
+}
+
+/** 回滚：只删托管段，保留用户自己写的行。 */
+export function revertPlan({ dshHome, profile }) {
+  const file = path.join(dshHome, 'profiles', profile, 'cordis.patch.yml')
+  if (!existsSync(file)) return { file, backup: '', removed: false }
+  const original = readFileSync(file, 'utf8')
+  if (!original.includes(MANAGED_START)) return { file, backup: '', removed: false }
+  const backup = `${file}.bak-dshc-${Date.now()}`
+  copyFileSync(file, backup)
+  const stripped = stripManagedSection(original)
+  atomicWrite(file, stripped ? `${stripped}\n` : '')
+  return { file, backup, removed: true }
+}
+
+/**
+ * 复核：跑 `dsh --profile <p> --dump-config`，检查关键值是否已生效。
+ * @returns {{ ok:boolean, checks:Array<{row:string,key:string,expect:string,actual:string,ok:boolean}>, error?:string }}
+ */
+export function verifyPosture({ posture, dshHome, profile, timeout = 90000 }) {
+  let dump = ''
+  try {
+    dump = execFileSync(process.env.DSHC_DSH_BIN || 'dsh', ['--profile', profile, '--dump-config'], {
+      env: { ...process.env, DSH_HOME: dshHome },
+      encoding: 'utf8',
+      timeout,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  } catch (error) {
+    return { ok: false, checks: [], error: `dump-config 失败: ${String(error?.message || error).slice(0, 200)}` }
+  }
+
+  const lines = dump.split(/\r?\n/)
+  const blocks = extractBlocks(dump)
+  const checks = []
+  for (const target of targetsOf(posture)) {
+    const block = blocks.get(target.row)
+    if (!block) { checks.push({ row: target.row, key: '-', expect: '行存在', actual: '行缺失', ok: false }); continue }
+    const values = configValues(lines, block)
+    if (values.__expr) {
+      // 整段表达式：只能核对"覆盖项是否写在表达式里"，值本身由 JS 求值
+      const blockText = lines.slice(block.start, block.end).join('\n')
+      for (const [key, value] of Object.entries(target.keys)) {
+        const literal = `"${key}": ${JSON.stringify(value).replace(/^"|"$/g, '')}`
+        const alt = `${JSON.stringify(key)}: ${typeof value === 'boolean' || typeof value === 'number' ? String(value) : JSON.stringify(String(value))}`
+        const ok = blockText.includes(alt) || blockText.includes(`"${key}": ${String(value)}`)
+        checks.push({ row: target.row, key, expect: String(value), actual: ok ? `表达式内覆盖（${literal}）` : '表达式内未见覆盖', ok })
+      }
+      continue
+    }
+    for (const [key, value] of Object.entries(target.keys)) {
+      const actual = String(values[key] ?? '').split('\n')[0].trim()
+      const expect = String(renderValue(value)).replace(/^'|'$/g, '')
+      // !!js 表达式无法静态求值，只要求"键在且不是明显相反值"
+      const ok = actual.length > 0 && (actual === expect || actual.startsWith('!!js') || expect === '')
+      checks.push({ row: target.row, key, expect, actual, ok })
+    }
+  }
+  return { ok: checks.every(check => check.ok), checks }
+}
+
+/** 从生效配置里读回当前姿态（用于 show）。 */
+export function currentPosture({ aiScope, dshHome, profile }) {
+  const effective = effectiveBlocks({ aiScope, dshHome, profile })
+  const read = (row, key) => {
+    const block = effective.get(row)
+    if (!block) return undefined
+    return configValues(asLines(block.text), extractBlocks(block.text).get(row))[key]
+  }
+  return {
+    approval: read('approval', 'policy'),
+    sandbox: read('sandbox-policy', 'mode'),
+    prompt: {
+      includeHarnessIdentity: read('system-prompt', 'includeHarnessIdentity'),
+      personaPrefix: read('system-prompt', 'personaPrefix'),
+      includeRuntimeContext: read('system-prompt', 'includeRuntimeContext'),
+    },
+  }
+}

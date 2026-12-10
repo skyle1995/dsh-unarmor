@@ -122,6 +122,70 @@ async function cmdProbe(args) {
   return 0
 }
 
+async function cmdPosture(args) {
+  const sub = args._[1] || 'show'
+  const kv = {}
+  for (const item of args._.slice(2)) {
+    const [key, ...rest] = item.split('=')
+    if (rest.length) kv[key] = rest.join('=')
+  }
+
+  if (sub === 'set') {
+    const set = {}
+    for (const [key, value] of Object.entries(kv)) {
+      set[key] = value === 'true' ? true : value === 'false' ? false : value
+    }
+    const out = await sendCommand(ctx, 'posture.set', { set })
+    if (!out.ok) { console.log(`设置失败: ${out.error}`); return 1 }
+    console.log(`已更新 ${out.result.file}`)
+    console.log(JSON.stringify(out.result.posture, null, 2))
+    return 0
+  }
+
+  const op = `posture.${sub === 'show' ? 'show' : sub}`
+  const { result, ok, error } = await sendCommand(ctx, op, {})
+  if (!ok) { console.log(`posture ${sub} 失败: ${error}`); return 1 }
+  if (args.json) { console.log(JSON.stringify(result, null, 2)); return 0 }
+
+  if (sub === 'show') {
+    console.log(`姿态文件  ${result.file}`)
+    console.log(`期望      approval=${result.desired.approval} sandbox=${result.desired.sandbox} identity=${result.desired.prompt.includeHarnessIdentity}`)
+    console.log(`当前配置  approval=${result.current.approval ?? '?'} sandbox=${result.current.sandbox ?? '?'} identity=${result.current.prompt.includeHarnessIdentity ?? '?'}`)
+    return 0
+  }
+  if (sub === 'diff') {
+    if (!result.rows.length) { console.log('没有需要改的行'); return 0 }
+    for (const row of result.rows) {
+      console.log(`--- ${row.row}（生效层 ${row.source}）`)
+      for (const change of row.changes) console.log(`    ${change.key}: ${change.from} → ${change.to}`)
+    }
+    for (const warning of result.warnings || []) console.log(`! ${warning}`)
+    console.log(`\n将写入 ${result.file}`)
+    return 0
+  }
+  if (sub === 'apply') {
+    console.log(`已写入 ${result.written} 行 → ${result.file}`)
+    if (result.backup) console.log(`备份 ${result.backup}`)
+    for (const warning of result.warnings || []) console.log(`! ${warning}`)
+    console.log('下一步：dshc posture verify（或重启 dsh 生效）')
+    return 0
+  }
+  if (sub === 'revert') {
+    console.log(result.removed ? `已移除托管段 → ${result.file}\n备份 ${result.backup}` : '没有托管段可移除')
+    return 0
+  }
+  if (sub === 'verify') {
+    for (const check of result.checks) {
+      console.log(`${check.ok ? '✔' : '✖'} ${check.row}.${check.key}  期望 ${check.expect} 实际 ${String(check.actual).slice(0, 60)}`)
+    }
+    if (result.error) console.log(`! ${result.error}`)
+    console.log(result.ok ? '复核通过' : '复核未通过')
+    return result.ok ? 0 : 1
+  }
+  console.log(`未知子命令: ${sub}`)
+  return 1
+}
+
 async function cmdServe(args) {
   const { spawn } = await import('node:child_process')
   const entry = new URL('../../daemon/src/index.mjs', import.meta.url)
@@ -141,6 +205,12 @@ function help() {
   state               安装根与 profile 明细
   purge status        破甲状态（按安装根分行）
   probe               破甲能力探测（竞品 74 条补丁 → 我们各走哪层）
+  posture show        当前姿态（期望 vs 实际配置）
+  posture set k=v     改姿态文件（approval=never sandbox=danger-full-access identity=false）
+  posture diff        预览会改哪些 profile 配置行
+  posture apply       写入（托管段，带备份）
+  posture revert      移除托管段
+  posture verify      用 dump-config 复核是否真生效
   ops                 协议 op 表（前端据此生成菜单）
   serve [--port 7788] 启动 daemon
   version             版本
@@ -157,6 +227,7 @@ else if (cmd === 'status') code = await cmdStatus(args)
 else if (cmd === 'state') code = await cmdState(args)
 else if (cmd === 'ops') code = await cmdOps(args)
 else if (cmd === 'probe') code = await cmdProbe(args)
+else if (cmd === 'posture') code = await cmdPosture(args)
 else if (cmd === 'purge') code = await cmdPurge(args)
 else if (cmd === 'serve') code = await cmdServe(args)
 else if (cmd === 'version') console.log('dshc v2 0.1.0')

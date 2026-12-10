@@ -8,12 +8,14 @@ import { buildState } from '../state.mjs'
 import { findPurgeBin, status as purgeStatus } from './purge.mjs'
 import { list as listPlugins } from './plugins.mjs'
 import { probe as probeEngine } from '../engine/probe.mjs'
+import { postureHandlers } from './posture.mjs'
 import { discoverRoots as discoverRootsForProbe } from '../registry/roots.mjs'
 
 /**
  * @param {object} ctx { env, home, dshHome, profile, repoRoot }
  */
 export const HANDLERS = {
+  ...postureHandlers,
   'state.get': ctx => buildState(ctx),
   'hosts.list': ctx => ({ hosts: discoverRoots({ env: ctx.env, home: ctx.home }) }),
   'profiles.list': ctx => ({ profiles: listProfiles({ dshHome: ctx.dshHome }) }),
