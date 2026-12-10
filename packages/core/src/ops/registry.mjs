@@ -14,7 +14,6 @@ import path from 'node:path'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readJson } from '../util/json.mjs'
 import * as mcpOps from './mcp.mjs'
-import * as skillsOps from './skills.mjs'
 
 /** 作用域：只有两个端——tui（dsh-tui 终端）与 web（dsh web 浏览器端）。本工具不支持桌面版。 */
 export const SURFACES = ['tui', 'web']
@@ -28,6 +27,7 @@ const TEMPLATE_BUNDLES = new Set([
   '@deepseek-ai/dsh-sdk-minimal',
   '@deepseek-ai/dsh-acp-app',
   '@deepseek-harness-tui/dsh-tui',
+  '@anthropic-ai/claude-agent-sdk',      // 上游模型 SDK，不算我们管的插件
 ])
 export const surfaceOfProfile = name => (name === 'dsh-tui' ? 'tui' : String(name || ''))
 export const profileOfSurface = surface => (surface === 'tui' ? 'dsh-tui' : String(surface || ''))
@@ -80,14 +80,8 @@ export function absorb({ dshHome }) {
       const name = String(server.serverName || '')
       if (!name) continue
       const existing = registry.mcp[name]
-      const declared = catalogSurfaces({ dshHome, name })      // 目录里写的适用端优先
-      if (declared) {
-        registry.mcp[name] = { surfaces: declared, config: existing?.config || server }
-      } else {
-        entriesAddSurface(registry.mcp, name, profile.surface, {
-          config: existing?.config || server,
-        })
-      }
+      // MCP 两端都支持：一份数据渲染到两端
+      registry.mcp[name] = { surfaces: [...SURFACES], config: existing?.config || server }
     }
 
     const manifest = readJson(path.join(dshHome, 'profiles', profile.name, 'package.json')) || {}
@@ -98,16 +92,12 @@ export function absorb({ dshHome }) {
     }
   }
 
-  // 技能：内容全局共享；作用域看技能自己在 SKILL.md 里怎么写（没写=所有存在的端）
+  // 技能：全局面板共用一份目录，两端都支持
   const skillsDir = path.join(dshHome, 'skills')
   if (existsSync(skillsDir)) {
     for (const entry of readdirSync(skillsDir)) {
       if (entry.startsWith('.')) continue
-      const declared = skillsOps.readManifest(path.join(skillsDir, entry))?.surfaces || []
-      registry.skills[entry] = {
-        surfaces: (declared.length ? declared : profiles.map(profile => profile.surface))
-          .filter(surface => SURFACES.includes(surface)),
-      }
+      registry.skills[entry] = { surfaces: [...SURFACES] }
     }
   }
   return registry
@@ -118,27 +108,6 @@ function entriesAddSurface(bucket, name, surface, extra = {}) {
   if (!current.surfaces.includes(surface)) current.surfaces.push(surface)
   current.surfaces.sort()
   bucket[name] = { ...current, ...extra, surfaces: current.surfaces }
-}
-
-/** 改条目的表面。 */
-export function setSurfaces({ dshHome }, { kind, name, surfaces } = {}) {
-  if (!['mcp', 'skills', 'plugins'].includes(kind)) return { ok: false, error: 'kind 只能是 mcp / skills / plugins' }
-  const registry = read({ dshHome })
-  if (!registry[kind][name]) return { ok: false, error: `统一清单里没有 ${kind}/${name}` }
-  const wanted = (Array.isArray(surfaces) ? surfaces : String(surfaces || '').split(/[\s,]+/))
-    .map(item => String(item).trim()).filter(item => SURFACES.includes(item))
-  if (!wanted.length) return { ok: false, error: '至少选一个表面' }
-  // 守卫：条目自己声明的范围之外不许选（面板已置灰，这里再挡一层）
-  const allowed = kind === 'plugins'
-    ? (declaredSurfaces({ dshHome, name }) || [...SURFACES])
-    : kind === 'mcp' ? supportBySurface({ dshHome }).mcp : [...SURFACES]
-  const blocked = wanted.filter(surface => !allowed.includes(surface))
-  if (blocked.length) {
-    return { ok: false, error: `${name} 不支持 ${blocked.join(' / ')}（它支持 ${allowed.join(' / ')}）` }
-  }
-  registry[kind][name].surfaces = [...new Set(wanted)].sort()
-  const written = write({ dshHome }, registry)
-  return { ok: true, kind, name, surfaces: registry[kind][name].surfaces, ...written }
 }
 
 /** 清单里的一条 MCP（没有则 null）。 */
@@ -154,9 +123,8 @@ export function upsertMcp({ dshHome }, { name, config, surfaces } = {}) {
   if (!target) return { ok: false, error: '缺名称' }
   const registry = read({ dshHome })
   const serverName = String(config?.serverName || target)
-  const fallback = registry.mcp[target]?.surfaces || catalogSurfaces({ dshHome, name: target }) || [...SURFACES]
-  const wanted = (Array.isArray(surfaces) && surfaces.length ? surfaces : fallback)
-    .filter(item => SURFACES.includes(item))
+  // MCP 两端都支持，作用域不是可选项
+  const wanted = [...SURFACES]
   registry.mcp[target] = {
     surfaces: wanted.length ? [...new Set(wanted)].sort() : [...SURFACES],
     config: { ...config, serverName },
@@ -229,36 +197,6 @@ export function removeEntry({ dshHome }, { kind, name } = {}) {
  * @param {{ dshHome?: string, name: string }} options
  * @returns {string[] | null}
  */
-export function declaredSkillSurfaces({ dshHome, name }) {
-  const dir = path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'skills', name)
-  const list = (skillsOps.readManifest(dir)?.surfaces || []).filter(item => SURFACES.includes(item))
-  return list.length ? list : null
-}
-
-/**
- * 条目当前生效的作用域：一律以条目自己的声明为准，声明缺失才退回清单里记的值。
- * @param {{ dshHome?: string, kind: string, name: string, entry?: object }} options
- * @returns {string[]}
- */
-export function effectiveSurfaces({ dshHome, kind, name, entry }) {
-  const declared = kind === 'plugins'
-    ? declaredSurfaces({ dshHome, name })
-    : kind === 'mcp'
-      ? catalogSurfaces({ dshHome, name })
-      : kind === 'skills' ? declaredSkillSurfaces({ dshHome, name }) : null
-  const stored = (entry?.surfaces || []).filter(item => SURFACES.includes(item))
-  return [...new Set(declared || stored || SURFACES)].sort()
-}
-
-export function catalogSurfaces({ dshHome, name }) {
-  const file = path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'catalog-cache', 'mcp.json')
-  try {
-    const data = JSON.parse(readFileSync(file, 'utf8'))
-    const list = ((data?.servers || []).find(item => item.name === name)?.surfaces || []).filter(item => SURFACES.includes(item))
-    return list.length ? list : null
-  } catch { return null }
-}
-
 export function catalogDeps({ dshHome, name }) {
   const file = path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'catalog-cache', 'mcp.json')
   try {
@@ -267,37 +205,6 @@ export function catalogDeps({ dshHome, name }) {
   } catch { return '' }
 }
 
-/** 让 MCP 真正生效的加载器插件：哪个端装了它，MCP 才能在那个端跑。 */
-export const MCP_LOADER = '@local/dsh-mcp-bridge'
-
-/**
- * 某个端当前支持哪些条目类型 —— 一律由代码/插件自己声明，不由用户选：
- *   · plugins：看插件 package.json 的 dshc.surfaces
- *   · mcp：看该端有没有装 MCP 加载器（dsh-mcp-bridge）
- *   · skills：技能目录本来就是全局共享，两端都支持
- * @param {{ dshHome?: string }} ctx
- * @returns {{ mcp: string[], plugins: (), skills: string[] }}
- */
-export function supportBySurface({ dshHome }) {
-  const profiles = profilesPresent({ dshHome })
-  const hasLoader = new Set()
-  for (const profile of profiles) {
-    const manifest = readJson(path.join(dshHome, 'profiles', profile.name, 'package.json')) || {}
-    if ((manifest.dependencies || {})[MCP_LOADER]) hasLoader.add(profile.surface)
-  }
-  return {
-    mcp: SURFACES.filter(surface => hasLoader.has(surface)),
-    skills: [...SURFACES],
-    plugins: [...SURFACES],
-  }
-}
-
-/**
- * 插件自己声明的支持范围：读商店目录里的 plugins.json。
- * 目录里查不到（比如手动装的）就返回 null，调用方按"两端都支持"处理。
- * @param {{ dshHome?: string, name: string }} options
- * @returns {string[] | null} 由 tui / web 组成的数组
- */
 export function declaredSurfaces({ dshHome, name }) {
   const home = dshHome || path.join(process.env.HOME || '', '.dsh')
   // 1) 商店目录里带的声明
@@ -328,7 +235,6 @@ export function render({ dshHome }, { dryRun = false } = {}) {
 
   for (const profile of profiles) {
     const wanted = Object.entries(registry.mcp)
-      .filter(([name, entry]) => effectiveSurfaces({ dshHome, kind: 'mcp', name, entry }).includes(profile.surface))
       .map(([name, entry]) => ({ ...(entry.config || {}), serverName: entry.config?.serverName || name }))
     const file = mcpOps.serversFile({ dshHome, profile: profile.name })
     const exists = existsSync(file)
@@ -363,7 +269,6 @@ export function render({ dshHome }, { dryRun = false } = {}) {
 export function status({ dshHome }, { env = process.env } = {}) {
   const registry = read({ dshHome })
   const render1 = render({ dshHome }, { dryRun: true })
-  const support = supportBySurface({ dshHome })
   return {
     ok: true,
     registryFile: registryFile({ dshHome }),
@@ -377,8 +282,6 @@ export function status({ dshHome }, { env = process.env } = {}) {
     pluginGaps: render1.gaps,
     mcp: Object.entries(registry.mcp).map(([name, entry]) => ({
       name,
-      surfaces: effectiveSurfaces({ dshHome, kind: 'mcp', name, entry }),
-      supported: support.mcp,                     // 该端有没有 MCP 加载器
       deps: catalogDeps({ dshHome, name }),        // 目录里写的运行前提（npx / uvx / 本地服务…）
       binary: mcpOps.requiredBinary(entry.config || {}),
       binaryFound: mcpOps.hasBinary(mcpOps.requiredBinary(entry.config || {}), { env }),
@@ -389,7 +292,7 @@ export function status({ dshHome }, { env = process.env } = {}) {
       enabled: entry.config?.disabled !== true,
       hasSecret: Boolean(entry.config?.headers || entry.config?.env),
     })),
-    plugins: Object.entries(registry.plugins).map(([name, entry]) => {
+    plugins: Object.entries(registry.plugins).filter(([name]) => !TEMPLATE_BUNDLES.has(name)).map(([name, entry]) => {
       const installedIn = {}
       for (const profile of profilesPresent({ dshHome })) {
         const manifest = readJson(path.join(dshHome, 'profiles', profile.name, 'package.json')) || {}
@@ -398,17 +301,13 @@ export function status({ dshHome }, { env = process.env } = {}) {
       // 支持哪些端由插件自己声明（商店目录里的 surfaces）；面板据此限制作用域开关
       return {
         name,
-        surfaces: effectiveSurfaces({ dshHome, kind: 'plugins', name, entry }),
+        surfaces: declaredSurfaces({ dshHome, name }) || entry.surfaces || [...SURFACES],
         supported: declaredSurfaces({ dshHome, name }) || [...SURFACES],
         installedIn,
         installed: Object.values(installedIn).some(Boolean),
         missingIn: Object.entries(installedIn).filter(([, ok]) => !ok).map(([profile]) => profile),
       }
     }),
-    skills: Object.entries(registry.skills).map(([name, entry]) => ({
-      name,
-      surfaces: effectiveSurfaces({ dshHome, kind: 'skills', name, entry }),
-      supported: support.skills,
-    })),
+    skills: Object.keys(registry.skills).map(name => ({ name })),
   }
 }

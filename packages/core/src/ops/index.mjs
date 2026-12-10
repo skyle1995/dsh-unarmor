@@ -66,7 +66,7 @@ export const HANDLERS = {
   'backup.remove': (ctx, args = {}) => backupOps.remove({ dshHome: ctx.dshHome }, args),
 
   'catalog.mcp.list': (ctx, args = {}) => catalogOps.listMcp({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
-  'catalog.mcp.install': (ctx, args) => catalogOps.installMcp({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+  'catalog.mcp.install': (ctx, args) => catalogOps.installMcp({ dshHome: ctx.dshHome }, args),
   'catalog.plugins.list': (ctx, args = {}) => catalogOps.listPlugins({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
   'catalog.plugins.install': (ctx, args) => catalogOps.installPlugin({ dshHome: ctx.dshHome }, args),
 
@@ -108,7 +108,9 @@ export const HANDLERS = {
   'skills.remove': (ctx, args) => skillsOps.remove({ dshHome: ctx.dshHome }, args),
 
   'plugins.install': (ctx, args) => pluginsOps.install({ dshHome: ctx.dshHome, env: ctx.env }, args),
-  'plugins.remove': (ctx, args) => pluginsOps.remove({ dshHome: ctx.dshHome, env: ctx.env }, args),
+  'plugins.remove': (ctx, args = {}) => (args.profile
+    ? pluginsOps.remove({ dshHome: ctx.dshHome, env: ctx.env }, args)
+    : catalogOps.removePlugin({ dshHome: ctx.dshHome, env: ctx.env }, args)),
   'plugins.update': (ctx, args) => pluginsOps.update({ dshHome: ctx.dshHome, env: ctx.env }, args),
   'plugins.verify': (ctx, args = {}) => pluginsOps.verify({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
 

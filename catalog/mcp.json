@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generatedFrom": "catalog/mcp.json（商店仓）",
-  "generatedAt": "2026-12-10T21:16:15.634Z",
+  "generatedAt": "2026-12-10T21:31:37.699Z",
   "servers": [
     {
       "name": "filesystem",

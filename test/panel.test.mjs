@@ -127,14 +127,16 @@ test('规范校验结果在 MCP 页顶部，且带醒目状态', () => {
   assert.ok(PANEL_JS.includes("'规范校验通过'"), '通过时有明确文案')
 })
 
-test('作用域只用一个徽章显示（tui / web / tui+web），且不可点', () => {
+test('作用域只有插件才有：一个徽章（通用 / tui / web），且不可点', () => {
   assert.equal(PANEL_HTML.includes('data-tab="registry"'), false, '不该再有统一清单页签')
   assert.ok(PANEL_JS.includes('function scopeBadge'), '需要作用域徽章')
-  for (const kind of ['mcp', 'skills', 'plugins']) {
-    assert.ok(PANEL_JS.includes(`scopeBadge('${kind}'`), `${kind} 页要有作用域徽章`)
-  }
-  assert.ok(PANEL_JS.includes("'tui+web'"), '两端时显示 tui+web')
-  assert.ok(PANEL_JS.includes('class="badge b-info"'), '复用现有徽章样式，不自造大块控件')
+  assert.ok(PANEL_JS.includes('scopeBadge(row.surfaces)'), '插件列表用作用域徽章')
+  assert.ok(PANEL_JS.includes("scopeBadge(entry.surfaces)"), '插件商店也要显示作用域')
+  // MCP / 技能两端都支持，没有作用域这一列
+  assert.equal(/scopeBadge\('mcp'/.test(PANEL_JS), false, 'MCP 页不显示作用域')
+  assert.equal(/scopeBadge\('skills'/.test(PANEL_JS), false, '技能页不显示作用域')
+  assert.ok(PANEL_JS.includes("'通用'"), '两端都支持时显示"通用"')
+  assert.ok(PANEL_JS.includes('class="badge b-ok"'), '复用现有徽章样式，不自造大块控件')
   // 关键：作用域不是开关，点了会改配置、把条目从某端删掉（踩过）
   assert.equal(PANEL_JS.includes('registry.scope'), false, '不该再有作用域开关')
   assert.equal(PANEL_JS.includes('registry.setSurfaces'), false, '面板不直接改作用域')

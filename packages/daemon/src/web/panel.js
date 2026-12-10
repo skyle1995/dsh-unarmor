@@ -536,12 +536,13 @@
     return parts.join(' ')
   }
 
-  /** 作用域徽章：一个标徽说清适用哪端（tui / web / tui+web），不再占两行 */
-  function scopeBadge(kind, name, surfaces) {
-    const list = (surfaces || scopeIndex[kind]?.[name] || []).filter(item => SURFACES.includes(item))
+  /** 作用域徽章：一个标徽说清适用哪端（tui / web / tui+web），插件专用 */
+  function scopeBadge(surfaces) {
+    const list = (surfaces || []).filter(item => SURFACES.includes(item))
     if (!list.length) return '<span class="muted">—</span>'
-    const label = list.includes('tui') && list.includes('web') ? 'tui+web' : list.includes('tui') ? 'tui' : 'web'
-    return '<span class="badge b-info" title="作用域（由条目自己声明，不可手改）：' + label + '">' + label + '</span>'
+    // 两端都支持就叫"通用"，别写 tui+web 这种机器话
+    const label = list.includes('tui') && list.includes('web') ? '通用' : list.includes('tui') ? 'tui' : 'web'
+    return '<span class="badge b-ok" title="作用域（插件自己声明，不可手改）：' + label + '">' + label + '</span>'
   }
 
   /** 清单改动后：自动渲染到各端 + 刷新 */
@@ -576,11 +577,10 @@
     $('skillSummary').textContent = '共 ' + skillCache.length + ' 个 · 启用 ' + on + ' · 停用 ' + (skillCache.length - on)
     $('skillsBox').innerHTML =
       '<p class="hint">停用=移到 skills-archive（可随时启用）；删除=彻底移除。'
-      + '　作用域：dsh 的技能目录目前是全局一份（按端过滤要等上游支持），这里记录的是<b>目标作用域</b>；'
-      + '要立刻让某端看不到某个技能，用「停用」。</p>'
+      + '　技能是全局一份，两端都能用，没有作用域。</p>'
       + (rows.length
         ? wrap('<table><thead><tr><th style="width:200px">技能</th><th>说明</th>'
-          + '<th style="width:76px">类型</th><th style="width:92px">状态</th><th style="width:84px">作用域</th><th style="width:200px" class="ops">操作</th></tr></thead><tbody>'
+          + '<th style="width:76px">类型</th><th style="width:92px">状态</th><th style="width:200px" class="ops">操作</th></tr></thead><tbody>'
           + rows.map(row =>
             '<tr><td class="name">' + esc(row.name) + '</td>'
             + '<td class="wrap' + (row.description ? '' : ' muted') + '">' + clamp(row.description || '（SKILL.md 里没有说明）') + '</td>'
@@ -588,7 +588,6 @@
             + '<td class="status">' + (row.enabled
               ? (row.broken ? stateBadge('error', '断链') : (row.manifest ? stateBadge('ok', '启用') : stateBadge('warn', '无清单')))
               : stateBadge('warn', '停用')) + '</td>'
-            + '<td>' + scopeBadge('skills', row.name) + '</td>'
             + '<td class="ops">'
             + '<button class="ghost" data-op="skills.edit" data-name="' + esc(row.name) + '">编辑</button> '
             + (row.enabled
@@ -693,11 +692,12 @@
     const data = (await api('catalog.plugins.list')).result || {}
     if (!data.ok) { $('pluginStoreBox').innerHTML = empty(data.error || '目录不可用'); return }
     $('pluginStoreSummary').textContent = '共 ' + (data.total || 0) + ' 条 · 已装 ' + (data.installed || 0)
-    $('pluginStoreBox').innerHTML = wrap('<table><thead><tr><th style="width:240px">插件</th><th style="width:100px">版本</th>'
-      + '<th>说明</th><th style="width:100px">状态</th><th style="width:150px" class="ops">操作</th></tr></thead><tbody>'
+    $('pluginStoreBox').innerHTML = wrap('<table><thead><tr><th style="width:230px">插件</th><th style="width:88px">版本</th>'
+      + '<th>说明</th><th style="width:84px">作用域</th><th style="width:96px">状态</th><th style="width:150px" class="ops">操作</th></tr></thead><tbody>'
       + (data.entries || []).map(entry =>
         '<tr><td class="name">' + esc(entry.name) + '</td><td class="meta">' + esc(entry.version) + '</td>'
         + '<td class="wrap muted">' + clamp(entry.description) + '</td>'
+        + '<td>' + scopeBadge(entry.surfaces) + '</td>'
         + '<td class="status">' + (entry.installed ? stateBadge('ok', '已装') : stateBadge('warn', '未装')) + '</td>'
         + '<td class="ops">' + (entry.installed ? '<span class="muted">—</span>'
           : (entry.specExists
@@ -729,7 +729,24 @@
       : ((mcp.result && mcp.result.servers) || [])
     const mcpData = { total: mcpRows.length, enabled: mcpRows.filter(row => row.enabled !== false).length }
     const patchRows = (patches.result && patches.result.patches) || []
-    const pluginRows = (plugins.result && plugins.result.rows) || []
+    // 插件同样以统一清单为准：web 端独占的插件（比如 file-actions）也要能看到
+    const verifyRows = new Map(((plugins.result && plugins.result.rows) || []).map(row => [row.name, row]))
+    const registryPlugins = (registryStatus.result && registryStatus.result.plugins) || []
+    const pluginRows = registryPlugins.length
+      ? registryPlugins.map(row => {
+          const detail = verifyRows.get(row.name) || {}
+          const installedIn = Object.entries(row.installedIn || {}).filter(([, ok]) => ok).map(([p2]) => p2)
+          return {
+            ...detail,
+            name: row.name,
+            version: detail.version || '',
+            installed: installedIn.length > 0,
+            installedIn,
+            surfaces: row.surfaces,
+            bundlePatchExists: detail.bundlePatchExists,
+          }
+        })
+      : ((plugins.result && plugins.result.rows) || [])
     const eff = state.effectsSummary || {}
     const effTotal = eff.total || 0
 
@@ -774,20 +791,19 @@
 
     /* MCP */
     $('mcpSummary').textContent = '共 ' + (mcpData.total || 0) + ' 条 · 启用 ' + (mcpData.enabled || 0)
-      + '　（作用域由条目自己声明，自动同步到对应端）'
+      + '　（两端都支持，自动同步）'
     const probeCache = ((await api('mcp.probeCache')).result || {}).cache || {}
     $('mcpBox').innerHTML = (mcpRows.length ? '' : '<div class="audit ok"><div class="audit-head">'
       + stateBadge('warn', '统一清单里还没有 MCP')
       + '<span class="muted">可以从另一个 profile 复制过来，或用上面的「添加」手工加一条</span>'
       + '<button class="ghost" data-op="mcp.copyFromProfile" data-name="dsh-tui">从 dsh-tui 复制</button>'
       + '</div></div>') + wrap('<table><thead><tr><th style="width:200px">名称</th><th style="width:150px">传输</th><th>目标</th>'
-      + '<th style="width:150px">依赖</th><th style="width:88px">状态</th><th style="width:84px">作用域</th><th style="width:116px">探活</th><th style="width:76px">凭据</th><th style="width:230px" class="ops">操作</th></tr></thead><tbody>'
+      + '<th style="width:150px">依赖</th><th style="width:88px">状态</th><th style="width:116px">探活</th><th style="width:76px">凭据</th><th style="width:230px" class="ops">操作</th></tr></thead><tbody>'
       + mcpRows.map(row =>
         '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.transport) + '</td>'
         + '<td class="mono clip" title="' + esc(row.target) + '">' + esc(row.target) + '</td>'
         + '<td class="meta clip" title="' + esc((row.deps || '') + (row.binary ? '｜可执行文件：' + row.binary : '')) + '">' + depCell(row) + '</td>'
         + '<td class="status">' + (row.enabled ? stateBadge('ok', '启用') : stateBadge('warn', '停用')) + '</td>'
-        + '<td>' + scopeBadge('mcp', row.name) + '</td>'
         + '<td class="status">' + (() => {
             const hit = probeCache[row.name]
             if (!hit) return '<span class="muted">—</span>'
@@ -825,9 +841,11 @@
         + pluginRows.map(row =>
           '<tr><td class="name">' + esc(row.name) + '</td><td class="meta">' + esc(row.version) + '</td>'
           + '<td class="status">' + (row.installed
-            ? (row.bundlePatchExists !== false ? stateBadge('ok', '已装') : stateBadge('warn', 'patch 缺失'))
+            ? (row.bundlePatchExists === false
+              ? stateBadge('warn', 'patch 缺失')
+              : stateBadge('ok', (row.installedIn || []).map(p2 => (p2 === 'web' ? 'web' : 'tui')).join('+')))
             : stateBadge('warn', '未装')) + '</td>'
-          + '<td>' + scopeBadge('plugins', row.name) + '</td>'
+          + '<td>' + scopeBadge(row.surfaces) + '</td>'
           + '<td class="ops">' + (row.installed
             ? '<button class="ghost" data-op="plugins.update" data-name="' + esc(row.name) + '">更新</button> '
               + '<button class="ghost danger" data-op="plugins.remove" data-name="' + esc(row.name) + '">卸载</button>'
@@ -927,7 +945,8 @@
     const server = transport === 'stdio'
       ? { serverName: name, transport, command: parts[0], args: parts.slice(1) }
       : { serverName: name, transport, url: target }
-    const result = await api('registry.upsertMcp', { name, config: server, surfaces: [currentProfile() === 'web' ? 'web' : 'tui'] })
+    // 作用域不用传：核心按目录声明 / 默认两端决定
+    const result = await api('registry.upsertMcp', { name, config: server })
     toast(result.ok ? ('已加入统一清单：' + name) : ((result.result && result.result.error) || result.error || '失败'))
     if (result.ok) await afterRegistryChange('已加入 ' + name)
   })

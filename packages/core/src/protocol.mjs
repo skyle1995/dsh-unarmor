@@ -88,7 +88,7 @@ export const OPS = [
   { name: 'skills.restore', title: '恢复技能', group: 'skills', readonly: false, args: { name: { type: 'string' } } },
   { name: 'skills.remove', title: '删除技能', group: 'skills', readonly: false, args: { name: { type: 'string' }, hard: { type: 'boolean', optional: true } } },
   { name: 'plugins.install', title: '安装插件', group: 'plugins', readonly: false, args: { name: { type: 'string' }, profile: { type: 'string' } } },
-  { name: 'plugins.remove', title: '卸载插件', group: 'plugins', readonly: false, args: { name: { type: 'string' }, profile: { type: 'string' } } },
+  { name: 'plugins.remove', title: '卸载插件（不传 profile = 各端一起卸）', group: 'plugins', readonly: false, args: { name: { type: 'string' }, profile: { type: 'string', optional: true } } },
   { name: 'plugins.update', title: '更新插件到最新', group: 'plugins', readonly: false, args: { name: { type: 'string' }, profile: { type: 'string' } } },
   { name: 'plugins.verify', title: '插件三查', group: 'plugins', readonly: true, args: { profile: { type: 'string', optional: true } } },
   {

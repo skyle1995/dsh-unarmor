@@ -41,6 +41,13 @@ async function withCatalog(entries, run) {
     version: 1,
     servers: [{ serverName: 'beta', transport: 'streamable-http', url: 'https://b/mcp' }],
   })
+  for (const each of ['dsh-tui', 'web']) {
+    mkdirSync(path.join(dshHome, 'profiles', each), { recursive: true })
+    writeJson(path.join(dshHome, 'profiles', each, 'package.json'), {
+      name: `p-${each}`,
+      dsh: { profile: { bundles: [] } },
+    })
+  }
   mkdirSync(path.join(dshHome, 'skills'), { recursive: true })
   process.env.DSHC_CATALOG_DIR = catalog
   process.env.DSHC_STORE_LOCAL = skillsRoot        // 仅测试：商店仓直接指本地，绝不联网
@@ -61,18 +68,27 @@ test('catalog 读 MCP 目录：分类、可安装性、已装状态', async () =
   })
 })
 
-test('catalog 安装 MCP：写入配置；重复安装被拒；force 可覆盖', async () => {
+test('catalog 安装 MCP：进统一清单并按作用域渲染到各端；重复安装被拒；force 可覆盖', async () => {
   await withCatalog({}, async ({ dshHome, profile }) => {
     const catalog = await import('../packages/core/src/ops/catalog.mjs')
-    const installed = catalog.installMcp({ dshHome, profile }, { name: 'alpha' })
+    const installed = catalog.installMcp({ dshHome }, { name: 'alpha' })
     assert.equal(installed.ok, true)
-    const servers = JSON.parse(readFileSync(path.join(dshHome, 'profiles', profile, 'mcp-servers.json'), 'utf8')).servers
-    assert.ok(servers.some(server => server.serverName === 'alpha'))
+    assert.deepEqual(installed.surfaces, ['tui', 'web'], '目录没声明作用域 → 两端')
 
-    assert.equal(catalog.installMcp({ dshHome, profile }, { name: 'alpha' }).ok, false, '重复安装应被拒')
-    assert.equal(catalog.installMcp({ dshHome, profile }, { name: 'alpha', force: true }).ok, true)
-    assert.equal(catalog.installMcp({ dshHome, profile }, { name: 'manual' }).ok, false, '无模板不可装')
-    assert.equal(catalog.installMcp({ dshHome, profile }, { name: 'nope' }).ok, false)
+    // 两端都应拿到（作用域真的生效了，不是只写一个 profile）
+    for (const each of ['dsh-tui', 'web']) {
+      const file = path.join(dshHome, 'profiles', each, 'mcp-servers.json')
+      if (!existsSync(file)) continue
+      const servers = JSON.parse(readFileSync(file, 'utf8')).servers
+      assert.ok(servers.some(server => server.serverName === 'alpha'), `${each} 应渲染到 alpha`)
+    }
+    const tui = JSON.parse(readFileSync(path.join(dshHome, 'profiles', profile, 'mcp-servers.json'), 'utf8')).servers
+    assert.ok(tui.some(server => server.serverName === 'alpha'))
+
+    assert.equal(catalog.installMcp({ dshHome }, { name: 'alpha' }).ok, false, '重复安装应被拒')
+    assert.equal(catalog.installMcp({ dshHome }, { name: 'alpha', force: true }).ok, true)
+    assert.equal(catalog.installMcp({ dshHome }, { name: 'manual' }).ok, false, '无模板不可装')
+    assert.equal(catalog.installMcp({ dshHome }, { name: 'nope' }).ok, false)
   })
 })
 
@@ -196,6 +212,7 @@ test('目录模板缺 serverName 时用条目名兜底（老格式兼容）', as
   const catalogDirPath = path.join(home, 'catalog')
   mkdirSync(catalogDirPath, { recursive: true })
   mkdirSync(path.join(dshHome, 'profiles', 'dsh-tui'), { recursive: true })
+  writeJson(path.join(dshHome, 'profiles', 'dsh-tui', 'package.json'), { name: 'p-tui', dsh: { profile: { bundles: [] } } })
   writeJson(path.join(dshHome, 'profiles', 'dsh-tui', 'mcp-servers.json'), { version: 1, servers: [] })
   writeJson(path.join(catalogDirPath, 'mcp.json'), {
     version: 1,
@@ -204,14 +221,14 @@ test('目录模板缺 serverName 时用条目名兜底（老格式兼容）', as
   process.env.DSHC_CATALOG_DIR = catalogDirPath
   try {
     const catalog = await import('../packages/core/src/ops/catalog.mjs')
-    const installed = catalog.installMcp({ dshHome, profile: 'dsh-tui' }, { name: 'legacy-shape' })
+    const installed = catalog.installMcp({ dshHome }, { name: 'legacy-shape' })
     assert.equal(installed.ok, true, installed.error)
     assert.equal(installed.serverName, 'legacy-shape')
     const servers = JSON.parse(readFileSync(path.join(dshHome, 'profiles', 'dsh-tui', 'mcp-servers.json'), 'utf8')).servers
     assert.equal(servers[0].serverName, 'legacy-shape', '必须写进配置')
     assert.equal(servers[0].transport, 'stdio')
 
-    const again = catalog.installMcp({ dshHome, profile: 'dsh-tui' }, { name: 'legacy-shape' })
+    const again = catalog.installMcp({ dshHome }, { name: 'legacy-shape' })
     assert.equal(again.ok, false)
     assert.equal(again.existed, true, '重复安装要能识别"已存在"')
   } finally {

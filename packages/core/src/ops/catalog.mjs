@@ -169,7 +169,13 @@ export function listMcp({ dshHome, profile }) {
 }
 
 /** 从目录安装一个 MCP（用目录里的 config 模板）。 */
-export function installMcp({ dshHome, profile }, { name, force = false } = {}) {
+/**
+ * 从商店目录安装一条 MCP。
+ * 走统一清单（唯一来源）：登记 → 按作用域渲染到各端，不再只写某一个 profile。
+ * @param {{ dshHome: string }} ctx
+ * @param {{ name: string, force?: boolean }} options
+ */
+export function installMcp({ dshHome }, { name, force = false } = {}) {
   const data = readJsonFile(path.join(catalogDir({ dshHome }), 'mcp.json'))
   if (!data) return { ok: false, error: '目录文件不可用' }
   const entry = (data.servers || []).find(server => server.name === name)
@@ -180,11 +186,18 @@ export function installMcp({ dshHome, profile }, { name, force = false } = {}) {
   const server = { ...entry.config }
   server.serverName = server.serverName || entry.name
   server.transport = server.transport || entry.transport || 'stdio'
-  const exists = mcpOps.readConfig({ dshHome, profile }).servers.some(item => item.serverName === server.serverName)
+  const exists = Boolean(registryOps.getMcp({ dshHome }, { name: server.serverName }))
   if (exists && !force) return { ok: false, error: `${server.serverName} 已存在（勾选覆盖或先删掉）`, existed: true }
 
-  const added = mcpOps.add({ dshHome, profile }, { server })
-  return added.ok ? { ...added, serverName: server.serverName } : added
+  const saved = registryOps.upsertMcp({ dshHome }, { name: server.serverName, config: server })
+  if (!saved.ok) return saved
+  const rendered = registryOps.render({ dshHome }, {})
+  return {
+    ok: true,
+    serverName: server.serverName,
+    surfaces: saved.surfaces,
+    rendered: (rendered.files || []).map(item => ({ profile: item.profile, count: item.count })),
+  }
 }
 
 /** 技能目录 + 已装状态。 */
@@ -232,6 +245,7 @@ export function listPlugins({ dshHome, profile }) {
       name: plugin.name,
       version: plugin.version || '',
       description: plugin.description || '',
+      surfaces: (plugin.surfaces || []).filter(item => item === 'tui' || item === 'web'),   // 插件自己声明的作用域
       spec,
       specExists: spec.startsWith('/') || spec.startsWith('.') ? existsSync(spec) : true,
       installed: installed.has(plugin.name),
@@ -291,6 +305,27 @@ export async function installPlugin({ dshHome }, { name, profile, profiles, spec
   // 作用域是插件自己的属性，装完由 core 直接登记，客户端不许改
   if (result.ok) registryOps.upsertPlugin({ dshHome }, { name, surfaces })
   return { ...result, surfaces }
+}
+
+/**
+ * 卸载插件：从"所有装了它的端"各卸一次，再从统一清单删掉。
+ * 面板的「卸载」走这里——作用域是插件自己的属性，卸载就该照作用域来，不用一个个端点。
+ * @param {{ dshHome: string }} ctx
+ * @param {{ name: string, env?: object }} options
+ * @returns {Promise<{ok:boolean, name:string, profiles?:object, error?:string}>}
+ */
+export async function removePlugin({ dshHome, env = process.env }, { name } = {}) {
+  if (!name) return { ok: false, error: '缺插件名' }
+  const dirs = listSurfaces({ dshHome }).filter(profile => readInstalled({ dshHome, profile }).includes(name))
+  const results = []
+  for (const profile of dirs) results.push(await pluginsOps.remove({ dshHome, env }, { name, profile }))
+  registryOps.removeEntry({ dshHome }, { kind: 'plugins', name })
+  if (dirs.length) registryOps.render({ dshHome }, {})
+  return {
+    ok: results.every(item => item.ok),
+    name,
+    profiles: Object.fromEntries(results.map(item => [item.profile, { ok: item.ok, error: item.error }])),
+  }
 }
 
 /** 把商店仓里的 catalog/*.json 导进缓存（一次同步齐活）。 */
