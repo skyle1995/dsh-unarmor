@@ -65,13 +65,29 @@ export function skillsRepoDir({ dshHome }) {
   return path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'store', key)
 }
 
+/** 把源地址解析成本地目录（本地路径原样返回，远端返回克隆目录）。 */
+function localRepoPath(url) {
+  const text = String(url || '').trim()
+  if (!text) return ''
+  if (text.startsWith('file://')) return text.slice(7)
+  return /^([/.]|[A-Za-z]:[\\/])/.test(text) ? text : ''
+}
+
+/** 技能源根目录：本地源直接用，远端用克隆目录。 */
+export function skillsRepoRoot({ dshHome }) {
+  const { skillsRepo } = readSources({ dshHome })
+  if (!skillsRepo) return ''
+  const local = localRepoPath(skillsRepo)
+  if (local && existsSync(local)) return local
+  return skillsRepoDir({ dshHome })
+}
+
 /** 确保技能源仓库已在本地（clone 或 pull）。 */
 export function syncSkillsRepo({ dshHome }, { repo } = {}) {
   const url = String(repo || readSources({ dshHome }).skillsRepo || '').trim()
   if (!url) return { ok: false, error: '没有配置技能源仓库（面板「技能仓库」页或 dshc catalog source --repo <git 地址>）' }
   // 本地路径直接当内容源用（不复制一份 46MB 的克隆）
-  const localPath = url.startsWith('file://') ? url.slice(7)
-    : (/^([/.]|[A-Za-z]:[\\/])/.test(url) ? url : '')
+  const localPath = localRepoPath(url)
   if (localPath && existsSync(path.join(localPath, 'skills'))) {
     const imported = []
     const cache = cacheDir({ dshHome })
@@ -202,7 +218,7 @@ export function listSkills({ dshHome }) {
   if (!data) return { ok: false, error: `目录文件不存在或损坏：${file}`, file, total: 0, entries: [] }
   const have = new Set(skillsOps.list({ dshHome }).map(skill => skill.name))
   const { skillsRepo } = readSources({ dshHome })
-  const repoDir = skillsRepo ? skillsRepoDir({ dshHome }) : ''
+  const repoDir = skillsRepoRoot({ dshHome })
   const entries = (data.skills || []).map(skill => {
     const localOk = skill.path ? existsSync(skill.path) : false
     const repoOk = repoDir && skill.dir ? existsSync(path.join(repoDir, 'skills', skill.dir)) : false

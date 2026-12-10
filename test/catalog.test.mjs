@@ -158,7 +158,7 @@ test('技能安装：本地没有源码时从技能源仓库克隆', async () =>
     ops.setSources({ dshHome }, { skillsRepo: `file://${repo}` })
 
     const listed = ops.listSkills({ dshHome })
-    assert.equal(listed.entries[0].sourceExists, false, '本地无源码')
+    assert.equal(listed.entries[0].fromRepo, true, '本地没有路径，但商店仓库里可用')
 
     const installed = ops.installSkill({ dshHome }, { name: 'my-skill' })
     assert.equal(installed.ok, true, installed.error)
