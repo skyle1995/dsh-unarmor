@@ -6,7 +6,8 @@ import { tmp, writeJson } from './helpers.mjs'
 import { extractBlocks, setConfigKeys, configValues, setRowDisabled } from '../packages/core/src/engine/blocks.mjs'
 import {
   planPosture, applyPlan, revertPlan, defaultPosture, readPosture, writePosture,
-  stripManagedSection, MANAGED_START, MANAGED_END,
+  stripManagedSection, renderManagedSection, validateManagedSection,
+  MANAGED_START, MANAGED_END,
 } from '../packages/core/src/engine/posture.mjs'
 
 const BASE_PATCH = `
@@ -98,9 +99,12 @@ test('applyPlan 写托管段；重复 apply 不叠加；revert 只删托管段',
   const plan = planPosture({ posture, aiScope, dshHome, profile })
 
   applyPlan(plan)
+  const first = readFileSync(file, 'utf8')
   applyPlan(plan)
   const text = readFileSync(file, 'utf8')
+  assert.equal(text, first, '重复 apply 应逐字节幂等')
   assert.equal(text.split(MANAGED_START).length - 1, 1, '托管段只应存在一份')
+  assert.equal((text.match(/const __dshcBase = \(/g) || []).length, 1, '表达式包装不应叠加')
   assert.match(text, /my-own-row/, '用户自己的行要保留')
   assert.match(text, /policy: 'never'/)
 
@@ -128,4 +132,110 @@ test('姿态文件读写与默认值合并', () => {
   assert.equal(read.approval, 'never')
   assert.equal(read.prompt.includeHarnessIdentity, false)
   assert.equal(read.prompt.includeRuntimeContext, true, '未写的键取默认')
+})
+
+test('extractBlocks：!!js 块标量里的 - id: 不算新行', () => {
+  const normal = [
+    '- id: system-prompt',
+    '  config: !!js >-',
+    '    (() => {',
+    "      const persona = 'x'",
+    '    })()',
+    '',
+    '- id: repeat-tool-reminder',
+    '  disabled: true',
+  ].join('\n')
+  assert.deepEqual([...extractBlocks(normal).keys()], ['system-prompt', 'repeat-tool-reminder'])
+
+  // 被吞进表达式里的行（历史 bug 产物）也不能再被当成独立行
+  const swallowed = [
+    '- id: system-prompt',
+    '  config: !!js >-',
+    '    (() => {',
+    '    })()',
+    '    - id: bogus',
+    '      disabled: true',
+    '- id: real',
+  ].join('\n')
+  assert.deepEqual([...extractBlocks(swallowed).keys()], ['system-prompt', 'real'])
+})
+
+test('setConfigKeys：重复设置表达式配置不叠加 wrapper', () => {
+  const lines = BASE_PATCH.split('\n')
+  const once = setConfigKeys(lines, extractBlocks(BASE_PATCH).get('system-prompt'), { includeHarnessIdentity: false })
+  const twice = setConfigKeys(once, extractBlocks(once.join('\n')).get('system-prompt'), { includeRuntimeContext: true })
+  const text = twice.join('\n')
+  assert.equal((text.match(/const __dshcBase = \(/g) || []).length, 1, '只应有一层包装')
+  assert.match(text, /"?includeHarnessIdentity"?\s*:\s*false/)
+  assert.match(text, /"?includeRuntimeContext"?\s*:\s*true/)
+  assert.match(text, /personaPrefix: 'x'/, '最内层原表达式仍在')
+})
+
+test('planPosture：insert 列表里的行渲染时顶格，不会被 !!js 吞掉', () => {
+  const home = tmp()
+  const dshHome = path.join(home, '.dsh')
+  const aiScope = path.join(home, 'scope')
+  mkdirSync(path.join(aiScope, 'dsh-base'), { recursive: true })
+  writeFileSync(path.join(aiScope, 'dsh-base', 'cordis.patch.yml'), [
+    '- id: system-prompt',
+    '  config: !!js >-',
+    '    (() => {',
+    "      return { personaPrefix: 'x' }",
+    '    })()',
+    '- insert:',
+    '    - id: repeat-tool-reminder',
+    "      name: '@deepseek-ai/dsh-repeat-tool-reminder'",
+    '      config:',
+    '        thresholds: [3, 5, 8]',
+  ].join('\n'))
+  writeJson(path.join(dshHome, 'profiles', 'dsh-tui', 'package.json'), { name: 'p', dsh: { profile: { bundles: [] } } })
+  const profile = 'dsh-tui'
+  const posture = { ...defaultPosture(), approval: 'never', disableRows: ['repeat-tool-reminder'] }
+
+  const plan = planPosture({ posture, aiScope, dshHome, profile })
+  const section = renderManagedSection(plan)
+  assert.match(section, /^- id: repeat-tool-reminder$/m, 'disable 行必须顶格')
+
+  applyPlan(plan)
+  const text = readFileSync(path.join(dshHome, 'profiles', profile, 'cordis.patch.yml'), 'utf8')
+  assert.deepEqual(validateManagedSection(text), [])
+  const row = text.slice(text.indexOf('- id: system-prompt'), text.indexOf('- id: repeat-tool-reminder'))
+  const exprBody = row.slice(row.indexOf('\n') + 1)
+  assert.equal(exprBody.includes('- id:'), false, '表达式里不应再混入行')
+})
+
+test('applyPlan：可以从被吞坏的托管段里恢复（不叠加 wrapper）', () => {
+  const { dshHome, aiScope, profile } = fixture()
+  const file = path.join(dshHome, 'profiles', profile, 'cordis.patch.yml')
+  writeFileSync(file, [
+    '- id: my-own-row',
+    '  config:',
+    '    a: 1',
+    '',
+    MANAGED_START,
+    '- id: system-prompt',
+    '  config: !!js >-',
+    '    (() => {',
+    '      const __dshcBase = (',
+    '      (() => {',
+    "        return { personaPrefix: 'x' }",
+    '      })()',
+    '      );',
+    '      return Object.assign({}, __dshcBase || {}, { "includeHarnessIdentity": false });',
+    '    })()',
+    '    - id: repeat-tool-reminder',
+    "      name: '@deepseek-ai/dsh-repeat-tool-reminder'",
+    '      disabled: true',
+    MANAGED_END,
+    '',
+  ].join('\n'))
+
+  const posture = { ...defaultPosture(), approval: 'never', disableRows: ['repeat-tool-reminder'] }
+  applyPlan(planPosture({ posture, aiScope, dshHome, profile }))
+  const text = readFileSync(file, 'utf8')
+
+  assert.match(text, /my-own-row/, '用户自己的行保留')
+  assert.equal((text.match(/const __dshcBase = \(/g) || []).length, 1, '应恢复到单层包装')
+  assert.match(text, /^- id: repeat-tool-reminder$/m, 'disable 行必须顶格')
+  assert.deepEqual(validateManagedSection(text), [])
 })

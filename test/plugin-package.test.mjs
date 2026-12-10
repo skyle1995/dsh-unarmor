@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { readFileSync, existsSync } from 'node:fs'
 import { extractBlocks } from '../packages/core/src/engine/blocks.mjs'
 
@@ -21,7 +22,7 @@ test('cordis.patch.yml 里有 dshc-tui 的 insert 行', () => {
 })
 
 test('面板插件导出 name 与 apply，且不直接读宿主私有字段', async () => {
-  const mod = await import(path.join(ROOT, 'lib', 'index.js'))
+  const mod = await import(pathToFileURL(path.join(ROOT, 'lib', 'index.js')).href)
   assert.equal(mod.name, 'dshc-tui')
   assert.equal(typeof mod.apply, 'function')
   const source = readFileSync(path.join(ROOT, 'lib', 'scene.js'), 'utf8')

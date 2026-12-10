@@ -6,15 +6,35 @@
  * 其它键的文本（含 !!js），只改我们关心的那几行——这用字符串操作最安全。
  */
 
-/** 从 patch 文本里切出 id → 行块（含缩进），块从 `- id:` 开始到下一个 `- id:` 或文件尾。 */
+/**
+ * 从 patch 文本里切出 id → 行块（含缩进），块从 `- id:` 开始到下一个 `- id:` 或文件尾。
+ *
+ * 关键：`config: !!js >-` 是 YAML 块标量，里面的 `- id:` 只是表达式文本，
+ * 不是新行。之前把它当行切出来，会把表达式内部的内容当成独立行再渲染回去，
+ * 直接把后续配置吞进表达式（DSH 启动时报 SyntaxError）。这里显式跳过块标量。
+ */
+const BLOCK_SCALAR_HEADER = /^(\s*)config:\s*!!js\s*(?:>|\|)[-+]?\s*$/
+
 export function extractBlocks(text) {
   const lines = String(text ?? '').split(/\r?\n/)
   const blocks = new Map()
   let current = null
+  let scalarIndent = -1
   const close = i => { if (current) { current.end = i; blocks.set(current.id, current); current = null } }
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]
+    if (scalarIndent >= 0) {
+      if (line.trim() === '') continue
+      const indent = line.length - line.trimStart().length
+      // 块标量内容必须比 `config:` 更深；回到同级或更浅才算结束
+      if (indent > scalarIndent) continue
+      scalarIndent = -1
+    }
+
+    const header = BLOCK_SCALAR_HEADER.exec(line)
+    if (header) { scalarIndent = header[1].length; continue }
+
     const match = /^(\s*)-\s*id:\s*([\w.@/-]+)\s*$/.exec(line)
     if (match) {
       close(i)
@@ -92,6 +112,58 @@ export function configRegion(lines, block) {
   return null
 }
 
+/* ── dshc 包装层识别 ────────────────────────────────────────────────
+ * setConfigKeys 为了"保留原表达式再覆盖键"，会把整段表达式包成：
+ *   (() => { const __dshcBase = ( <原表达式> ); return Object.assign({}, __dshcBase || {}, {...}) })()
+ * 如果再包一层就会无限套娃（每 apply 一次深一层，最终难读且易错）。
+ * 这里识别并剥掉自己生成的包装，只保留最内层原表达式，保证重复 apply 幂等。
+ */
+const WRAP_OPEN = '(() => {'
+const WRAP_BASE = 'const __dshcBase = ('
+const WRAP_CLOSE = '})()'
+const WRAP_RETURN = /^return Object\.assign\(\{\}, __dshcBase \|\| \{\}, \{.*\}\);$/
+
+function isDshcWrapper(lines) {
+  const body = lines.filter(line => line.trim() !== '')
+  if (body.length < 6) return false
+  if (body[0].trim() !== WRAP_OPEN) return false
+  if (body[1].trim() !== WRAP_BASE) return false
+  if (body[body.length - 1].trim() !== WRAP_CLOSE) return false
+  if (!WRAP_RETURN.test((body[body.length - 2] || '').trim())) return false
+  if ((body[body.length - 3] || '').trim() !== ');') return false
+  return true
+}
+
+/** 解析 Object.assign 覆盖对象里的键值（值都由 renderJsValue 生成，是 JS 标量）。 */
+function parseOverrides(text) {
+  const map = new Map()
+  const re = /"((?:[^"\\]|\\.)*)"\s*:\s*("(?:[^"\\]|\\.)*"|true|false|null|undefined|-?\d+(?:\.\d+)?)/g
+  let match
+  while ((match = re.exec(String(text)))) map.set(match[1], match[2])
+  return map
+}
+
+/**
+ * 由外向内剥掉 dshc 包装层，返回最内层原表达式与累计覆盖键。
+ * 外层覆盖优先（后写的姿态覆盖先写的），这样重复设置只改目标键，
+ * 之前设过、这次没提的键不会被抹掉。
+ */
+function unwrapDshcExpr(lines) {
+  let current = lines.slice()
+  const overrides = new Map()
+  for (let guard = 0; guard < 20 && isDshcWrapper(current); guard += 1) {
+    const body = current.filter(line => line.trim() !== '')
+    const base = body.slice(2, body.length - 3)
+    if (!base.length) break
+    for (const [key, value] of parseOverrides(body[body.length - 2])) {
+      if (!overrides.has(key)) overrides.set(key, value)
+    }
+    const minIndent = Math.min(...base.map(line => line.length - line.trimStart().length))
+    current = base.map(line => line.slice(minIndent))
+  }
+  return { lines: current, overrides }
+}
+
 /** 把行块里的 config 键设成指定值；返回新的行数组（不改原数组）。 */
 export function setConfigKeys(lines, block, updates) {
   const out = [...lines]
@@ -108,16 +180,22 @@ export function setConfigKeys(lines, block, updates) {
   }
 
   if (region.kind === 'expr') {
-    // config 是一段 JS 表达式（返回整个 config 对象）：包一层，保留原结果再覆盖
+    // config 是一段 JS 表达式（返回整个 config 对象）：包一层，保留原结果再覆盖。
+    // 先剥掉旧包装，避免重复 apply 时每层都套一个新 wrapper。
     const pad = ' '.repeat(region.keyIndent)
     const inner = ' '.repeat(region.keyIndent + 2)
-    const exprLines = region.inline
-      ? [region.inline]
-      : out.slice(region.start, region.end).filter(line => line.trim() !== '')
-    const minIndent = Math.min(...exprLines.map(line => line.length - line.trimStart().length))
+    const unwrapped = region.inline
+      ? { lines: [region.inline], overrides: new Map() }
+      : unwrapDshcExpr(out.slice(region.start, region.end).filter(line => line.trim() !== ''))
+    const exprLines = unwrapped.lines
+    const minIndent = exprLines.length
+      ? Math.min(...exprLines.map(line => line.length - line.trimStart().length))
+      : 0
     const body = exprLines.map(line => `${inner}  ${line.slice(minIndent)}`)
-    const overrides = Object.entries(updates)
-      .map(([key, value]) => `${JSON.stringify(key)}: ${renderJsValue(value)}`)
+    const merged = new Map(unwrapped.overrides)
+    for (const [key, value] of Object.entries(updates)) merged.set(key, renderJsValue(value))
+    const overrides = [...merged]
+      .map(([key, value]) => `${JSON.stringify(key)}: ${value}`)
       .join(', ')
     const replacement = [
       `${pad}config: !!js >-`,

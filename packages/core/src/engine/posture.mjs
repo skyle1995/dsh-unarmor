@@ -64,13 +64,20 @@ export function layerFiles({ aiScope, dshHome, profile }) {
   return out
 }
 
-/** 每个行 id 的**生效行块**（最后定义它的那一层），返回 {id: {lines, source}}。 */
-export function effectiveBlocks({ aiScope, dshHome, profile }) {
+/**
+ * 每个行 id 的**生效行块**（最后定义它的那一层），返回 {id: {lines, source}}。
+ * includeManaged=false 时先剥掉 profile 里的托管段：写计划要基于宿主原配置，
+ * 不能基于上一次自己写的产物（否则 wrapper 会一层层叠加）。
+ */
+export function effectiveBlocks({ aiScope, dshHome, profile, includeManaged = true }) {
   const merged = new Map()
   for (const layer of layerFiles({ aiScope, dshHome, profile })) {
     if (!existsSync(layer.file)) continue
-    const lines = layerLines(layer.file)
+    let lines = layerLines(layer.file)
     if (!lines) continue
+    if (!includeManaged && layer.label === 'profile') {
+      lines = stripManagedSection(lines.join('\n')).split(/\r?\n/)
+    }
     const blocks = extractBlocks(lines.join('\n'))
     for (const [id, block] of blocks) {
       const slice = lines.slice(block.start, block.end).join('\n').replace(/\s+$/, '')
@@ -109,7 +116,7 @@ function asLines(text) {
  * @returns {{ rows: Array, warnings: string[], file: string }}
  */
 export function planPosture({ posture, aiScope, dshHome, profile }) {
-  const effective = effectiveBlocks({ aiScope, dshHome, profile })
+  const effective = effectiveBlocks({ aiScope, dshHome, profile, includeManaged: false })
   const rows = []
   const warnings = []
 
@@ -141,14 +148,57 @@ export function planPosture({ posture, aiScope, dshHome, profile }) {
   return { rows, warnings, file: path.join(dshHome, 'profiles', profile, 'cordis.patch.yml') }
 }
 
-/** 渲染托管段（含标记）。 */
+/** 去掉整段公共缩进（行首缩进对齐到 0）。 */
+export function dedentText(text) {
+  const lines = String(text ?? '').split(/\r?\n/)
+  let min = Infinity
+  for (const line of lines) {
+    if (!line.trim()) continue
+    min = Math.min(min, line.length - line.trimStart().length)
+  }
+  if (!Number.isFinite(min) || min === 0) return lines.join('\n')
+  return lines.map(line => (line.trim() === '' ? '' : line.slice(min))).join('\n')
+}
+
+/**
+ * 托管段自检：托管段是顶层 YAML 数组，每个行必须顶格。
+ * 行如果从 `- insert:` 列表里取出（缩进 4），不顶格就会被上一个
+ * `config: !!js >-` 块标量吞掉 —— 正是 DSH 启动 SyntaxError 的根因。
+ */
+export function validateManagedSection(text) {
+  const problems = []
+  const lines = String(text ?? '').split(/\r?\n/)
+  let scalarIndent = -1
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (line.trim() === '') continue
+    const indent = line.length - line.trimStart().length
+    if (scalarIndent >= 0) {
+      if (indent > scalarIndent) continue
+      scalarIndent = -1
+    }
+    if (/^-\s+id:/.test(line)) continue
+    if (/^\s*-\s+id:/.test(line)) {
+      problems.push(`第 ${i + 1} 行未顶格（缩进 ${indent}）`)
+      continue
+    }
+    const header = /^(\s*)config:\s*!!js\s*(?:>|\|)[-+]?\s*$/.exec(line)
+    if (header) scalarIndent = header[1].length
+  }
+  return problems
+}
+
+/** 渲染托管段（含标记）。行块统一顶格，并做一次结构自检。 */
 export function renderManagedSection(plan) {
   const out = [MANAGED_START]
   for (const row of plan.rows) {
-    out.push(row.text)
+    out.push(dedentText(String(row.text ?? '').replace(/\s+$/, '')))
   }
   out.push(MANAGED_END, '')
-  return out.join('\n')
+  const text = out.join('\n')
+  const problems = validateManagedSection(text)
+  if (problems.length) throw new Error(`托管段自检失败：${problems.join('；')}`)
+  return text
 }
 
 /** 去掉已有托管段。 */
