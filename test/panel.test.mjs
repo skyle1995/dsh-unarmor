@@ -43,7 +43,7 @@ test('技能页包含归档列表与恢复/删除入口', () => {
 
 test('MCP 编辑器：有独立容器、默认隐藏、点击后显示并滚动聚焦', () => {
   assert.ok(PANEL_HTML.includes('id="mcpEditWrap"'), '需要 mcpEditWrap 容器')
-  assert.match(PANEL_HTML, /id="mcpEditWrap"[^>]*display:none/, '编辑器默认隐藏')
+  assert.match(PANEL_HTML, /#mcpEditWrap\{[^}]*display:none/, '编辑器默认隐藏（在 CSS 里）')
   assert.ok(PANEL_JS.includes('scrollIntoView'), '打开编辑器要滚动到位（否则看不到反馈）')
   assert.ok(PANEL_JS.includes("$('mcpEditWrap').style.display = 'block'"), '点击编辑要显示容器')
   assert.ok(PANEL_JS.includes("$('mcpEdit').focus()"), '要聚焦到编辑器')
