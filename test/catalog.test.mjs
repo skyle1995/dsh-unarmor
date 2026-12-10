@@ -294,3 +294,27 @@ test('插件安装默认装到所有存在的端', async () => {
     process.env.PATH = originalPath
   }
 })
+
+test('通用插件必须装到两端（表面名与 profile 名不能混用）', async () => {
+  const home = tmp()
+  const dshHome = path.join(home, '.dsh')
+  const catalogPath = path.join(home, 'catalog')
+  mkdirSync(catalogPath, { recursive: true })
+  for (const each of ['dsh-tui', 'web']) {
+    mkdirSync(path.join(dshHome, 'profiles', each), { recursive: true })
+    writeJson(path.join(dshHome, 'profiles', each, 'package.json'), { name: `p-${each}`, dsh: { profile: { bundles: [] } } })
+  }
+  writeJson(path.join(catalogPath, 'plugins.json'), {
+    version: 1,
+    plugins: [{ name: 'both-ends', version: '1.0.0', rel: 'plugins/both-ends', surfaces: ['tui', 'web'] }],
+  })
+  process.env.DSHC_CATALOG_DIR = catalogPath
+  try {
+    const catalog = await import('../packages/core/src/ops/catalog.mjs')
+    const targets = catalog.listSurfaces({ dshHome })
+    assert.deepEqual(targets.sort(), ['dsh-tui', 'web'])
+    // 不真的跑 npm：只看解析出来的目标端（spec 指向不存在的路径，install 会报错但 surfaces 已定）
+    const result = await catalog.installPlugin({ dshHome }, { name: 'both-ends', spec: '/nonexistent/plugin' })
+    assert.deepEqual(result.surfaces, ['tui', 'web'], '通用插件要覆盖两端，不能只剩 web')
+  } finally { delete process.env.DSHC_CATALOG_DIR }
+})

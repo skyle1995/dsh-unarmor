@@ -107,7 +107,8 @@ export const HANDLERS = {
   'skills.restore': (ctx, args) => skillsOps.restore({ dshHome: ctx.dshHome }, args),
   'skills.remove': (ctx, args) => skillsOps.remove({ dshHome: ctx.dshHome }, args),
 
-  'plugins.install': (ctx, args) => pluginsOps.install({ dshHome: ctx.dshHome, env: ctx.env }, args),
+  // 手动装（顶部输入框）：不在商店里就按"两端"处理，作用域仍然是插件自己的声明
+  'plugins.install': (ctx, args = {}) => catalogOps.installPlugin({ dshHome: ctx.dshHome }, args),
   'plugins.remove': (ctx, args = {}) => (args.profile
     ? pluginsOps.remove({ dshHome: ctx.dshHome, env: ctx.env }, args)
     : catalogOps.removePlugin({ dshHome: ctx.dshHome, env: ctx.env }, args)),

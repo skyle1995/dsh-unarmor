@@ -420,7 +420,7 @@
       return
     }
     if (op === 'plugins.remove') {
-      const yes = await confirmDanger({ title: '卸载插件', message: '将从 profile「' + currentProfile() + '」移除 ' + name + '。', confirmText: '确认卸载' })
+      const yes = await confirmDanger({ title: '卸载插件', message: '将按它自己的作用域，从对应各端卸载 ' + name + '（不清清单以外的配置）。', confirmText: '确认卸载' })
       if (!yes) return
     }
     if (op === 'plugins.update') { toast('正在更新 ' + name + '…') }
@@ -519,7 +519,9 @@
       const ok = await confirmDanger({ title: '删除凭据', message: '将从 mcp-secrets.json 删除 ' + button.dataset.field + '.' + button.dataset.key + '。', confirmText: '确认删除' })
       if (!ok) return
     }
-    toast(result.ok ? ((labels[op] || '完成 ') + name) : ((result.result && result.result.error) || result.error || '失败'))
+    // 两层结果：外层 ok 只代表请求送达，真正的成败在内层
+    const verdict = outcome(result)
+    toast(verdict.ok ? ((labels[op] || '完成 ') + name) : ('失败：' + verdict.message))
     await refresh()
   })
 

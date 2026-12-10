@@ -182,6 +182,11 @@ let pluginCount = 0
       try { meta = JSON.parse(readFileSync(manifest, 'utf8')) } catch { continue }
       const name = meta.name || entry
       if (seen.has(name) || PLUGIN_EXCLUDE.has(name)) continue
+      // 插件必须能被 dsh 当 cordis bundle 加载（有 dsh.bundle）；只有 bin/main 的是 MCP 服务，不是插件
+      if (!meta?.dsh?.bundle) {
+        console.warn(`  跳过 ${name}：没有 dsh.bundle（不是可加载插件）`)
+        continue
+      }
       seen.add(name)
       // rel：相对商店仓根的路径（换机器也能解析）；安装时从 git 克隆里取
       const rel = `plugins/${entry}`

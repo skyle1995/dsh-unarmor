@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generatedFrom": "plugins/（商店仓）",
-  "generatedAt": "2026-12-10T21:31:37.746Z",
+  "generatedAt": "2026-12-10T21:51:31.351Z",
   "plugins": [
     {
       "name": "@local/dsh-brain",
@@ -86,16 +86,6 @@
       "description": "DSH 手动交互提示音插件：Agent 停下来问你（选择方向 / 确认 / 审批）以及任务结束或停止时播放提示音；设置面板与「插件」页双入口，可按场景启用/关闭、替换为本地音频、恢复默认并试听",
       "rel": "plugins/dsh-plugin-sound-alert",
       "surfaces": [
-        "web"
-      ]
-    },
-    {
-      "name": "mcp-vaultwarden",
-      "version": "0.1.0",
-      "description": "Vaultwarden / Bitwarden MCP 服务器：把自建 Vaultwarden 或 Bitwarden 云端保险库的检索 / 读取 / 写入能力以 MCP 工具形式提供给任意 AI 平台（Claude Desktop、Claude Code、Cursor、Codex、Dify 等），零运行时依赖，经官方 Bitwarden CLI 访问",
-      "rel": "plugins/mcp-vaultwarden",
-      "surfaces": [
-        "tui",
         "web"
       ]
     }

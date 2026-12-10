@@ -199,3 +199,13 @@ test('插件页：只要作用域列（不要"装载"），并且有说明列', 
 test('插件版本对单端插件也要显示（不能只读 dsh-tui）', () => {
   assert.ok(PANEL_JS.includes('row.version || detail.version'), '版本取清单里的值，web 独占插件才有版本')
 })
+
+test('通用按钮按内层 ok 判断成败（两层结果别把失败说成完成）', () => {
+  assert.ok(/const verdict = outcome\(result\)[\s\S]{0,120}失败：/.test(PANEL_JS), '按钮结果要用 outcome 判')
+  assert.equal(/toast\(result\.ok \? \(\(labels\[op\]/.test(PANEL_JS), false, '不能再只看外层 ok')
+})
+
+test('卸载不依赖 profile：按作用域各端一起卸', () => {
+  const proto = readFileSync(new URL('../packages/core/src/protocol.mjs', import.meta.url), 'utf8')
+  assert.match(proto, /name: 'plugins\.remove'[^}]*args: \{ name: \{ type: 'string' \} \}/, 'plugins.remove 不再声明 profile')
+})

@@ -236,7 +236,8 @@ export function listPlugins({ dshHome, profile }) {
   const file = path.join(catalogDir({ dshHome }), 'plugins.json')
   const data = readJsonFile(file)
   if (!data) return { ok: false, error: `目录文件不存在或损坏：${file}`, file, total: 0, entries: [] }
-  const installed = new Set(readInstalled({ dshHome, profile }))
+  // "已装"= 任一端装了（web 独占插件不能因为 dsh-tui 没装就显示未装）
+  const installed = new Set(listSurfaces({ dshHome }).flatMap(each => readInstalled({ dshHome, profile: each })))
   const store = skillsRepoRoot({ dshHome })
   const entries = (data.plugins || []).map(plugin => {
     const byRel = plugin.rel && store ? path.join(store, plugin.rel) : ''
@@ -269,16 +270,19 @@ export async function installPlugin({ dshHome }, { name, profile, profiles, spec
   if (!name) return { ok: false, error: '缺插件名' }
   const data0 = readJsonFile(path.join(catalogDir({ dshHome }), 'plugins.json'))
   const declared = (data0?.plugins || []).find(item => item.name === name)?.surfaces
-  const allowed = (Array.isArray(declared) && declared.length ? declared : listSurfaces())
-    .filter(item => listSurfaces().includes(item))
-  const wanted = (profiles && profiles.length ? profiles : (profile ? [profile] : allowed))
-    .filter(item => listSurfaces().includes(item))
-  const outside = wanted.filter(item => !allowed.includes(item))
-  if (outside.length) {
-    return { ok: false, name, profile: wanted[0], error: `${name} 只支持 ${allowed.join(' / ')}，不能装到 ${outside.join(' / ')}` }
-  }
+  // 全程用"表面"（tui / web）算，最后才换成 profile 名（dsh-tui / web）——
+  // 混用会把 tui 过滤没，导致本该两端装的插件只装 web（踩过）
+  const present = listSurfaces({ dshHome }).map(registryOps.surfaceOfProfile)
+  const allowed = (Array.isArray(declared) && declared.length ? declared : present)
+    .filter(item => present.includes(item))
+  // 装到哪几端由插件声明决定；客户端多传就越界，直接在声明范围外忽略
+  const wanted = (profiles && profiles.length
+    ? profiles.map(registryOps.surfaceOfProfile)
+    : (profile ? [registryOps.surfaceOfProfile(profile)] : allowed))
+    .filter(item => allowed.includes(item))
   const targets = wanted
-    .filter(item => existsSync(path.join(dshHome, 'profiles', item, 'package.json')))
+    .map(registryOps.profileOfSurface)
+    .filter(each => existsSync(path.join(dshHome, 'profiles', each, 'package.json')))
   if (!targets.length) return { ok: false, error: `没有可安装的端（${name} 支持 ${allowed.join(' / ')}）` }
   if (targets.length > 1) {
     const results = []
@@ -286,6 +290,7 @@ export async function installPlugin({ dshHome }, { name, profile, profiles, spec
     return {
       ok: results.every(item => item.ok),
       name,
+      surfaces: allowed,
       profiles: Object.fromEntries(results.map(item => [item.profile, { ok: item.ok, version: item.version, error: item.error }])),
       version: results.find(item => item.ok)?.version || '',
     }
@@ -296,12 +301,17 @@ export async function installPlugin({ dshHome }, { name, profile, profiles, spec
   // 安装规格一律是 git 仓库里的子目录，绝不写本地路径
   let target = spec || ''
   if (!target) {
-    if (!entry) return { ok: false, name, profile: targets[0], error: `商店里没有 ${name}（先点「更新目录」）` }
-    if (!entry.rel) return { ok: false, name, profile: targets[0], error: `${name} 缺少 rel 路径，无法从仓库安装` }
-    target = `${STORE_GH_SPEC}#path:/${entry.rel}`
+    if (!entry) {
+      // 商店里没有 → 当成手动安装：输入本身就是包装名/git 地址
+      target = name
+    } else if (!entry.rel) {
+      return { ok: false, name, profile: targets[0], error: `${name} 缺少 rel 路径，无法从仓库安装` }
+    } else {
+      target = `${STORE_GH_SPEC}#path:/${entry.rel}`
+    }
   }
   const result = await pluginsOps.install({ dshHome, env: process.env }, { name: target, profile: targets[0] })
-  const surfaces = allowed.filter(item => targets.includes(item))
+  const surfaces = allowed.filter(item => targets.map(registryOps.surfaceOfProfile).includes(item))
   // 作用域是插件自己的属性，装完由 core 直接登记，客户端不许改
   if (result.ok) registryOps.upsertPlugin({ dshHome }, { name, surfaces })
   return { ...result, surfaces }
