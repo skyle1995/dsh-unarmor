@@ -34,6 +34,7 @@ pre{background:#12161e;border:1px solid var(--line);border-radius:10px;padding:1
   <button data-tab="capability">解甲能力</button>
   <button data-tab="posture">姿态设置</button>
   <button data-tab="skills">技能</button>
+  <button data-tab="patches">补丁</button>
   <button data-tab="plugins">插件</button>
   <button data-tab="doctor">诊断</button>
 </nav>
@@ -66,6 +67,14 @@ pre{background:#12161e;border:1px solid var(--line);border-radius:10px;padding:1
   <div class="row"><input id="pluginName" placeholder="包名，如 @local/dsh-quota" size="40"><button class="act" onclick="installPlugin()">安装</button><button class="ghost" onclick="act('plugins.verify')">三查</button></div>
   <div id="pluginsBox">…</div>
 </section>
+<section id="patches">
+  <div class="row">
+    <button class="ghost" onclick="act('patches.list')">刷新</button>
+    <button class="act" onclick="act('patches.apply')">应用补丁</button>
+    <button class="ghost" onclick="act('patches.revert')">还原补丁</button>
+  </div>
+  <div id="patchesBox">…</div>
+</section>
 <section id="doctor"><button class="ghost" onclick="act('engine.doctor')">重新体检</button><pre id="doctorOut"></pre></section>
 </main>
 <div id="toast"></div>
@@ -86,6 +95,7 @@ async function act(op){
   const r = await api(op,{});
   if(op==='engine.doctor'&&r.ok){document.getElementById('doctorOut').textContent=r.result.checks.map(c=>'['+c.level+'] '+c.title+'\\n    '+c.detail+(c.fix?'\\n    → '+c.fix:'')).join('\\n')}
   else if(op.startsWith('posture')){document.getElementById('postureOut').textContent=JSON.stringify(r.result??r,null,2)}
+  else if(op.startsWith('patches')){toast(r.ok?('已处理 '+(r.result.written||r.result.restored||[]).length+' 个文件'):((r.result&&r.result.error)||r.error||'失败'))}
   else toast(r.ok?JSON.stringify(r.result,null,2).slice(0,600):(r.error||'失败'));
   await refresh();
 }
@@ -124,6 +134,12 @@ async function refresh(){
   const rows = (sk.result?.skills)||[];
   document.getElementById('skillsBox').innerHTML='<table><tr><th>技能</th><th>类型</th><th>状态</th><th></th></tr>'+
     rows.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.kind)+'</td><td>'+(r.broken?badge('error'):badge('ok'))+'</td><td><button class="ghost" onclick="skillOp(\\'skills.archive\\',\\''+esc(r.name)+'\\')">归档</button></td></tr>').join('')+'</table>';
+  const pt = await api('patches.list',{});
+  const patches = (pt.result?.patches)||[];
+  const legacy = pt.result?.legacy||{total:0,touched:0,hint:''};
+  document.getElementById('patchesBox').innerHTML='<table><tr><th>补丁</th><th>状态</th><th>说明</th></tr>'+
+    patches.map(r=>'<tr><td>'+esc(r.id)+'</td><td>'+badge(r.state==='applied'?'ok':r.state==='ready'?'info':'err')+' '+esc(r.state)+'</td><td class="muted">'+esc(r.detail)+'</td></tr>').join('')+'</table>'+
+    '<p class="muted">旧引擎残留：'+legacy.touched+'/'+legacy.total+' 个文件仍有差异 · '+esc(legacy.hint||'')+'</p>';
   const pl = await api('plugins.verify',{});
   document.getElementById('pluginsBox').innerHTML='<table><tr><th>插件</th><th>版本</th><th>装载</th></tr>'+
     ((pl.result?.rows)||[]).map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.version)+'</td><td>'+(r.installed&&r.bundlePatchExists!==false?badge('ok'):badge('warn'))+'</td></tr>').join('')+'</table>';

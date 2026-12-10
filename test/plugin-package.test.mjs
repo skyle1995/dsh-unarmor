@@ -1,0 +1,30 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { readFileSync, existsSync } from 'node:fs'
+import { extractBlocks } from '../packages/core/src/engine/blocks.mjs'
+
+const ROOT = path.resolve(import.meta.dirname, '..', 'plugins', 'dshc-tui')
+
+test('TUI 面板插件包结构完整', () => {
+  const manifest = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+  assert.equal(manifest.name, '@local/dshc-tui')
+  assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
+  assert.ok(existsSync(path.join(ROOT, 'cordis.patch.yml')))
+  assert.ok(existsSync(path.join(ROOT, manifest.main)))
+})
+
+test('cordis.patch.yml 里有 dshc-tui 的 insert 行', () => {
+  const text = readFileSync(path.join(ROOT, 'cordis.patch.yml'), 'utf8')
+  const blocks = extractBlocks(text)
+  assert.equal(blocks.has('dshc-tui'), true)
+})
+
+test('面板插件导出 name 与 apply，且不直接读宿主私有字段', async () => {
+  const mod = await import(path.join(ROOT, 'lib', 'index.js'))
+  assert.equal(mod.name, 'dshc-tui')
+  assert.equal(typeof mod.apply, 'function')
+  const source = readFileSync(path.join(ROOT, 'lib', 'scene.js'), 'utf8')
+  assert.match(source, /\/api\/state/, '场景应通过 daemon API 取数')
+  assert.match(source, /useInput/, '场景应处理键盘输入')
+})

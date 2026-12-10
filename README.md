@@ -26,7 +26,16 @@ dshc repair      # 出问题：体检 + 自动修复并复核
 dshc uninstall   # 还原到"无 dshc 改动"
 ```
 
-**设置类操作全部在面板里**：解甲姿态、技能安装/归档、插件安装/三查、诊断。
+**设置类操作全部在面板里**：解甲姿态、技能安装/归档、插件安装/三查、补丁、诊断。
+
+两种面板，同一套 API：
+
+| 面板 | 打开方式 | 适合 |
+|---|---|---|
+| Web | `dshc serve` → http://127.0.0.1:7788/ | 完整操作（姿态/技能/插件/补丁/诊断） |
+| TUI | `dsh plugin --profile dsh-tui add <repo>/plugins/dshc-tui`，重启后输入 `/dshc` | 在 dsh 会话里随手开 |
+
+面板只连本机 daemon（`DSHC_DAEMON`，默认 127.0.0.1:7788），所以两边看到的是同一份状态。
 CLI 只是"装 / 修 / 卸 + 起服务"，其余走 `dshc serve` 的网页面板。
 
 高级/调试命令仍可用（不在 help 里）：`status` `state` `purge status` `probe`
@@ -56,7 +65,7 @@ dshc-tui    dshc-web(SPA)    dshc-cli         客户端（可同时 N 个）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/` | 面板（单页，无构建） |
+| GET | `/` | Web 面板（单页，无构建，六个页签） |
 | GET | `/healthz` | 存活探针（含 `dshHome`，客户端据此避免连错目录） |
 | GET | `/api/schema` | op 表（协议 v1） |
 | GET | `/api/state` | 全量状态快照（带 `fingerprint`） |

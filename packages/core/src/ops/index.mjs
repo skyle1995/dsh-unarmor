@@ -12,6 +12,7 @@ import { list as listPlugins } from './plugins.mjs'
 import { probe as probeEngine } from '../engine/probe.mjs'
 import { doctor as runDoctor } from '../engine/doctor.mjs'
 import { postureHandlers } from './posture.mjs'
+import { patchHandlers } from './patch.mjs'
 import { discoverRoots as discoverRootsForProbe } from '../registry/roots.mjs'
 
 /**
@@ -19,6 +20,7 @@ import { discoverRoots as discoverRootsForProbe } from '../registry/roots.mjs'
  */
 export const HANDLERS = {
   ...postureHandlers,
+  ...patchHandlers,
   'state.get': ctx => buildState(ctx),
   'hosts.list': ctx => ({ hosts: discoverRoots({ env: ctx.env, home: ctx.home }) }),
   'profiles.list': ctx => ({ profiles: listProfiles({ dshHome: ctx.dshHome }) }),

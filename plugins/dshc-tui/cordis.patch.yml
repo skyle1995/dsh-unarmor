@@ -1,0 +1,5 @@
+# dshc-tui：把解甲面板挂进 dsh 的 TUI（/dshc 打开全屏菜单）。
+# 操作全部走本机 daemon（dshc serve），与 Web 面板同一套协议。
+- insert:
+    - id: dshc-tui
+      name: '@local/dshc-tui'
