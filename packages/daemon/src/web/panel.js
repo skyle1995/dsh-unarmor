@@ -125,6 +125,14 @@
     const op = button.dataset.op
     const name = button.dataset.name
     if (op === 'mcp.edit') { await openMcpEditor(name); return }
+    if (op === 'catalog.mcp.install' || op === 'catalog.skills.install') {
+      const result = await api(op, { name })
+      toast(result.ok ? ('已安装 ' + name) : ((result.result && result.result.error) || result.error || '失败'))
+      await refresh()
+      if (op === 'catalog.mcp.install') await renderMcpStore()
+      else await renderSkillStore()
+      return
+    }
     let args = { name }
     if (op === 'mcp.setEnabled') args = { name, enabled: button.dataset.enabled === 'true' }
     if (op === 'skills.remove' && button.dataset.hard === 'true') args.hard = true
@@ -167,6 +175,75 @@
     toast(result.ok ? ('已写入 ' + name) : ((result.result && result.result.error) || result.error || '失败'))
     await refresh()
   })
+
+  /* ── 仓库（目录） ─────────────────────────────────────── */
+  let mcpStoreCache = []
+
+  async function renderMcpStore() {
+    const result = await api('catalog.mcp.list')
+    const data = result.result || {}
+    if (!data.ok) { $('storeBox').textContent = data.error || '目录不可用'; return }
+    mcpStoreCache = data.entries || []
+    const select = $('storeCategory')
+    const current = select.value
+    const categories = data.categories || []
+    select.innerHTML = '<option value="">全部分类</option>' + categories.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('')
+    select.value = current && categories.includes(current) ? current : ''
+    $('storeSummary').textContent = '共 ' + (data.total || 0) + ' 条 · 已装 ' + (data.installed || 0) + ' · ' + (data.file || '')
+    paintMcpStore()
+  }
+
+  function paintMcpStore() {
+    const category = $('storeCategory').value
+    const keyword = $('storeFilter').value.trim().toLowerCase()
+    const rows = mcpStoreCache.filter(entry =>
+      (!category || entry.category === category) &&
+      (!keyword || (entry.name + ' ' + entry.purpose).toLowerCase().includes(keyword)))
+    $('storeBox').innerHTML =
+      '<table><tr><th>名称</th><th>分类</th><th>传输</th><th>用途</th><th>凭据</th><th>操作</th></tr>'
+      + rows.map(entry =>
+          '<tr><td>' + esc(entry.name) + '</td><td class="muted">' + esc(entry.category) + '</td>'
+          + '<td class="muted">' + esc(entry.transport) + '</td>'
+          + '<td class="muted">' + esc(entry.purpose) + '</td>'
+          + '<td class="muted">' + esc(entry.creds || '-') + '</td>'
+          + '<td>' + (entry.installed
+              ? badge('ok') + ' 已装'
+              : (entry.installable
+                  ? '<button class="ghost" data-op="catalog.mcp.install" data-name="' + esc(entry.name) + '">安装</button>'
+                  : '<span class="muted">需手工配置</span>')) + '</td></tr>').join('')
+      + '</table>'
+  }
+
+  $('storeCategory').addEventListener('change', paintMcpStore)
+  $('storeFilter').addEventListener('input', paintMcpStore)
+
+  let skillStoreCache = []
+
+  async function renderSkillStore() {
+    const result = await api('catalog.skills.list')
+    const data = result.result || {}
+    if (!data.ok) { $('skillStoreBox').textContent = data.error || '目录不可用'; return }
+    skillStoreCache = data.entries || []
+    $('skillStoreSummary').textContent = '共 ' + (data.total || 0) + ' 条 · 已装 ' + (data.installed || 0) + ' · ' + (data.file || '')
+    paintSkillStore()
+  }
+
+  function paintSkillStore() {
+    const keyword = $('skillFilter').value.trim().toLowerCase()
+    const rows = skillStoreCache.filter(entry =>
+      !keyword || (entry.name + ' ' + entry.description).toLowerCase().includes(keyword))
+    $('skillStoreBox').innerHTML =
+      '<table><tr><th>技能</th><th>说明</th><th>状态</th><th>操作</th></tr>'
+      + rows.map(entry =>
+          '<tr><td>' + esc(entry.name) + '</td><td class="muted">' + esc(entry.description) + '</td>'
+          + '<td>' + (entry.installed ? badge('ok') + ' 已装' : (entry.sourceExists ? badge('warn') + ' 未装' : badge('err') + ' 源缺失')) + '</td>'
+          + '<td>' + (entry.installed ? '' : (entry.sourceExists
+              ? '<button class="ghost" data-op="catalog.skills.install" data-name="' + esc(entry.name) + '">安装</button>'
+              : '<span class="muted">需先同步源</span>')) + '</td></tr>').join('')
+      + '</table>'
+  }
+
+  $('skillFilter').addEventListener('input', paintSkillStore)
 
   /* ── MCP 规范校验 / 修正 / 编辑 ────────────────────────── */
   async function runMcpAudit() {
@@ -317,6 +394,8 @@
     patchesRevert: () => act('patches.revert'),
     doctorRun: runDoctor,
     mcpRefresh: refresh,
+    storeReload: renderMcpStore,
+    skillStoreReload: renderSkillStore,
     mcpAudit: runMcpAudit,
     mcpFixDry: () => runMcpFix(false),
     mcpFixApply: () => runMcpFix(true),
@@ -330,4 +409,6 @@
 
   refresh()
   runDoctor()
+  renderMcpStore()
+  renderSkillStore()
 })()

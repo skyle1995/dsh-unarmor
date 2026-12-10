@@ -8,6 +8,7 @@ import { buildState } from '../state.mjs'
 import * as pluginsOps from './plugins.mjs'
 import * as skillsOps from './skills.mjs'
 import * as mcpOps from './mcp.mjs'
+import * as catalogOps from './catalog.mjs'
 import { list as listPlugins } from './plugins.mjs'
 import { probe as probeEngine } from '../engine/probe.mjs'
 import { doctor as runDoctor } from '../engine/doctor.mjs'
@@ -40,6 +41,11 @@ export const HANDLERS = {
     const aiScope = roots[0]?.aiScope || ''
     return probeEngine({ aiScope, dshHome: ctx.dshHome, profile: args.profile || ctx.profile, home: ctx.home })
   },
+  'catalog.mcp.list': (ctx, args = {}) => catalogOps.listMcp({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
+  'catalog.mcp.install': (ctx, args) => catalogOps.installMcp({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
+  'catalog.skills.list': ctx => catalogOps.listSkills({ dshHome: ctx.dshHome }),
+  'catalog.skills.install': (ctx, args) => catalogOps.installSkill({ dshHome: ctx.dshHome }, args),
+
   'mcp.list': (ctx, args = {}) => mcpOps.list({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }),
   'mcp.setEnabled': (ctx, args) => mcpOps.setEnabled({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),
   'mcp.add': (ctx, args) => mcpOps.add({ dshHome: ctx.dshHome, profile: args.profile || ctx.profile }, args),

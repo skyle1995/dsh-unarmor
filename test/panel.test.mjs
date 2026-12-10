@@ -18,10 +18,10 @@ test('panel.js 是独立文件且语法合法', () => {
 })
 
 test('HTML 有全部页签与关键元素 id', () => {
-  for (const tab of ['overview', 'capability', 'posture', 'mcp', 'skills', 'patches', 'plugins', 'doctor']) {
+  for (const tab of ['overview', 'capability', 'posture', 'mcp', 'mcpstore', 'skills', 'skillstore', 'patches', 'plugins', 'doctor']) {
     assert.ok(PANEL_HTML.includes(`data-tab="${tab}"`), `缺少页签 ${tab}`)
   }
-  for (const id of ['skillsBox', 'skillPath', 'skillInstall', 'mcpBox', 'mcpName', 'mcpAdd', 'mcpSummary', 'mcpAudit', 'mcpFixDry', 'mcpFixApply', 'mcpEdit', 'mcpEditSave', 'mcpAuditOut', 'patchesBox', 'pluginsBox', 'postureOut', 'doctorOut', 'toast']) {
+  for (const id of ['storeBox', 'storeCategory', 'storeSummary', 'skillStoreBox', 'skillStoreSummary', 'skillsBox', 'skillPath', 'skillInstall', 'mcpBox', 'mcpName', 'mcpAdd', 'mcpSummary', 'mcpAudit', 'mcpFixDry', 'mcpFixApply', 'mcpEdit', 'mcpEditSave', 'mcpAuditOut', 'patchesBox', 'pluginsBox', 'postureOut', 'doctorOut', 'toast']) {
     assert.ok(PANEL_HTML.includes(`id="${id}"`), `缺少元素 #${id}`)
   }
 })

@@ -80,6 +80,28 @@ async function cmdOps(args) {
   return 0
 }
 
+async function cmdCatalog(args) {
+  const kind = args._[1] || 'mcp'
+  const action = args._[2] || 'list'
+  if (kind !== 'mcp' && kind !== 'skills') { console.log('用法: dshc catalog <mcp|skills> [list|install <name>]'); return 1 }
+  if (action === 'install') {
+    const name = args._[3]
+    if (!name) { console.log('缺名称'); return 1 }
+    const { result, ok, error } = await sendCommand(ctx, `catalog.${kind}.install`, { name })
+    console.log(ok ? `已安装 ${name}` : `失败：${result?.error || error}`)
+    return ok ? 0 : 1
+  }
+  const { result, error } = await sendCommand(ctx, `catalog.${kind}.list`, {})
+  if (error || !result?.ok) { console.log(`读取目录失败：${error || result?.error}`); return 1 }
+  console.log(`${kind} 仓库：${result.total} 条 · 已装 ${result.installed} · 目录 ${result.file}`)
+  for (const entry of result.entries) {
+    const mark = entry.installed ? '✔' : '·'
+    const extra = kind === 'mcp' ? `[${entry.category}] ${entry.transport}` : ''
+    console.log(`  ${mark} ${entry.name.padEnd(26)} ${extra.padEnd(26)} ${(entry.purpose || entry.description || '').slice(0, 60)}`)
+  }
+  return 0
+}
+
 async function cmdMcp(args) {
   const sub = args._[1] || 'list'
   if (sub === 'audit') {
@@ -348,7 +370,7 @@ function help() {
 设置类操作（姿态/技能/插件）全部在面板里完成：
   启动 dshc serve 后打开 http://127.0.0.1:7788/
 
-高级/调试命令（一般不用）: status state mcp <list|audit|fix> patches <status|apply|revert|suggest|anchor> probe posture <子命令> skills <子命令> plugins <子命令> ops
+高级/调试命令（一般不用）: status state catalog <mcp|skills> [install <名>] mcp <list|audit|fix> patches <status|apply|revert|suggest|anchor> probe posture <子命令> skills <子命令> plugins <子命令> ops
 环境: DSHC_DAEMON=${DEFAULT_DAEMON} · DSH_HOME`)
 }
 
@@ -367,6 +389,7 @@ else if (cmd === 'repair') code = await cmdRepair(args)
 else if (cmd === 'uninstall') code = await cmdUninstall(args)
 else if (cmd === 'patches') code = await cmdPatches(args)
 else if (cmd === 'mcp') code = await cmdMcp(args)
+else if (cmd === 'catalog') code = await cmdCatalog(args)
 else if (cmd === 'serve') code = await cmdServe(args)
 else if (cmd === 'version') console.log('dshc v2 0.1.0')
 else { console.log(`未知命令: ${cmd}`); help(); code = 1 }

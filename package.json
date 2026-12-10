@@ -4,11 +4,14 @@
   "private": true,
   "type": "module",
   "description": "DSH Controller v2：单守护进程 + 多前端（TUI / Web / CLI），破甲与插件的统一控制面",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "serve": "node packages/daemon/src/index.mjs",
     "cli": "node packages/cli/bin/dshc.mjs",
-    "test": "node --test \"test/*.test.mjs\""
+    "test": "node --test \"test/*.test.mjs\"",
+    "catalog": "node scripts/build-catalog.mjs"
   },
   "license": "MIT"
 }

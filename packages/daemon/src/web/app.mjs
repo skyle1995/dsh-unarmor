@@ -40,7 +40,9 @@ h4{margin:16px 0 6px;color:var(--dim);font-weight:500}
   <button data-tab="capability">解甲效果</button>
   <button data-tab="posture">姿态设置</button>
   <button data-tab="mcp">MCP</button>
+  <button data-tab="mcpstore">MCP 仓库</button>
   <button data-tab="skills">技能</button>
+  <button data-tab="skillstore">技能仓库</button>
   <button data-tab="patches">补丁</button>
   <button data-tab="plugins">插件</button>
   <button data-tab="doctor">诊断</button>
@@ -91,6 +93,23 @@ h4{margin:16px 0 6px;color:var(--dim);font-weight:500}
   <div id="mcpBox">…</div>
   <h4>规范校验结果</h4>
   <pre id="mcpAuditOut">（点「规范校验」查看）</pre>
+</section>
+
+<section id="mcpstore">
+  <div class="row">
+    <select id="storeCategory"><option value="">全部分类</option></select>
+    <input id="storeFilter" placeholder="按名称/用途过滤" size="30">
+    <button class="ghost" id="storeReload">刷新</button>
+    <span class="muted" id="storeSummary"></span>
+  </div>
+  <div id="storeBox">…</div>
+</section>
+
+<section id="skillstore">
+  <div class="row"><input id="skillFilter" placeholder="按名称/说明过滤" size="30">
+    <button class="ghost" id="skillStoreReload">刷新</button>
+    <span class="muted" id="skillStoreSummary"></span></div>
+  <div id="skillStoreBox">…</div>
 </section>
 
 <section id="skills">
