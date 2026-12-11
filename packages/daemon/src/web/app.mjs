@@ -264,10 +264,14 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
       <input type="checkbox" id="sessionAll"> 全部
     </label>
     <span class="muted" id="sessionPickedCount">已选 0</span>
-    <button class="ghost" id="sessionBatchRestore">激活选中</button>
-    <button class="ghost" id="sessionBatchArchive">归档选中</button>
-    <button class="ghost danger" id="sessionBatchRemove">删除选中</button>
-    <button class="ghost" id="sessionBatchClear">取消选择</button>
+    <span class="muted">选择：</span>
+    <button class="ghost" id="sessionPickActive">勾选全部活跃的</button>
+    <button class="ghost" id="sessionPickArchived">勾选全部归档的</button>
+    <button class="ghost" id="sessionBatchClear">取消勾选</button>
+    <span class="muted">动作：</span>
+    <button class="ghost" id="sessionBatchRestore">批量激活</button>
+    <button class="ghost" id="sessionBatchArchive">批量归档</button>
+    <button class="ghost danger" id="sessionBatchRemove">批量删除</button>
   </div>
   <div id="sessionsBox">…</div>
 </section>

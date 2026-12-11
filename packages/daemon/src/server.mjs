@@ -8,6 +8,7 @@ import http from 'node:http'
 import { runOp } from '../../core/src/ops/index.mjs'
 import { buildState } from '../../core/src/state.mjs'
 import { describeProtocol, validateArgs } from '../../core/src/protocol.mjs'
+import { createHash } from 'node:crypto'
 import { PANEL_HTML } from './web/app.mjs'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -16,6 +17,9 @@ import { fileURLToPath } from 'node:url'
 const PANEL_JS = (() => {
   try { return readFileSync(fileURLToPath(new URL('./web/panel.js', import.meta.url)), 'utf8') } catch { return '/* panel.js 读取失败 */' }
 })()
+
+/** 面板构建指纹：页面加载时记下，daemon 重启后变了就让页面自动刷新，免得一直跑旧 JS。 */
+const PANEL_BUILD = createHash('sha256').update(`${PANEL_JS}\n${PANEL_HTML}`).digest('hex').slice(0, 10)
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost'])
 const MAX_BODY = 256 * 1024
@@ -79,7 +83,7 @@ export function createDshcServer({
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`)
 
-    if (url.pathname === '/healthz') return sendJson(res, 200, { ok: true, pid: process.pid, dshHome: ctx.dshHome })
+    if (url.pathname === '/healthz') return sendJson(res, 200, { ok: true, pid: process.pid, dshHome: ctx.dshHome, build: PANEL_BUILD })
 
     if (url.pathname === '/panel.js') {
       res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' })
@@ -88,7 +92,7 @@ export function createDshcServer({
 
     if (url.pathname === '/' || url.pathname === '/index.html') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
-      return res.end(PANEL_HTML)
+      return res.end(PANEL_HTML.replace('<script src="/panel.js"></script>', `<script>window.__DSHC_BUILD__='${PANEL_BUILD}'</script>\n<script src="/panel.js"></script>`))
     }
 
     if (url.pathname === '/api/schema') return sendJson(res, 200, describeProtocol())
@@ -96,7 +100,7 @@ export function createDshcServer({
     if (url.pathname === '/api/state' && req.method === 'GET') {
       try {
         const state = getState({ force: url.searchParams.get('refresh') === '1' })
-        return sendJson(res, 200, state)
+        return sendJson(res, 200, { ...state, build: PANEL_BUILD })
       } catch (error) {
         return sendJson(res, 500, { ok: false, error: String(error?.message || error) })
       }

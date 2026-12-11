@@ -484,13 +484,13 @@
       await renderSessions()
       return
     }
-    if (op === 'sess.pickGroup') {
+    if (op === 'sess.pickGroup' || op === 'sess.pickGroupActive' || op === 'sess.pickGroupArchived') {
       const key = button.dataset.key
-      const targets = visibleSessions().filter(row => groupOf(row) === key)
-      const allPicked = targets.every(row => picked.has(row.id))
-      for (const row of targets) { if (allPicked) picked.delete(row.id); else picked.add(row.id) }
-      paintSessions()
-      updatePickedCount()
+      const predicate = op === 'sess.pickGroupActive' ? (row => !row.archived)
+        : op === 'sess.pickGroupArchived' ? (row => row.archived)
+          : (() => true)
+      const label = op === 'sess.pickGroupActive' ? '活跃会话' : op === 'sess.pickGroupArchived' ? '归档会话' : '会话'
+      pickInGroup(key, predicate, label)
       return
     }
     if (op.startsWith('sess.')) {
@@ -787,9 +787,25 @@
   }
 
   /* ── 渲染 ─────────────────────────────────────────── */
+  /**
+   * 面板 JS 是 daemon 现场读盘发的：daemon 重启过、代码变了，还开着的标签页仍在跑旧 JS
+   * （勾选没反应、按钮没效果这类就是这么来的）。每次刷新时对一下构建指纹，变了就自动重载。
+   */
+  function checkBuild(state) {
+    const loaded = window.__DSHC_BUILD__
+    const served = state?.build
+    if (!loaded || !served || loaded === served) return false
+    if (window.__dshcReloading) return true
+    window.__dshcReloading = true
+    toast('面板已更新（' + served + '），正在重载…')
+    setTimeout(() => location.reload(), 300)
+    return true
+  }
+
   async function refresh() {
     let state
     try { state = await getState() } catch (error) { return toast('连不上 daemon：' + error) }
+    if (checkBuild(state)) return
 
     // 顶部只显示宿主与指纹；"安装到哪一端"只在插件相关页面出现（MCP/技能由作用域决定）
     $('hostline').textContent = 'dsh ' + ((state.hosts[0] && state.hosts[0].dshVersion) || '?')
@@ -945,6 +961,7 @@
   const groupOf = row => (row.workspace?.title ? row.workspace.title : (row.cwd || '未知目录'))
 
   async function renderSessions() {
+    try { checkBuild(await getState()) } catch { /* 连不上就下次再说 */ }
     const data = (await api('sessions.list')).result || {}
     sessionCache = data.sessions || []
     workspaceCache = data.workspaces || []
@@ -1038,7 +1055,12 @@
         const path = (lead?.workspace?.title ? lead.workspace.path : lead?.cwd) || workspace?.path || ''
         body += '<tr class="group"><td colspan="8">' + esc(key)
           + '<span class="muted"> · ' + group.length + ' 条 · ' + esc(path) + '</span>'
-          + (group.length ? ' <button class="ghost" data-op="sess.pickGroup" data-key="' + esc(key) + '">选中本组</button>' : '')
+          + (group.length
+            ? ' <button class="ghost" data-op="sess.pickGroupActive" data-key="' + esc(key) + '">勾选本组活跃</button>'
+              + (group.some(row => row.archived)
+                ? ' <button class="ghost" data-op="sess.pickGroupArchived" data-key="' + esc(key) + '">勾选本组归档</button>'
+                : '')
+            : '')
           + (workspace && group.length === 0
             ? ' <button class="ghost danger" data-op="sess.removeWorkspace" data-ws="' + esc(workspace.id) + '" data-name="' + esc(key) + '">删除工作区</button>'
               + ' <span class="muted">空工作区</span>'
@@ -1069,6 +1091,26 @@
       all.checked = every
       all.indeterminate = !every && list.some(row => picked.has(row.id))
     }
+  }
+
+  /** 勾选一批行：已经全勾上就整体取消（同一个按钮来回切）。 */
+  function pickRows(list, label) {
+    if (!list.length) return toast('这里没有' + label)
+    const all = list.every(row => picked.has(row.id))
+    for (const row of list) { if (all) picked.delete(row.id); else picked.add(row.id) }
+    paintSessions()
+    updatePickedCount()
+    toast(all ? ('已取消 ' + list.length + ' 条' + label) : ('已勾选 ' + list.length + ' 条' + label))
+  }
+
+  /** 按状态勾选当前筛选范围内的行（"勾选全部活跃的 / 勾选全部归档的"）。 */
+  function pickWhere(predicate, label) {
+    pickRows(visibleSessions().filter(predicate), label)
+  }
+
+  /** 按状态勾选某个工作区分组里的行。 */
+  function pickInGroup(key, predicate, label) {
+    pickRows(visibleSessions().filter(row => groupOf(row) === key).filter(predicate), label)
   }
 
   /** 全选 / 取消全选（当前筛选范围内） */
@@ -1428,6 +1470,8 @@
     skillRefresh: refresh,
     sessionRefresh: async () => { toast('正在刷新…'); await renderSessions(); toast('已刷新 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })) },
     sessionAll: () => toggleAll(),
+    sessionPickActive: () => pickWhere(row => !row.archived, '活跃会话'),
+    sessionPickArchived: () => pickWhere(row => row.archived, '归档会话'),
     sessionBatchRestore: () => sessionBatch('restore', '激活选中', '会挪回 dsh 的会话目录。'),
     sessionBatchArchive: () => sessionBatch('archive', '归档选中', '这些会话会被归档，dsh 里看不到，随时可激活。'),
     sessionBatchRemove: () => sessionBatch('remove', '删除选中', '会话文件会被彻底删除，无法恢复。'),

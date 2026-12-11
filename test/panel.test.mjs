@@ -280,3 +280,13 @@ test('宿主在跑时按钮仍可点：先讲风险、再让用户决定（不�
   assert.ok(PANEL_JS.includes('我已知晓，仍要执行'), '危险操作要让用户明确确认')
   assert.ok(PANEL_JS.includes('{ id, force }'), '确认后带 force 才真的动')
 })
+
+test('会话页：全局 + 每个分组都有"勾选全部活跃/归档"的选择器', () => {
+  assert.ok(PANEL_HTML.includes('id="sessionPickActive"'), '全局：勾选全部活跃的')
+  assert.ok(PANEL_HTML.includes('id="sessionPickArchived"'), '全局：勾选全部归档的')
+  assert.ok(PANEL_HTML.includes('勾选全部活跃的') && PANEL_HTML.includes('勾选全部归档的'), '按钮文案要说清是"勾选"')
+  assert.ok(PANEL_HTML.includes('批量归档') && PANEL_HTML.includes('批量激活') && PANEL_HTML.includes('批量删除'), '批量动作按钮要留着')
+  assert.ok(PANEL_JS.includes("data-op=\"sess.pickGroupActive\""), '每个分组要有"勾选本组活跃"')
+  assert.ok(PANEL_JS.includes("data-op=\"sess.pickGroupArchived\""), '每个分组要有"勾选本组归档"')
+  assert.ok(PANEL_JS.includes("op === 'sess.pickGroupActive'"), '分组勾选要有人接')
+})
