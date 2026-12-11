@@ -70,18 +70,42 @@ export function checkPlugins({ dshHome, profiles }) {
  *   optional —— 该 id 存在于某个**未启用**的可选 bundle 里（上游行为，可忽略）
  *   missing  —— 本机任何 bundle 都没有这个 id（上游版本差异，等升级）
  */
-export function classifyComposeWarnings({ warnings = [], aiScope = '', profileBundles = [] } = {}) {
-  const owners = new Map()                                   // id → [bundle 包名]
+export function classifyComposeWarnings({ warnings = [], aiScope = '', profileBundles = [], dshHome = '', profile = '' } = {}) {
+  // 每个 id 在 bundle patch 里长什么样：是"插一行插件"（有 name）还是"只关掉它"（disabled: true）
+  const blocks = new Map()                                   // id → [{ bundle, hasName }]
+  // 三个地方都可能有 bundle 的 patch：全局 aiScope、profile 自己的 node_modules（dsh-tui 这种前端包在这）
+  const patchFiles = []
   if (isDir(aiScope)) {
     for (const entry of readdirSync(aiScope)) {
-      const patchFile = path.join(aiScope, entry, 'cordis.patch.yml')
-      if (!existsSync(patchFile)) continue
-      const text = readText(patchFile)
-      for (const match of text.matchAll(/^\s*-\s*id:\s*([\w.@/-]+)\s*$/gm)) {
-        const list = owners.get(match[1]) || []
-        if (!list.includes(entry)) list.push(entry)
-        owners.set(match[1], list)
+      const file = path.join(aiScope, entry, 'cordis.patch.yml')
+      if (existsSync(file)) patchFiles.push({ bundle: entry, file })
+    }
+  }
+  if (dshHome && profile) {
+    for (const bundle of profileBundles) {
+      const file = path.join(dshHome, 'profiles', profile, 'node_modules', bundle, 'cordis.patch.yml')
+      if (existsSync(file)) patchFiles.push({ bundle: String(bundle).split('/').pop(), file })
+    }
+  }
+  {
+    for (const { bundle, file } of patchFiles) {
+      const patchFile = file
+      const entry = bundle
+      const lines = readText(patchFile).split('\n')
+      let current = null
+      const flush = () => {
+        if (!current) return
+        const list = blocks.get(current.id) || []
+        list.push({ bundle: entry, hasName: current.hasName })
+        blocks.set(current.id, list)
+        current = null
       }
+      for (const line of lines) {
+        const idMatch = /^\s*-\s*id:\s*([\w.@/-]+)\s*$/.exec(line)
+        if (idMatch) { flush(); current = { id: idMatch[1], hasName: false }; continue }
+        if (current && /^\s*name:\s*\S/.test(line)) current.hasName = true
+      }
+      flush()
     }
   }
   const enabled = new Set((profileBundles || []).map(name => String(name).split('/').pop()))
@@ -91,15 +115,21 @@ export function classifyComposeWarnings({ warnings = [], aiScope = '', profileBu
     const match = /patch: entry "([^"]+)" not found/.exec(line)
     if (!match) { rows.push({ kind: 'other', id: '', detail: line }); continue }
     const id = match[1]
-    const from = owners.get(id) || []
-    const usedByEnabled = from.some(name => enabled.has(name))
-    const kind = from.length === 0 ? 'missing' : usedByEnabled ? 'missing' : 'optional'
-    rows.push({ kind, id, bundles: from, detail: line })
+    const sources = blocks.get(id) || []
+    const inserts = sources.filter(item => item.hasName)
+    const usedByEnabled = inserts.some(item => enabled.has(item.bundle))
+    // 只被"disabled: true"引用、而本版本根本没有这个条目 → 关了也不存在，纯无害
+    const kind = sources.length === 0 ? 'missing'
+      : inserts.length === 0 ? 'harmless'
+        : usedByEnabled ? 'missing' : 'optional'
+    rows.push({ kind, id, bundles: sources.map(item => item.bundle), detail: line })
   }
+  const pick = kind => rows.filter(row => row.kind === kind).map(row => row.id || row.detail)
   return {
     rows,
-    optional: rows.filter(row => row.kind === 'optional').map(row => row.id),
-    missing: rows.filter(row => row.kind === 'missing').map(row => row.id || row.detail),
+    optional: pick('optional'),
+    harmless: pick('harmless'),
+    missing: pick('missing'),
   }
 }
 
@@ -167,15 +197,19 @@ export function doctor({ aiScope, dshHome, profile = 'dsh-tui', home = os.homedi
     warnings: smoke.warnings || [],
     aiScope: scope,
     profileBundles: profiles.find(item => item.name === profile)?.bundles || [],
+    dshHome,
+    profile,
   })
   const composeLevel = !smoke.ok ? 'error' : classified.missing.length ? 'warn' : 'ok'
   const composeDetail = !smoke.ok
     ? `dump-config 失败：${smoke.stderr || smoke.error}`
     : classified.missing.length
       ? `真缺包 ${classified.missing.length} 个：${classified.missing.slice(0, 3).join(', ')}（上游版本差异，等任一侧发版）`
-      : classified.optional.length
-        ? `仅 ${classified.optional.length} 条指向未启用的可选 bundle：${classified.optional.slice(0, 3).join(', ')}（可忽略）`
-        : '无告警'
+      : classified.harmless.length
+        ? `${classified.harmless.length} 条是上游 bundle 关掉本版本没有的条目（${classified.harmless.slice(0, 3).join(', ')}），无实际影响`
+        : classified.optional.length
+          ? `仅 ${classified.optional.length} 条指向未启用的可选 bundle：${classified.optional.slice(0, 3).join(', ')}（可忽略）`
+          : '无告警'
   push('host.compose', '宿主配置组装', composeLevel, composeDetail,
     classified.missing.length ? 'dsh-tui 与 dsh 版本差异，升级任一侧后消失' : '')
 

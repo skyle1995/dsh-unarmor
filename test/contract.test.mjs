@@ -147,3 +147,27 @@ test('契约检查看值，不只看键在不在', () => {
   assert.equal(result.level, 'partial', '值不符不该算 full')
   assert.match(result.reason, /值不符：期望 false，实际 true/)
 })
+
+test('组装告警分级：只"关掉"本版本没有的条目 = 无害，不算缺包', () => {
+  const dshHome = path.join(tmp(), '.dsh')
+  const profile = 'dsh-tui'
+  const bundleDir = path.join(dshHome, 'profiles', profile, 'node_modules', '@x/tui')
+  mkdirSync(bundleDir, { recursive: true })
+  // bundle 里只有"关掉"、没有 name；另一个是真插入
+  writeFileSync(path.join(bundleDir, 'cordis.patch.yml'), [
+    '- id: tool-gone',
+    '  disabled: true',
+    '- id: tool-real',
+    "  name: '@x/tool-real'",
+    '',
+  ].join('\n'))
+  const result = classifyComposeWarnings({
+    warnings: ['dsh: [@x/tui] patch: entry "tool-gone" not found', 'dsh: [@x/tui] patch: entry "tool-real" not found'],
+    aiScope: '',
+    profileBundles: ['@x/tui'],
+    dshHome,
+    profile,
+  })
+  assert.deepEqual(result.harmless, ['tool-gone'], '只有 disabled 的算无害')
+  assert.deepEqual(result.missing, ['tool-real'], '真想插但插不进去的才算缺包')
+})
