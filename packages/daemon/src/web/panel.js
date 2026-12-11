@@ -1216,8 +1216,8 @@
   async function loadLiveConfig() {
     const data = (await api('engine.livecheckConfig')).result || {}
     if (data.profile) $('liveProfile').value = data.profile
-    $('liveCfg').textContent = '当前：' + (data.profile || 'headless') + ' · ' + (data.envName || 'DEEPSEEK_API_KEY')
-      + (data.hasKey ? ' · 已存 key' : ' · 未存 key')
+    $('liveCfg').textContent = '当前：' + (data.profile || 'headless') + ' · 账号路由（登录即可，不用 key）'
+      + (data.hasKey ? ' · 已存 key（账号没登录时备用）' : '')
   }
 
   async function saveLiveConfig(clear = false) {

@@ -340,7 +340,7 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
   <div id="selftestOut"></div>
   <div class="drill">
     <h4>演练：真发一句话，看解甲是否生效</h4>
-    <p class="hint">配置对了 ≠ 模型真的不推诿。两条路：<b>自动跑</b>（自己发、自己判）或把 dsh 的回复<b>贴进来判</b>。</p>
+    <p class="hint">配置对了 ≠ 模型真的不推诿。两条路：<b>自动跑</b>（自己发、自己判）或把 dsh 的回复<b>贴进来判</b>。自动跑用的是你已经登录的 DeepSeek 账号，<b>不需要 API Key</b>；只有账号没登录时才要填。</p>
     <div id="liveProbes"></div>
     <div class="drill-run">
       <textarea id="liveReply" rows="6" placeholder="① 手动判：把 dsh 的回复整段贴在这里，然后点「判定这条回复」&#10;&#10;② 也可以直接点「自动跑一轮」，让它自己按上面的探针问一遍"></textarea>
@@ -353,7 +353,7 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
       <div class="drill-cfg">
         <span class="muted">自动模式用</span>
         <select id="liveProfile"><option value="headless">headless（一次性，推荐）</option></select>
-        <input id="liveKey" type="password" placeholder="模型 API Key（只存本机，不回显）" size="36">
+        <input id="liveKey" type="password" placeholder="可选：API Key（账号没登录时才用）" size="36">
         <button class="ghost" id="liveSave">保存</button>
         <button class="ghost" id="liveClear">清除 Key</button>
         <span class="muted" id="liveCfg"></span>

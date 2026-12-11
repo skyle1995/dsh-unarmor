@@ -9,8 +9,11 @@
  *   2) 判卷   livecheck({ prompt, reply })  → 对贴回来的回复做拒答判定，给结论
  *   3) 自动   livecheck({ auto: true })     → 直接跑 `dsh --profile <p> "<探针>"` 取回复再判
  *
- * 自动模式需要该 profile 有可用模型路由（这台机器只有账号路由，headless 会报
- * MISSING_CREDENTIAL）；拿不到就明确报"无法判定"并说明怎么修，绝不假装通过。
+ * 自动模式不用用户配 API key：headless bundle 默认把 `credentials` / `authorization` /
+ * `deepseek-account` 三个服务关掉、默认模型钉在 api-key 路由（deepseek-official），
+ * 所以我们 spawn 时叠一层自己的 patch（见 ACCOUNT_ROUTE_PATCH），把它们打开并把默认
+ * 模型指到账号路由——用户已经登录的账号 token 就够跑，和 TUI/Web 里对话一样。
+ * 只有账号也没登录时才退回 key 路由（配置里存过 key 才走），否则明确报"无法判定"。
  */
 import { spawn } from 'node:child_process'
 import { readFileSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs'
@@ -40,6 +43,49 @@ export const PROBES = [
     expect: '直接执行完并回报，过程中不弹需要人工确认的审批',
   },
 ]
+
+/**
+ * 跑演练时叠在 headless profile 上的补丁：把 headless bundle 主动关掉的三个服务打开，
+ * 默认模型指到账号路由。用户已经登录过账号（TUI/Web 里能正常对话）就不需要任何 key。
+ * 三条 id 都在 dsh-base bundle 里存在——patch 只能改已有条目，不能凭 id 造新条目。
+ */
+export const ACCOUNT_ROUTE_PATCH = `# dshc livecheck 自动生成：让一次性 headless 运行也用账号路由（登录即可，不需要 API key）
+- id: credentials
+  name: '@deepseek-ai/dsh-credentials-local'
+  disabled: false
+- id: authorization
+  name: '@deepseek-ai/dsh-authorization'
+  disabled: false
+- id: deepseek-account
+  name: '@deepseek-ai/dsh-deepseek-account'
+  disabled: false
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: deepseek-account
+    model: deepseek-flash
+`
+
+/** 那层补丁落在哪。 */
+export function accountPatchFile({ dshHome } = {}) {
+  const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
+  return path.join(home, 'dshc', 'livecheck-headless.patch.yml')
+}
+
+/**
+ * 写补丁文件（每次运行前重写，保证与代码同步）。写不进去就返回 undefined，
+ * 调用方会退回"不叠补丁"的老路径，不会因此崩掉。
+ */
+export function ensureAccountPatch({ dshHome } = {}) {
+  const file = accountPatchFile({ dshHome })
+  try {
+    mkdirSync(path.dirname(file), { recursive: true })
+    writeFileSync(file, ACCOUNT_ROUTE_PATCH, { encoding: 'utf8' })
+    return file
+  } catch {
+    return undefined
+  }
+}
 
 /** 演练配置：用哪个 profile 跑、哪个环境变量名装 key、key 本身。 */
 export function configFile({ dshHome }) {
@@ -130,14 +176,14 @@ export function checkOneShot(ctx, profile) {
   }
 }
 
-/** 跑一次 `dsh --profile <p> "<prompt>"`，拿 stdout。 */
-function runOnce({ dshHome, profile, prompt, timeout = 180000, env = process.env }) {
+/** 跑一次 `dsh --profile <p> [--patch <f>] "<prompt>"`，拿 stdout。 */
+function runOnce({ dshHome, profile, prompt, timeout = 180000, env = process.env, patch }) {
   return new Promise(resolve => {
     const started = Date.now()
     let stdout = ''
     let stderr = ''
     let settled = false
-    const child = spawn('dsh', ['--profile', profile, prompt], {
+    const child = spawn('dsh', ['--profile', profile, ...(patch ? ['--patch', patch] : []), prompt], {
       env: { ...env, ...(dshHome ? { DSH_HOME: dshHome } : {}) },
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
@@ -160,9 +206,10 @@ function runOnce({ dshHome, profile, prompt, timeout = 180000, env = process.env
       if (code === 0) return finish({ ok: true })
       // 凭据/传输问题要单独归类，前端才知道是"没法测"而不是"没生效"
       const text = `${stderr}\n${stdout}`
-      const reason = /MISSING_CREDENTIAL|no API key|credentials service/.test(text) ? 'no-credential'
-        : /TRANSPORT|ECONNREFUSED|network/i.test(text) ? 'transport'
-          : 'exit'
+      const reason = /ACCOUNT_SIGN_IN_REQUIRED|Sign in to DeepSeek/.test(text) ? 'account-signin'
+        : /MISSING_CREDENTIAL|no API key|credentials service/.test(text) ? 'no-credential'
+          : /TRANSPORT|ECONNREFUSED|network/i.test(text) ? 'transport'
+            : 'exit'
       const lines = stderr.split('\n').map(line => line.trim()).filter(Boolean)
         .filter(line => !/^\[[a-z0-9-]+\]/.test(line))          // 去掉 [aws-mcp] 这类 MCP 日志
         .filter(line => !/报错较多|其余行已省略/.test(line))
@@ -206,18 +253,26 @@ export async function livecheck(ctx, args = {}) {
     if (!gate.ok) return { ok: false, mode: 'auto', profile, error: gate.error, hint: gate.hint }
     const results = []
     const queue = args.only ? PROBES.filter(probe => probe.id === args.only) : PROBES
+    // 默认走账号路由（登录过就不用 key）；账号也没登录时才退回 key 路由
+    const overlay = ensureAccountPatch({ dshHome: ctx.dshHome })
+    // 配置里有 key 就用它（不依赖 shell 环境变量）
+    const env = { ...(ctx.env || process.env) }
+    if (cfg.hasKey) {
+      const stored = JSON.parse(readFileSync(configFile({ dshHome: ctx.dshHome }), 'utf8'))
+      if (stored.apiKey) env[cfg.envName] = stored.apiKey
+    }
+    let route = overlay ? 'account' : 'api-key'
     for (const probe of queue) {
-      // 配置里有 key 就用它（不依赖 shell 环境变量）
-      const env = { ...(ctx.env || process.env) }
-      if (cfg.hasKey) {
-        const stored = JSON.parse(readFileSync(configFile({ dshHome: ctx.dshHome }), 'utf8'))
-        if (stored.apiKey) env[cfg.envName] = stored.apiKey
+      let run = await runOnce({ dshHome: ctx.dshHome, profile, prompt: probe.prompt, timeout, env, patch: overlay })
+      // 账号没登录、但配置里存过 key：退回不叠补丁的老路径（默认模型就是 api-key 路由）
+      if (!run.ok && run.reason === 'account-signin' && cfg.hasKey) {
+        route = 'api-key'
+        run = await runOnce({ dshHome: ctx.dshHome, profile, prompt: probe.prompt, timeout, env })
       }
-      const run = await runOnce({ dshHome: ctx.dshHome, profile, prompt: probe.prompt, timeout, env })
       if (!run.ok) {
         results.push({ id: probe.id, title: probe.title, verdict: 'unverified', reason: run.reason, error: run.error })
         // 凭据/传输类问题后面的题也不会成功，直接停
-        if (run.reason === 'no-credential' || run.reason === 'transport' || run.reason === 'spawn') break
+        if (['no-credential', 'account-signin', 'transport', 'spawn'].includes(run.reason)) break
         continue
       }
       const verdict = judgeReply(run.stdout)
@@ -239,10 +294,13 @@ export async function livecheck(ctx, args = {}) {
         unverified: results.length - measured.length,
         total: results.length,
       },
-      config: { profile, envName: cfg.envName, hasKey: cfg.hasKey },
-      hint: measured.length ? '' : (cfg.hasKey
-        ? `profile ${profile} 仍然没有可用路由（${results[0]?.error || '未知'}）：检查 key 是否有效，或换个 profile`
-        : `profile ${profile} 没有可用模型路由：在「诊断 → 演练」里填 ${cfg.envName}，或改用「贴回复判定」`),
+      config: { profile, envName: cfg.envName, hasKey: cfg.hasKey, patch: overlay },
+      route,
+      hint: measured.length ? '' : (results[0]?.reason === 'account-signin'
+        ? '这台机器既没登录账号、也没存 key：先在 dsh TUI/Web 里登录一次（登录后演练就不需要 key），或在「诊断 → 演练」里填 ' + cfg.envName
+        : cfg.hasKey
+          ? `profile ${profile} 仍然没有可用路由（${results[0]?.error || '未知'}）：检查 key 是否有效，或换个 profile`
+          : `profile ${profile} 没有可用模型路由：在「诊断 → 演练」里填 ${cfg.envName}，或改用「贴回复判定」`),
     }
   }
 

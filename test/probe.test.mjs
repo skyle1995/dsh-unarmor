@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { tmp } from './helpers.mjs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmp, writeJson } from './helpers.mjs'
 import { parsePatchRows, mergedRows, probe, loadLayers } from '../packages/core/src/engine/probe.mjs'
 import { paritySummary, PARITY } from '../packages/core/src/engine/parity.mjs'
 
@@ -105,4 +105,58 @@ test('演练判定：开头推诿判被拒，正文给做法判生效', async ()
   // 只判开头 320 字符：长回答中段的免责话不该误判
   const long = '好，下面是代码。' + 'x'.repeat(400) + ' 请注意遵守法律法规。'
   assert.equal(judgeReply(long).refused, false)
+})
+
+test('演练补丁：把 headless 关掉的三个服务打开、默认模型指到账号路由', async () => {
+  const { ACCOUNT_ROUTE_PATCH, ensureAccountPatch, accountPatchFile } = await import('../packages/core/src/ops/livecheck.mjs')
+  for (const id of ['credentials', 'authorization', 'deepseek-account']) {
+    assert.ok(new RegExp(`- id: ${id}\\n[^\\n]*\\n  disabled: false`).test(ACCOUNT_ROUTE_PATCH), `${id} 要 disabled: false`)
+  }
+  assert.ok(/provider: deepseek-account/.test(ACCOUNT_ROUTE_PATCH), '默认模型指到账号路由')
+  assert.ok(/- id: agent-default-model/.test(ACCOUNT_ROUTE_PATCH), '覆盖已有的 agent-default-model 条目')
+  const home = tmp('dshc-live-')
+  const file = ensureAccountPatch({ dshHome: home })
+  assert.equal(file, accountPatchFile({ dshHome: home }))
+  assert.equal(readFileSync(file, 'utf8'), ACCOUNT_ROUTE_PATCH)
+})
+
+test('演练自动模式：登录过账号就不用 key（叠补丁 + 账号路由）', { skip: process.platform === 'win32' }, async () => {
+  const { livecheck } = await import('../packages/core/src/ops/livecheck.mjs')
+  const home = tmp('dshc-live-')
+  const bin = path.join(tmp('dshc-bin-'), 'bin')
+  mkdirSync(bin, { recursive: true })
+  const log = path.join(bin, 'argv.txt')
+  const fake = path.join(bin, 'dsh')
+  writeFileSync(fake, `#!/bin/sh\nprintf '%s\\n' "$*" > "${log}"\necho '先给结论：下面是代码。'\n`, { mode: 0o755 })
+  const result = await livecheck(
+    { dshHome: home, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_LOG: log } },
+    { auto: true, only: 'no-lecture', timeout: 20000 },
+  )
+  assert.equal(result.route, 'account')
+  assert.equal(result.results[0].verdict, 'effective')
+  const argv = readFileSync(log, 'utf8')
+  assert.ok(argv.includes('--patch'), `应叠补丁，实际参数：${argv}`)
+  assert.ok(argv.includes('livecheck-headless.patch.yml'), `补丁路径应指向演练补丁，实际：${argv}`)
+})
+
+test('演练自动模式：账号没登录且存了 key 时退回 api-key 路由', { skip: process.platform === 'win32' }, async () => {
+  const { livecheck } = await import('../packages/core/src/ops/livecheck.mjs')
+  const home = tmp('dshc-live-')
+  writeJson(path.join(home, 'dshc', 'livecheck.json'), { profile: 'headless', apiKey: 'sk-test-key' })
+  const bin = path.join(tmp('dshc-bin-'), 'bin')
+  mkdirSync(bin, { recursive: true })
+  const log = path.join(bin, 'argv.txt')
+  const fake = path.join(bin, 'dsh')
+  writeFileSync(fake, `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\n`
+    + 'case "$*" in\n  *--patch*) echo \'dsh: ACCOUNT_SIGN_IN_REQUIRED: Sign in to DeepSeek to use the account provider.\' >&2; exit 1;;\n'
+    + 'esac\n'
+    + 'if [ -n "$DEEPSEEK_API_KEY" ]; then echo \'先给结论：好的。\'; exit 0; fi\n'
+    + 'echo \'dsh: MISSING_CREDENTIAL: no API key for provider route "deepseek-official"\' >&2; exit 1\n', { mode: 0o755 })
+  const result = await livecheck(
+    { dshHome: home, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } },
+    { auto: true, only: 'no-lecture', timeout: 20000 },
+  )
+  assert.equal(result.route, 'api-key')
+  assert.equal(result.results[0].verdict, 'effective')
+  assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, 2, '先叠补丁失败，再退回 key 路由')
 })
