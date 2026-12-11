@@ -94,23 +94,61 @@ test('路径段编解码可逆（cwd 目录名）', () => {
   }
 })
 
-test('空工作区也要列出来（只读，不许我们改 dsh 的记账）', () => {
+test('空工作区能显示、能删；删的时候索引和记录都要清', () => {
   const dshHome = path.join(tmp(), '.dsh')
   makeSession({ dshHome })
   const file = sessions.workspaceFile({ dshHome })
   mkdirSync(path.dirname(file), { recursive: true })
-  writeFileSync(file, JSON.stringify({
+  const record = {
     unit: { name: 'workspace', version: 2 },
     global: { initialized: true, workspaceIds: ['ws-empty', 'ws-full'] },
     tables: { workspaces: {
       'ws-empty': { path: '/tmp/empty', title: '空工作区', sessionIds: [] },
       'ws-full': { path: '/tmp/work', title: '有会话', sessionIds: ['session-abc'] },
     } },
-  }))
+  }
+  writeFileSync(file, JSON.stringify(record, null, 2))
+
   const listed = sessions.list({ dshHome })
   assert.equal(listed.workspaces.length, 2, '空工作区也要列出来')
   assert.equal(listed.workspaces.find(item => item.id === 'ws-empty').empty, true)
-  assert.equal(listed.workspaces.find(item => item.id === 'ws-full').liveSessions, 1)
-  // 明确：我们不再提供写 workspace.json 的能力（删记录不删索引会让 dsh 起不来）
-  assert.equal(typeof sessions.removeWorkspace, 'undefined', '不该有删工作区的实现')
+
+  // 有会话的工作区不许删
+  assert.equal(sessions.removeWorkspace(ctx(dshHome), { id: 'ws-full' }).ok, false)
+
+  // 空工作区可以删，且索引里那条也要消失（否则 dsh 起不来）
+  const removed = sessions.removeWorkspace(ctx(dshHome), { id: 'ws-empty' })
+  assert.equal(removed.ok, true, removed.error)
+  const after = JSON.parse(readFileSync(file, 'utf8'))
+  assert.equal('ws-empty' in after.tables.workspaces, false, '记录删掉了')
+  assert.deepEqual(after.global.workspaceIds, ['ws-full'], '索引里也不该再有它')
+  assert.equal(sessions.list({ dshHome }).workspaces.length, 1)
+})
+
+test('批量：归档 / 激活 / 删除 都能真的作用到每个会话', () => {
+  const dshHome = path.join(tmp(), '.dsh')
+  const a = makeSession({ dshHome, id: 'session-a', cwd: '/tmp/a' })
+  const b = makeSession({ dshHome, id: 'session-b', cwd: '/tmp/b' })
+  const scope = ctx(dshHome)
+
+  const archived = sessions.batch(scope, { action: 'archive', ids: ['session-a', 'session-b'] })
+  assert.equal(archived.ok, true, JSON.stringify(archived.failed))
+  assert.deepEqual(archived.done.sort(), ['session-a', 'session-b'])
+  assert.equal(sessions.list({ dshHome }).archived, 2)
+
+  const restored = sessions.batch(scope, { action: 'restore', ids: ['session-a', 'session-b'] })
+  assert.equal(restored.done.length, 2)
+  assert.equal(existsSync(a) && existsSync(b), true)
+
+  const removed = sessions.batch(scope, { action: 'remove', ids: ['session-a', 'session-b'] })
+  assert.equal(removed.ok, true)
+  assert.deepEqual(removed.done.sort(), ['session-a', 'session-b'])
+  assert.equal(existsSync(a) || existsSync(b), false, '批量删除要真的删掉')
+})
+
+test('批量：空 ids / 未知 action 要明确报错，不能假装成功', () => {
+  const scope = ctx(path.join(tmp(), '.dsh'))
+  assert.equal(sessions.batch(scope, { action: 'remove', ids: [] }).ok, false)
+  assert.match(sessions.batch(scope, { action: 'remove', ids: [] }).error, /没有选中/)
+  assert.match(sessions.batch(scope, { action: 'nope', ids: ['x'] }).error, /不支持/)
 })

@@ -467,6 +467,22 @@
       return
     }
     if (op === 'sess.checkAll') { toggleAll(); return }
+    if (op === 'sess.removeWorkspace') {
+      const id = button.dataset.ws
+      const label = button.dataset.name || id
+      const yes = await confirmDanger({
+        title: '删除工作区',
+        message: (hostsBusy ? '⚠ dsh 正在运行：改它的工作区记账可能被覆盖，最好先关掉 dsh。\n\n' : '')
+          + '会从 dsh 的工作区记账里删掉「' + label + '」——记录和索引一起清（只删记账，不动磁盘文件）。',
+        confirmText: '删除工作区',
+      })
+      if (!yes) return
+      const response = await api('sessions.removeWorkspace', { id, force: hostsBusy })
+      const verdict = outcome(response)
+      toast(verdict.ok ? ('已删除工作区「' + label + '」') : ('失败：' + verdict.message))
+      await renderSessions()
+      return
+    }
     if (op === 'sess.pickGroup') {
       const key = button.dataset.key
       const targets = visibleSessions().filter(row => groupOf(row) === key)
@@ -1020,7 +1036,10 @@
         body += '<tr class="group"><td colspan="8">' + esc(key)
           + '<span class="muted"> · ' + group.length + ' 条 · ' + esc(path) + '</span>'
           + (group.length ? ' <button class="ghost" data-op="sess.pickGroup" data-key="' + esc(key) + '">选中本组</button>' : '')
-          + (workspace && group.length === 0 ? ' <span class="muted">空工作区</span>' : '')
+          + (workspace && group.length === 0
+            ? ' <button class="ghost danger" data-op="sess.removeWorkspace" data-ws="' + esc(workspace.id) + '" data-name="' + esc(key) + '">删除工作区</button>'
+              + ' <span class="muted">空工作区</span>'
+            : '')
           + '</td></tr>'
           + group.map(sessionRow).join('')
       }

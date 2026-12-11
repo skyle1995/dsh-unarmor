@@ -199,6 +199,66 @@ function guardHosts(env, force = false) {
   }
 }
 
+/**
+ * 删除一个**空**工作区。
+ *
+ * 关键：workspace.json 里有两份数据必须同时改 ——
+ *   tables.workspaces（记录） 和 global.workspaceIds（索引）。
+ * 只删记录不删索引 → 留下悬空 id，dsh 加载时就崩（这个坑踩过）。
+ * 所以这里改完会自检：索引与记录仍一一对应，否则回滚备份。
+ *
+ * @param {{ dshHome?: string, env?: object }} ctx
+ * @param {{ id: string, force?: boolean }} args
+ */
+export function removeWorkspace({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
+  const gate = guardHosts(env, force)
+  if (!gate.ok) return { ok: false, error: gate.error }
+  const file = workspaceFile({ dshHome })
+  let data
+  try { data = JSON.parse(readFileSync(file, 'utf8')) } catch { return { ok: false, error: '读不到 workspace.json' } }
+  const table = data?.tables?.workspaces || {}
+  const record = table[id]
+  if (!record) return { ok: false, error: '没有这个工作区' }
+
+  // 只认磁盘上真的还活着的会话：记账里常留着早已删掉的 id
+  const liveIds = new Set(list({ dshHome }).sessions.map(row => normalizeId(row.id)))
+  const live = (record.sessionIds || []).filter(Boolean).filter(sid => liveIds.has(normalizeId(sid)))
+  if (live.length) return { ok: false, error: `这个工作区里还有 ${live.length} 条会话，先把它们移走或删掉再来删工作区` }
+
+  const backup = `${file}.bak-${Date.now()}`
+  const original = readFileSync(file, 'utf8')
+  try { writeFileSync(backup, original) } catch { /* 备份失败也继续，下面有自检 */ }
+
+  delete table[id]
+  data.tables = { ...(data.tables || {}), workspaces: table }
+  if (data.global && Array.isArray(data.global.workspaceIds)) {
+    data.global.workspaceIds = data.global.workspaceIds.filter(item => item !== id)   // ← 索引也要删
+  }
+  const next = `${JSON.stringify(data, null, 2)}\n`
+  try { writeFileSync(file, next, 'utf8') } catch (error) {
+    try { writeFileSync(file, original, 'utf8') } catch { /* 尽力回滚 */ }
+    return { ok: false, error: `写回 workspace.json 失败：${error?.message || error}` }
+  }
+
+  // 自检：索引与记录必须一一对应，否则回滚
+  const check = (() => {
+    try {
+      const after = JSON.parse(readFileSync(file, 'utf8'))
+      const ids = Object.keys(after?.tables?.workspaces || {})
+      const index = after?.global?.workspaceIds
+      if (!Array.isArray(index)) return { ok: true }
+      const dangling = index.filter(item => !ids.includes(item))
+      const unlisted = ids.filter(item => !index.includes(item))
+      return { ok: dangling.length === 0 && unlisted.length === 0, dangling, unlisted }
+    } catch { return { ok: false } }
+  })()
+  if (!check.ok) {
+    try { writeFileSync(file, original, 'utf8') } catch { /* 尽力 */ }
+    return { ok: false, error: `改完后自检不一致（悬空 ${check.dangling?.join(',') || '?'}），已回滚`, backup }
+  }
+  return { ok: true, id, removed: String(record.title || ''), backup }
+}
+
 /** 扫描所有会话（含归档区），返回扁平列表。 */
 export function list({ dshHome } = {}) {
   const meta = readMeta({ dshHome })
@@ -342,6 +402,26 @@ export function remove({ dshHome, env = process.env } = {}, { id, force = false 
   const meta = readMeta({ dshHome })
   if (meta[row.id]) { delete meta[row.id]; writeMeta({ dshHome }, meta) }
   return { ok: true, id: row.id, removed: row.dir, warn: 'dsh 的 workspace 记账里可能留一条空记录（宿主侧才清得掉）' }
+}
+
+/**
+ * 批量：激活 / 归档 / 删除。
+ * @param {{ dshHome?: string, env?: object }} ctx
+ * @param {{ action: 'archive'|'restore'|'remove', ids: string[], force?: boolean }} args
+ */
+export function batch(ctx, { action, ids, force = false } = {}) {
+  const wanted = Array.isArray(ids) ? ids.map(String).filter(Boolean) : []
+  if (!wanted.length) return { ok: false, action, done: [], failed: [], error: '没有选中任何会话' }
+  const runner = action === 'archive' ? archive : action === 'restore' ? restore : action === 'remove' ? remove : null
+  if (!runner) return { ok: false, action, done: [], failed: [], error: `不支持的批量操作：${action}` }
+  const done = []
+  const failed = []
+  for (const id of wanted) {
+    const result = runner({ dshHome: ctx.dshHome, env: ctx.env }, { id, force })
+    if (result.ok) done.push(id)
+    else failed.push({ id, error: result.error })
+  }
+  return { ok: failed.length === 0, action, done, failed }
 }
 
 /** 导出成 Markdown（贴给别人看/存档）。 */
