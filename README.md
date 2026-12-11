@@ -30,14 +30,15 @@ test/             155 个用例（node --test）
 
 ## 在线商店（MCP / 技能 / 插件）
 
-商店只有**一个数据源**：商店仓 [`dshc-store`](https://github.com/skyle1995/dshc-store)（私有）。
+商店只有**一个数据源**，而且固定：[`dshc-store`](https://github.com/skyle1995/dshc-store)（私有）。
+目录（`catalog/*.json`）与插件安装规格都按这个仓写死，所以不提供改源入口——换源只会让半套东西失效；
+要换就改代码里的 `DEFAULT_STORE_REPO` / `STORE_GH_SPEC`，测试或离线用 `DSHC_STORE_LOCAL` 指本地克隆目录。
 `catalog/*.json`（目录）+ `skills/<名>/`（技能内容）+ `plugins/<名>/`（插件包）都在它里面。
 本仓库只管代码，`catalog/` 下是生成出来的**离线兜底副本**。
 
 ```bash
 dshc catalog source                          # 看当前商店仓与生效目录
 dshc catalog update                          # git 拉取商店仓并把 catalog/*.json 导入缓存
-dshc catalog source --repo <git 地址>          # 换商店仓
 dshc catalog mcp | skills | plugins           # 浏览目录
 dshc catalog mcp install memory               # 一键安装
 ```
