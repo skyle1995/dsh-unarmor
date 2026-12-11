@@ -156,7 +156,13 @@ export function messagesOf(events = []) {
       if (source && source !== 'user') continue                  // 跳过 system-reminder 之类的注入
       const text = (event.data?.content || []).map(part => part?.text || '').join('').trim()
       if (text) out.push({ role: 'user', text, time: event.time || 0 })
+    } else if (event.type === 'assistant/message') {
+      // 新版会话正文：data.message.content[]（text / reasoning 混排，只取 text）
+      const parts = event.data?.message?.content || []
+      const text = parts.filter(part => part?.type === 'text').map(part => part.text || '').join('').trim()
+      if (text) out.push({ role: 'assistant', text, time: event.time || 0 })
     } else if (event.type === 'assistant/attempt') {
+      // 旧版流式事件：data.stream[] 里的 text / delta.text
       const chunks = event.data?.stream || []
       const text = chunks.map(chunk => chunk?.chunk?.text || chunk?.chunk?.delta?.text || '').join('').trim()
       if (text) out.push({ role: 'assistant', text, time: event.time || 0 })

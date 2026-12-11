@@ -351,14 +351,26 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
         <span class="drill-status" id="liveOut">空闲</span>
         <button class="ghost" id="liveStop" style="display:none">停止等待</button>
         <button class="ghost" id="liveCopy">再复制一次口令</button>
+        <button class="ghost danger" id="liveClearBook">撤探针册（还原 AGENTS.md）</button>
       </div>
-      <textarea id="liveCmd" rows="2" readonly placeholder="布口令后，要发进会话的那句话会出现在这里（已自动复制）"></textarea>
+      <textarea id="liveCmd" rows="2" readonly placeholder="布口令后这里给出探针号（如 P-1a2b3c，已自动复制）：把探针号单独发进会话即可"></textarea>
       <textarea id="liveReply" rows="5" placeholder="也可以手动：把 dsh 的回复整段贴在这里，点「判定这条回复」"></textarea>
       <div class="drill-actions">
         <button class="ghost" id="liveJudge">判定这条回复</button>
       </div>
     </div>
     <div id="liveResults"></div>
+    <h4 style="margin-top:18px">匿名探针：每条新会话都自动带</h3>
+    <p class="hint">布一道注入信号到 <code>$DSH_HOME/AGENTS.md</code>：新会话的回复末尾会带
+      <code>CHK-&lt;种子解码结果&gt;</code>。命中说明<b>注入通道活着</b>（解甲的前提）；
+      它不等于拒答姿态被拆——那还得在同一会话里发上面的探针。通道死了，破甲一定无效。</p>
+    <div class="drill-actions">
+      <input id="canarySeed" type="text" size="30" placeholder="种子（留空=随机生成）">
+      <button class="act" id="canaryArm">布匿名探针</button>
+      <button class="ghost" id="canaryPoll">收结果</button>
+      <button class="ghost danger" id="canaryClear">撤销（还原 AGENTS.md）</button>
+      <span class="drill-status" id="canaryOut">未布</span>
+    </div>
   </div>
   <div id="doctorOut"></div>
 </section>

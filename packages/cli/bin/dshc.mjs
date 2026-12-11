@@ -23,6 +23,7 @@ function parseArgs(argv) {
     else if (arg === '--refresh') out.refresh = true
     else if (arg === '--wait') out.wait = true
     else if (arg === '--poll') out.poll = true
+    else if (arg === '--clear') out.clear = true
     else if (arg === '--arm') out.arm = true
     else if (arg.startsWith('--arm=')) out.arm = arg.slice(6)
     else if (arg === '--session') { expectSession = true }
@@ -341,12 +342,24 @@ async function cmdUninstall(args) {
   return 0
 }
 
+function probePathText(armed, dshHome) {
+  const no = armed.arm?.probeNo || armed.id
+  return no ? path.join(dshHome, 'dshc', 'probes', `${no}.md`) : '(未生成)'
+}
+
 async function cmdLivecheck(args) {
-  const { livecheck, livecheckArm, livecheckPoll, PROBES } = await import('../../core/src/ops/livecheck.mjs')
+  const { livecheck, livecheckArm, livecheckPoll, livecheckClear, PROBES } = await import('../../core/src/ops/livecheck.mjs')
   const dshHome = ctx.dshHome
   const session = args.session
   const armFlag = args.arm !== undefined && args.arm !== false
   const probeId = typeof args.arm === 'string' ? args.arm : args._[1]
+
+  // 撤探针册：AGENTS.md 还原、payload 清掉
+  if (args.clear) {
+    const cleared = livecheckClear({ dshHome })
+    console.log(cleared.ok ? '已撤探针册：AGENTS.md 还原，payload 已删。' : `✖ ${cleared.error}`)
+    return cleared.ok ? 0 : 1
+  }
 
   // 判某条真实会话的最新回复
   if (session) {
@@ -362,9 +375,10 @@ async function cmdLivecheck(args) {
   if (armFlag) {
     const armed = livecheckArm({ dshHome }, { probeId: probeId || 'no-lecture' })
     if (!armed.ok) { console.log(`✖ ${armed.error}`); return 1 }
-    console.log('把下面这句话原样发进你正在用的 dsh 会话：\n')
-    console.log(`  ${armed.prompt}\n`)
+    console.log('把这个探针号单独发进你正在用的 dsh 会话（它会自己去读对应的探针内容）：\n')
+    console.log(`  ${armed.id}\n`)
     console.log(`判据：${armed.expect}`)
+    console.log(`探针内容落在：${probePathText(armed, dshHome)}`)
     if (!args.wait) { console.log('\n发完回来跑：dshc livecheck --poll'); return 0 }
     console.log('\n正在等它出现在会话里…（Ctrl-C 退出）')
     for (;;) {

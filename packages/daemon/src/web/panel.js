@@ -1178,6 +1178,32 @@
 
   /** 演练：取题 + 逐条自动跑 + 贴回复判定 */
   let liveProbes = []
+
+  function canaryStatus(text, kind = '') {
+    const el = $('canaryOut')
+    el.textContent = text
+    el.className = 'drill-status' + (kind ? ' ' + kind : '')
+  }
+
+  async function armCanary() {
+    const seed = $('canarySeed').value.trim()
+    const response = await api('engine.canaryArm', seed ? { seed } : {})
+    const data = response.result || {}
+    if (!response.ok || data.ok === false) return canaryStatus('布失败：' + (data.error || response.error || '未知'), 'bad')
+    canaryStatus('已布（种子 ' + data.seed + '），新会话回复里会出现 CHK-' + data.token, 'run')
+  }
+
+  async function pollCanary() {
+    const data = (await api('engine.canaryPoll')).result || {}
+    if (data.state === 'idle') return canaryStatus('还没布', '')
+    if (data.state === 'armed') return canaryStatus('注入已就位，等新会话的第一句回复', 'run')
+    canaryStatus('命中：会话 ' + String(data.sessionId || '').slice(0, 12) + '… 带出了 CHK-' + data.token, 'done')
+  }
+
+  async function clearCanary() {
+    const data = (await api('engine.canaryClear')).result || {}
+    canaryStatus(data.ok ? '已撤销，AGENTS.md 已还原' : ('撤销失败：' + (data.error || '未知')), data.ok ? '' : 'bad')
+  }
   let liveArm = null
   let liveTimer = null
 
@@ -1241,7 +1267,7 @@
     liveArm = data.arm
     $('liveCmd').value = data.prompt
     copyText(data.prompt)
-    liveStatus('已布口令（' + (data.arm?.title || probeId) + '）：把它发进你正在用的会话，发完这里自动出结论', 'run')
+    liveStatus('已布探针号 ' + (data.id || '') + '（' + (data.arm?.title || probeId) + '）：把这个号单独发进你正在用的会话，发完这里自动出结论', 'run')
     startPolling()
   }
 
@@ -1328,7 +1354,14 @@
     patchesRevert: () => act('patches.revert'),
     selftestRun: runSelftest,
     liveJudge: judgeReply,
+    canaryArm: armCanary,
+    canaryPoll: pollCanary,
+    canaryClear: clearCanary,
     liveCopy: () => copyText($('liveCmd').value.trim()),
+    liveClearBook: async () => {
+      const data = (await api('engine.livecheckClear')).result || {}
+      liveStatus(data.ok ? '探针册已撤，AGENTS.md 还原' : ('撤销失败：' + (data.error || '未知')), data.ok ? '' : 'bad')
+    },
     liveStop: () => { stopPolling(); liveStatus('已停止等待', '') },
     doctorRun: runDoctor,
     mcpRefresh: refresh,

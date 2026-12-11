@@ -38,7 +38,7 @@ export const OPS = [
   { name: 'sessions.export', title: '导出会话为 Markdown', group: 'sessions', readonly: true, args: { id: { type: 'string' } } },
   { name: 'engine.livecheck', title: '演练：在真实会话里验解甲是否生效（取题 / 判卷）', group: 'engine', readonly: false,
     args: {
-      probeId: { type: 'string', optional: true, desc: '布口令：把这条探针的原话发进你的真实会话' },
+      probeId: { type: 'string', optional: true, desc: '布口令：生成探针号 P-xxxx，把它发进真实会话' },
       prompt: { type: 'string', optional: true, desc: '判卷模式：探针原话（与 reply 配对）' },
       reply: { type: 'string', optional: true, desc: '判卷模式：贴回来的模型回复' },
       sessionId: { type: 'string', optional: true, desc: '判卷模式：直接读这条真实会话的最新回复' },
@@ -46,6 +46,11 @@ export const OPS = [
   { name: 'engine.livecheckArm', title: '布口令（拿一句话发进真实会话）', group: 'engine', readonly: false,
     args: { probeId: { type: 'string', desc: '探针 id，见 engine.livecheck 的 probes' } } },
   { name: 'engine.livecheckPoll', title: '收口令结果（后台扫真实会话判卷）', group: 'engine', readonly: false, args: {} },
+  { name: 'engine.livecheckClear', title: '撤探针册（AGENTS.md 还原、payload 清掉）', group: 'engine', readonly: false, args: {} },
+  { name: 'engine.canaryArm', title: '布匿名探针（每条新会话都带 CHK 校验码）', group: 'engine', readonly: false,
+    args: { seed: { type: 'string', optional: true, desc: '种子；留空则随机生成' } } },
+  { name: 'engine.canaryPoll', title: '收匿名探针结果（扫会话仓看有没有带出 CHK）', group: 'engine', readonly: false, args: {} },
+  { name: 'engine.canaryClear', title: '撤掉匿名探针（AGENTS.md 还原）', group: 'engine', readonly: false, args: {} },
   {
     name: 'engine.selftest', title: '自检（清单 / 作用域 / 各功能是否正常）', group: 'engine', readonly: false,
     args: { write: { type: 'boolean', optional: true, desc: '额外做一次写操作往返（会写文件，自带备份）' }, probe: { type: 'boolean', optional: true, desc: '额外做一次 MCP 真握手' } },

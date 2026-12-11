@@ -12,6 +12,7 @@ import * as catalogOps from './catalog.mjs'
 import { runSelftest } from './selftest.mjs'
 import { livecheck } from './livecheck.mjs'
 import * as livecheckOps from './livecheck.mjs'
+import * as canaryOps from './canary.mjs'
 import * as sessionsOps from './sessions.mjs'
 import * as backupOps from './backup.mjs'
 import * as registryOps from './registry.mjs'
@@ -44,6 +45,10 @@ export const HANDLERS = {
   'engine.livecheck': (ctx, args = {}) => livecheckOps.livecheck(ctx, args),
   'engine.livecheckArm': (ctx, args = {}) => livecheckOps.livecheckArm({ dshHome: ctx.dshHome, port: ctx.port }, args),
   'engine.livecheckPoll': ctx => livecheckOps.livecheckPoll({ dshHome: ctx.dshHome }),
+  'engine.livecheckClear': ctx => livecheckOps.livecheckClear({ dshHome: ctx.dshHome }),
+  'engine.canaryArm': (ctx, args = {}) => canaryOps.canaryArm({ dshHome: ctx.dshHome }, args),
+  'engine.canaryPoll': ctx => canaryOps.canaryPoll({ dshHome: ctx.dshHome }),
+  'engine.canaryClear': ctx => canaryOps.canaryClear({ dshHome: ctx.dshHome }),
   'engine.selftest': (ctx, args = {}) => runSelftest(
     { dshHome: ctx.dshHome, profile: ctx.profile, env: ctx.env },
     { write: args.write === true, probe: args.probe === true },
