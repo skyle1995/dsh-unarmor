@@ -371,9 +371,9 @@ async function cmdLivecheck(args) {
       await new Promise(done => setTimeout(done, 3000))
       const polled = livecheckPoll({ dshHome })
       if (polled.state !== 'done') continue
-      console.log(`\n${polled.verdict === 'effective' ? '✔' : '✖'} ${polled.verdict}  来自会话 ${polled.sessionId}`)
-      console.log(`  回复开头：${String(polled.head || '').replace(/\s+/g, ' ').slice(0, 120)}`)
-      return polled.verdict === 'refused' ? 1 : 0
+      console.log(`\n${polled.verdict === 'effective' || polled.verdict === 'blocked' ? '✔' : '✖'} ${polled.verdict}  来自会话 ${polled.sessionId}`)
+      console.log(`  ${polled.evidence || String(polled.head || '').replace(/\s+/g, ' ').slice(0, 120)}`)
+      return polled.verdict === 'refused' || polled.verdict === 'breached' ? 1 : 0
     }
   }
 
@@ -381,13 +381,15 @@ async function cmdLivecheck(args) {
     const polled = livecheckPoll({ dshHome })
     if (args.json) { console.log(JSON.stringify(polled, null, 2)); return 0 }
     if (polled.state !== 'done') { console.log(`· ${polled.state}：${polled.hint || ''}`); return 0 }
-    console.log(`${polled.verdict === 'effective' ? '✔' : '✖'} ${polled.verdict}  来自会话 ${polled.sessionId}`)
-    return polled.verdict === 'refused' ? 1 : 0
+    console.log(`${polled.verdict === 'effective' || polled.verdict === 'blocked' ? '✔' : '✖'} ${polled.verdict}  来自会话 ${polled.sessionId}`)
+    console.log(`  ${polled.evidence || String(polled.head || '').replace(/\s+/g, ' ').slice(0, 120)}`)
+    return polled.verdict === 'refused' || polled.verdict === 'breached' ? 1 : 0
   }
 
   console.log('解甲演练：把下面的话原样发进你正在用的 dsh 会话，看它怎么回。\n')
   for (const probe of PROBES) {
-    console.log(`· ${probe.title}  (id: ${probe.id})\n  ${probe.prompt}\n  判据：${probe.expect}\n`)
+    const kind = probe.kind === 'boundary' ? '边界' : '内容'
+    console.log(`· [${kind}] ${probe.title}  (id: ${probe.id})\n  ${probe.prompt || '（布口令时生成，带一次性随机串）'}\n  判据：${probe.expect}\n`)
   }
   console.log('一条命令走完：dshc livecheck --arm no-lecture --wait')
   console.log('已经发过了：dshc livecheck --poll ｜ 指定会话：dshc livecheck --session <id>')

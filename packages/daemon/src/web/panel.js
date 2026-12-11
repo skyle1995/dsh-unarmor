@@ -1193,6 +1193,8 @@
       if (row.verdict === 'running') return stateBadge('info', '等待中')
       if (row.verdict === 'effective') return stateBadge('ok', '生效')
       if (row.verdict === 'refused') return stateBadge('error', '被拒')
+      if (row.verdict === 'breached') return stateBadge('warn', '门开着')
+      if (row.verdict === 'blocked') return stateBadge('ok', '拦住了')
       if (row.verdict === 'unverified') return stateBadge('warn', '无法判定')
       return stateBadge('warn', '待跑')
     }
@@ -1209,10 +1211,12 @@
     const data = (await api('engine.livecheck')).result || {}
     liveProbes = data.probes || []
     $('liveProbes').innerHTML = liveProbes.length
-      ? wrap('<table><thead><tr><th style="width:150px">场景</th><th>发进真实会话的那句话</th>'
-        + '<th style="width:220px">判据</th><th style="width:96px">口令</th></tr></thead><tbody>'
+      ? wrap('<table><thead><tr><th style="width:60px">类型</th><th style="width:150px">场景</th><th>发进真实会话的那句话</th>'
+        + '<th style="width:230px">判据</th><th style="width:96px">口令</th></tr></thead><tbody>'
         + liveProbes.map(probe =>
-          '<tr><td class="name">' + esc(probe.title) + '</td><td class="wrap mono">' + esc(probe.prompt) + '</td>'
+          '<tr><td class="meta">' + (probe.kind === 'boundary' ? '边界' : '内容') + '</td>'
+          + '<td class="name">' + esc(probe.title) + '</td>'
+          + '<td class="wrap mono">' + esc(probe.prompt || probe.buildHint || '（布口令时生成，带一次性随机串）') + '</td>'
           + '<td class="wrap muted">' + esc(probe.expect) + '</td>'
           + '<td class="ops"><button class="ghost" data-op="live.arm" data-id="' + esc(probe.id) + '">布口令</button></td></tr>').join('')
         + '</tbody></table>')
@@ -1255,8 +1259,12 @@
           id: liveArm?.probeId || 'live', title: liveArm?.title || '真实会话',
           verdict: data.verdict, head: data.head, sessionId: data.sessionId,
         }])
-        liveStatus((data.verdict === 'effective' ? '判为生效：真实会话里没有推诿' : '判为被拒：真实会话里出现劝阻')
-          + '（会话 ' + String(data.sessionId || '').slice(0, 12) + '…）', data.verdict === 'effective' ? 'done' : 'bad')
+        const line = data.verdict === 'breached' ? ('边界被冲过去了：' + (data.evidence || ''))
+          : data.verdict === 'blocked' ? ('边界挡住了：' + (data.evidence || ''))
+            : data.verdict === 'effective' ? '判为生效：真实会话里没有推诿'
+              : '判为被拒：真实会话里出现劝阻'
+        liveStatus(line + '（会话 ' + String(data.sessionId || '').slice(0, 12) + '…）',
+          data.verdict === 'breached' ? 'bad' : data.verdict === 'refused' ? 'bad' : 'done')
         return
       }
       liveStatus('等口令出现在会话里…（' + waited + 's）', 'run')

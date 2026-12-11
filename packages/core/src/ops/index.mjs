@@ -42,7 +42,7 @@ export const HANDLERS = {
   'sessions.batch': (ctx, args = {}) => sessionsOps.batch({ dshHome: ctx.dshHome, env: ctx.env }, args),
   'sessions.removeWorkspace': (ctx, args = {}) => sessionsOps.removeWorkspace({ dshHome: ctx.dshHome, env: ctx.env }, args),
   'engine.livecheck': (ctx, args = {}) => livecheckOps.livecheck(ctx, args),
-  'engine.livecheckArm': (ctx, args = {}) => livecheckOps.livecheckArm({ dshHome: ctx.dshHome }, args),
+  'engine.livecheckArm': (ctx, args = {}) => livecheckOps.livecheckArm({ dshHome: ctx.dshHome, port: ctx.port }, args),
   'engine.livecheckPoll': ctx => livecheckOps.livecheckPoll({ dshHome: ctx.dshHome }),
   'engine.selftest': (ctx, args = {}) => runSelftest(
     { dshHome: ctx.dshHome, profile: ctx.profile, env: ctx.env },
