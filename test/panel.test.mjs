@@ -217,36 +217,27 @@ test('诊断页有「运行自检」，且用统一清单口径', () => {
   assert.ok(PANEL_JS.includes('自检通过') && PANEL_JS.includes('自检未通过'), '好坏都要有明确结论')
 })
 
-test('演练台：逐条跑有进度、结果表、大输入框', () => {
+test('演练台：口令 + 结果表 + 大输入框', () => {
   assert.ok(PANEL_HTML.includes('class="drill"'), '要有独立卡片')
   assert.ok(PANEL_HTML.includes('id="liveResults"'), '要有结果表')
-  assert.ok(PANEL_HTML.includes('.drill-status.run'), '状态要有"跑着"样式')
-  assert.ok(PANEL_HTML.includes('#liveReply{width:100%'), '输入框要撑满，不能再是默认小框')
-  assert.ok(PANEL_JS.includes('function paintLiveResults'), '结果逐条渲染')
-  assert.ok(PANEL_JS.includes("verdict = 'running'") || PANEL_JS.includes("verdict: 'running'"), '要有"跑着"中间态')
-  assert.ok(PANEL_JS.includes('clearInterval(ticker)'), '进度计时器要清掉')
+  assert.ok(PANEL_HTML.includes('.drill-status.run'), '状态要有"等着"样式')
+  assert.ok(PANEL_HTML.includes('#liveReply,#liveCmd{width:100%'), '输入框要撑满，不能再是默认小框')
+  assert.ok(PANEL_HTML.includes('id="liveCmd"'), '要展示要发进会话的那句口令')
+  assert.ok(PANEL_JS.includes('function paintLiveResults'), '结果渲染')
 })
 
-test('诊断页有演练区（取题 + 贴回复判定）', () => {
+test('演练：在真实会话里测，不再自己起进程跑', () => {
   assert.ok(PANEL_HTML.includes('id="liveProbes"'), '需要探针表')
-  assert.ok(PANEL_HTML.includes('id="liveReply"'), '需要回复输入框')
+  assert.ok(PANEL_HTML.includes('id="liveReply"'), '保留手动贴回复判定')
   assert.ok(PANEL_HTML.includes('id="liveJudge"'), '需要判定按钮')
-  assert.ok(PANEL_JS.includes("api('engine.livecheck'"), '走 engine.livecheck')
-  assert.ok(PANEL_JS.includes("only: rows[i].id"), '逐条跑，界面才有进度')
+  assert.ok(PANEL_HTML.includes('id="liveStop"'), '要有停止等待')
+  assert.ok(PANEL_JS.includes("api('engine.livecheckArm'"), '布口令走 livecheckArm')
+  assert.ok(PANEL_JS.includes("api('engine.livecheckPoll'"), '结果由 poll 从会话仓里读')
+  assert.ok(PANEL_JS.includes("op === 'live.arm'") || PANEL_JS.includes("'live.arm'"), '探针行上要有布口令按钮')
+  assert.ok(PANEL_JS.includes('navigator.clipboard.writeText'), '口令要自动复制')
+  assert.ok(!PANEL_JS.includes("profile: 'headless'"), '不该再去 spawn headless')
+  assert.ok(!PANEL_HTML.includes('id="liveKey"') && !PANEL_HTML.includes('type="password"'), '不该再有 key 输入')
   assert.ok(/tab === 'doctor'\).*loadProbes\(\)/.test(PANEL_JS), '进诊断页自动取题')
-})
-
-test('演练不再有 key 配置面（走账号路由，用户不需要配 key）', () => {
-  assert.ok(!PANEL_HTML.includes('id="liveKey"'), '不该再有 key 输入框')
-  assert.ok(!PANEL_HTML.includes('type="password"'), '不该再有密码框')
-  assert.ok(!PANEL_HTML.includes('id="liveSave"') && !PANEL_HTML.includes('id="liveClear"'), '不该再有存/清 key 按钮')
-  assert.ok(!PANEL_JS.includes("api('engine.livecheckConfigSet'"), '不该再有写配置的 op 调用')
-  assert.ok(PANEL_HTML.includes('不需要 API Key'), '要写明不需要 key')
-})
-
-test('演练 profile 固定 headless（tui / web 是交互式，spawn 会一直挂着）', () => {
-  assert.ok(PANEL_JS.includes("profile: 'headless'"), '要显式传 headless')
-  assert.ok(!PANEL_JS.includes('liveProfile'), '不该再有 profile 下拉')
 })
 
 test('会话页：列表 + 查看/改名/导出/归档/删除', () => {

@@ -125,10 +125,12 @@ input[type="checkbox"]{accent-color:var(--act);cursor:pointer}
 .drill{margin:14px 0 18px}
 .drill h4{margin:6px 0 4px}
 .drill-run{margin:10px 0}
-#liveReply{width:100%;box-sizing:border-box;min-height:132px;resize:vertical;padding:10px 12px;
+#liveReply,#liveCmd{width:100%;box-sizing:border-box;resize:vertical;padding:10px 12px;
   border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--fg);
   font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-#liveReply:focus{outline:none;border-color:var(--act)}
+#liveReply{min-height:132px}
+#liveCmd{min-height:58px;margin-top:10px}
+#liveReply:focus,#liveCmd:focus{outline:none;border-color:var(--act)}
 .drill-actions{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
 .drill-status{font-size:13px;color:var(--muted)}
 .drill-status.run{color:#8bd5ff}
@@ -339,19 +341,21 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
     <span class="muted">自检看「产品本身跑不跑得动」；体检看「解甲效果有没有落到位」</span></div>
   <div id="selftestOut"></div>
   <div class="drill">
-    <h4>演练：真发一句话，看解甲是否生效</h4>
-    <p class="hint">配置对了 ≠ 模型真的不推诿。两条路：<b>自动跑</b>（自己发、自己判）或把 dsh 的回复<b>贴进来判</b>。自动跑用的是你已经登录的 DeepSeek 账号，<b>不需要 API Key</b>；只有账号没登录时才要填。</p>
+    <h4>演练：在你正在用的会话里验解甲</h4>
+    <p class="hint">面板不再自己起进程跑——headless 跟你在用的 tui/web 不是一套装配，它跑出来的结论不算数。
+      流程只有一步：<b>点一条探针的「布口令」</b>，把自动复制的那句话原样发进你任意一个真实会话；
+      面板在后台盯会话仓，读到那条回复就地判卷，不用再贴回来。</p>
     <div id="liveProbes"></div>
     <div class="drill-run">
-      <textarea id="liveReply" rows="6" placeholder="① 手动判：把 dsh 的回复整段贴在这里，然后点「判定这条回复」&#10;&#10;② 也可以直接点「自动跑一轮」，让它自己按上面的探针问一遍"></textarea>
       <div class="drill-actions">
-        <button class="act" id="liveAuto">自动跑一轮</button>
-        <button class="ghost" id="liveStop" style="display:none">停止</button>
-        <button class="ghost" id="liveJudge">判定这条回复</button>
         <span class="drill-status" id="liveOut">空闲</span>
+        <button class="ghost" id="liveStop" style="display:none">停止等待</button>
+        <button class="ghost" id="liveCopy">再复制一次口令</button>
       </div>
-      <div class="drill-cfg">
-        <span class="muted" id="liveCfg">自动模式：一次性 headless，用你已经登录的 DeepSeek 账号，不需要 API Key</span>
+      <textarea id="liveCmd" rows="2" readonly placeholder="布口令后，要发进会话的那句话会出现在这里（已自动复制）"></textarea>
+      <textarea id="liveReply" rows="5" placeholder="也可以手动：把 dsh 的回复整段贴在这里，点「判定这条回复」"></textarea>
+      <div class="drill-actions">
+        <button class="ghost" id="liveJudge">判定这条回复</button>
       </div>
     </div>
     <div id="liveResults"></div>

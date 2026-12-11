@@ -11,7 +11,7 @@ import * as mcpOps from './mcp.mjs'
 import * as catalogOps from './catalog.mjs'
 import { runSelftest } from './selftest.mjs'
 import { livecheck } from './livecheck.mjs'
-import * as livecheckConfig from './livecheck.mjs'
+import * as livecheckOps from './livecheck.mjs'
 import * as sessionsOps from './sessions.mjs'
 import * as backupOps from './backup.mjs'
 import * as registryOps from './registry.mjs'
@@ -41,21 +41,9 @@ export const HANDLERS = {
   'sessions.export': (ctx, args = {}) => sessionsOps.exportMarkdown({ dshHome: ctx.dshHome }, args),
   'sessions.batch': (ctx, args = {}) => sessionsOps.batch({ dshHome: ctx.dshHome, env: ctx.env }, args),
   'sessions.removeWorkspace': (ctx, args = {}) => sessionsOps.removeWorkspace({ dshHome: ctx.dshHome, env: ctx.env }, args),
-  'engine.livecheck': async (ctx, args = {}) => {
-    if (!args.auto) return livecheck({ dshHome: ctx.dshHome, env: ctx.env }, args)
-    const started = Date.now()
-    const tag = args.only || 'all'
-    console.log(`[dshc] 演练开始 ${tag}`)
-    try {
-      const result = await livecheck({ dshHome: ctx.dshHome, env: ctx.env }, args)
-      console.log(`[dshc] 演练结束 ${tag} ${Math.round((Date.now() - started) / 1000)}s ${JSON.stringify(result.summary || {})}`)
-      return result
-    } catch (error) {
-      console.error(`[dshc] 演练异常 ${tag}:`, error?.message || error)
-      throw error
-    }
-  },
-  'engine.livecheckConfig': ctx => livecheckConfig.readConfig({ dshHome: ctx.dshHome }),
+  'engine.livecheck': (ctx, args = {}) => livecheckOps.livecheck(ctx, args),
+  'engine.livecheckArm': (ctx, args = {}) => livecheckOps.livecheckArm({ dshHome: ctx.dshHome }, args),
+  'engine.livecheckPoll': ctx => livecheckOps.livecheckPoll({ dshHome: ctx.dshHome }),
   'engine.selftest': (ctx, args = {}) => runSelftest(
     { dshHome: ctx.dshHome, profile: ctx.profile, env: ctx.env },
     { write: args.write === true, probe: args.probe === true },

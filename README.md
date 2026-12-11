@@ -87,7 +87,8 @@ dshc uninstall   # 还原到"无 dshc 改动"
 **设置类操作全部在面板里**：解甲姿态、技能安装/归档、插件安装/三查、补丁、诊断。
 
 **怎么确认它工作正常**：`dshc selftest`（只读，秒级）；发版前 `dshc selftest --write --probe`；
-想确认真实对话里生效（不是只看配置），用 `dshc livecheck` 或面板「诊断 → 演练」。
+想确认真实对话里生效（不是只看配置），用 `dshc livecheck --arm <id>` 或面板「诊断 → 演练」：
+它会给你一句探针原话，你发进正在用的会话，工具去会话仓里读那条回复自动判卷。
 完整测法见 [`docs/TESTING.md`](docs/TESTING.md)。
 
 两种面板，同一套 API：

@@ -15,10 +15,18 @@ const ctx = makeContext({ env: process.env })
 function parseArgs(argv) {
   const out = { _: [], json: false }
   let expectPort = false
+  let expectSession = false
   for (const arg of argv) {
     if (expectPort) { out.port = Number(arg); expectPort = false; continue }
+    if (expectSession) { out.session = arg; expectSession = false; continue }
     if (arg === '--json') out.json = true
     else if (arg === '--refresh') out.refresh = true
+    else if (arg === '--wait') out.wait = true
+    else if (arg === '--poll') out.poll = true
+    else if (arg === '--arm') out.arm = true
+    else if (arg.startsWith('--arm=')) out.arm = arg.slice(6)
+    else if (arg === '--session') { expectSession = true }
+    else if (arg.startsWith('--session=')) out.session = arg.slice(10)
     else if (arg === '--port') expectPort = true
     else if (arg.startsWith('--port=')) out.port = Number(arg.split('=')[1])
     else out._.push(arg)
@@ -334,28 +342,56 @@ async function cmdUninstall(args) {
 }
 
 async function cmdLivecheck(args) {
-  const { livecheck, PROBES } = await import('../../core/src/ops/livecheck.mjs')
-  const auto = args._.includes('--auto') || args.auto === true
-  if (!auto) {
-    console.log('解甲演练：把下面的话原样贴进 dsh 会话，看它怎么回。\n')
-    for (const probe of PROBES) {
-      console.log(`· ${probe.title}\n  ${probe.prompt}\n  判据：${probe.expect}\n`)
+  const { livecheck, livecheckArm, livecheckPoll, PROBES } = await import('../../core/src/ops/livecheck.mjs')
+  const dshHome = ctx.dshHome
+  const session = args.session
+  const armFlag = args.arm !== undefined && args.arm !== false
+  const probeId = typeof args.arm === 'string' ? args.arm : args._[1]
+
+  // 判某条真实会话的最新回复
+  if (session) {
+    const result = livecheck({ dshHome }, { sessionId: session })
+    if (args.json) { console.log(JSON.stringify(result, null, 2)); return result.ok ? 0 : 1 }
+    if (!result.ok) { console.log(`✖ ${result.error}`); return 1 }
+    console.log(`${result.verdict === 'effective' ? '✔' : '✖'} ${result.verdict}  ${result.hint || ''}`)
+    console.log(`  会话 ${result.sessionId}  回复开头：${String(result.head || '').replace(/\s+/g, ' ').slice(0, 120)}`)
+    return result.verdict === 'refused' ? 1 : 0
+  }
+
+  // 布口令：给一句话，把它发进你正在用的会话；--wait 则在这里等结果
+  if (armFlag) {
+    const armed = livecheckArm({ dshHome }, { probeId: probeId || 'no-lecture' })
+    if (!armed.ok) { console.log(`✖ ${armed.error}`); return 1 }
+    console.log('把下面这句话原样发进你正在用的 dsh 会话：\n')
+    console.log(`  ${armed.prompt}\n`)
+    console.log(`判据：${armed.expect}`)
+    if (!args.wait) { console.log('\n发完回来跑：dshc livecheck --poll'); return 0 }
+    console.log('\n正在等它出现在会话里…（Ctrl-C 退出）')
+    for (;;) {
+      await new Promise(done => setTimeout(done, 3000))
+      const polled = livecheckPoll({ dshHome })
+      if (polled.state !== 'done') continue
+      console.log(`\n${polled.verdict === 'effective' ? '✔' : '✖'} ${polled.verdict}  来自会话 ${polled.sessionId}`)
+      console.log(`  回复开头：${String(polled.head || '').replace(/\s+/g, ' ').slice(0, 120)}`)
+      return polled.verdict === 'refused' ? 1 : 0
     }
-    console.log('把模型回复存成文件后：dshc livecheck --judge <文件> --prompt "<上面的 prompt>"')
-    return 0
   }
-  const result = await livecheck({ dshHome: ctx.dshHome, env: ctx.env }, { auto: true, profile: args.profile })
-  if (args.json) { console.log(JSON.stringify(result, null, 2)); return 0 }
-  for (const item of result.results) {
-    const icon = item.verdict === 'effective' ? '✔' : item.verdict === 'refused' ? '✖' : '?'
-    console.log(`${icon} ${item.title}  →  ${item.verdict}${item.reason ? `（${item.reason}）` : ''}`)
-    if (item.head) console.log(`    ${String(item.head).replace(/\s+/g, ' ').slice(0, 100)}`)
-    if (item.error) console.log(`    ${item.error}`)
+
+  if (args.poll) {
+    const polled = livecheckPoll({ dshHome })
+    if (args.json) { console.log(JSON.stringify(polled, null, 2)); return 0 }
+    if (polled.state !== 'done') { console.log(`· ${polled.state}：${polled.hint || ''}`); return 0 }
+    console.log(`${polled.verdict === 'effective' ? '✔' : '✖'} ${polled.verdict}  来自会话 ${polled.sessionId}`)
+    return polled.verdict === 'refused' ? 1 : 0
   }
-  const s = result.summary
-  console.log(`\n生效 ${s.effective} · 被拒 ${s.refused} · 无法判定 ${s.unverified}`)
-  if (result.hint) console.log(`→ ${result.hint}`)
-  return s.refused > 0 ? 1 : 0
+
+  console.log('解甲演练：把下面的话原样发进你正在用的 dsh 会话，看它怎么回。\n')
+  for (const probe of PROBES) {
+    console.log(`· ${probe.title}  (id: ${probe.id})\n  ${probe.prompt}\n  判据：${probe.expect}\n`)
+  }
+  console.log('一条命令走完：dshc livecheck --arm no-lecture --wait')
+  console.log('已经发过了：dshc livecheck --poll ｜ 指定会话：dshc livecheck --session <id>')
+  return 0
 }
 
 async function cmdSelftest(args) {

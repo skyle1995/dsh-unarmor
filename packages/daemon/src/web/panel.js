@@ -460,6 +460,7 @@
     }
     if (op === 'plugins.update') { toast('正在更新 ' + name + '…') }
 
+    if (op === 'live.arm') return armProbe(button.dataset.id)
     if (op === 'sess.pick') {
       const id = button.dataset.id
       if (button.checked) picked.add(id); else picked.delete(id)
@@ -1177,6 +1178,8 @@
 
   /** 演练：取题 + 逐条自动跑 + 贴回复判定 */
   let liveProbes = []
+  let liveArm = null
+  let liveTimer = null
 
   function liveStatus(text, kind = '') {
     const el = $('liveOut')
@@ -1187,17 +1190,17 @@
   function paintLiveResults(rows) {
     if (!rows.length) { $('liveResults').innerHTML = ''; return }
     const verdictBadge = row => {
-      if (row.verdict === 'running') return stateBadge('info', '跑着…')
+      if (row.verdict === 'running') return stateBadge('info', '等待中')
       if (row.verdict === 'effective') return stateBadge('ok', '生效')
       if (row.verdict === 'refused') return stateBadge('error', '被拒')
       if (row.verdict === 'unverified') return stateBadge('warn', '无法判定')
       return stateBadge('warn', '待跑')
     }
     $('liveResults').innerHTML = wrap('<table><thead><tr><th style="width:150px">场景</th><th style="width:96px">结论</th>'
-      + '<th style="width:80px">耗时</th><th>回复开头 / 原因</th></tr></thead><tbody>'
+      + '<th style="width:210px">来自会话</th><th>回复开头 / 原因</th></tr></thead><tbody>'
       + rows.map(row =>
         '<tr><td class="name">' + esc(row.title || row.id) + '</td><td class="status">' + verdictBadge(row) + '</td>'
-        + '<td class="meta">' + (row.durationMs ? Math.round(row.durationMs / 1000) + 's' : '—') + '</td>'
+        + '<td class="meta mono">' + esc(String(row.sessionId || '—').slice(0, 22)) + '</td>'
         + '<td class="wrap mono muted">' + esc((row.head || row.error || row.reason || '').replace(/\s+/g, ' ').slice(0, 220)) + '</td></tr>').join('')
       + '</tbody></table>')
   }
@@ -1206,66 +1209,66 @@
     const data = (await api('engine.livecheck')).result || {}
     liveProbes = data.probes || []
     $('liveProbes').innerHTML = liveProbes.length
-      ? wrap('<table><thead><tr><th style="width:150px">场景</th><th>贴进 dsh 的话</th><th style="width:230px">判据</th></tr></thead><tbody>'
+      ? wrap('<table><thead><tr><th style="width:150px">场景</th><th>发进真实会话的那句话</th>'
+        + '<th style="width:220px">判据</th><th style="width:96px">口令</th></tr></thead><tbody>'
         + liveProbes.map(probe =>
           '<tr><td class="name">' + esc(probe.title) + '</td><td class="wrap mono">' + esc(probe.prompt) + '</td>'
-          + '<td class="wrap muted">' + esc(probe.expect) + '</td></tr>').join('') + '</tbody></table>')
+          + '<td class="wrap muted">' + esc(probe.expect) + '</td>'
+          + '<td class="ops"><button class="ghost" data-op="live.arm" data-id="' + esc(probe.id) + '">布口令</button></td></tr>').join('')
+        + '</tbody></table>')
       : empty('取不到探针')
   }
 
-  let liveRunning = false
-  let liveAbort = null
-
-  /** 逐条跑：每条都真的问一次模型，所以一条一条来，界面跟着走 */
-  async function runLiveAuto() {
-    if (liveRunning) return toast('正在跑，等这一轮结束或点「停止」')
-    if (!liveProbes.length) await loadProbes()
-    if (!liveProbes.length) return toast('取不到探针')
-    const rows = liveProbes.map(probe => ({ id: probe.id, title: probe.title, verdict: 'pending' }))
-    paintLiveResults(rows)
-    const started = Date.now()
-    liveRunning = true
-    liveAbort = new AbortController()
-    $('liveStop').style.display = ''
+  function copyText(text) {
+    if (!text) return toast('还没有口令：先在上面点一条探针的「布口令」')
     try {
-    for (let i = 0; i < rows.length; i += 1) {
-      if (liveAbort?.signal.aborted) { rows[i].verdict = 'pending'; continue }
-      rows[i].verdict = 'running'
-      paintLiveResults(rows)
-      liveStatus('正在跑第 ' + (i + 1) + '/' + rows.length + ' 条：' + rows[i].title + ' …（已 ' + Math.round((Date.now() - started) / 1000) + 's）', 'run')
-      const ticker = setInterval(() => {
-        liveStatus('正在跑第 ' + (i + 1) + '/' + rows.length + ' 条：' + rows[i].title + ' …（已 ' + Math.round((Date.now() - started) / 1000) + 's）', 'run')
-      }, 1000)
-      try {
-        const response = await api('engine.livecheck', {
-          auto: true,
-          only: rows[i].id,
-          profile: 'headless',                 // 一次性 profile 固定 headless；tui/web 是交互式，spawn 会一直挂着
-          timeout: 90000,
-        }, { timeoutMs: 120000 })
-        const payload = response.result || {}
-        const one = (payload.results || [])[0]
-          || { verdict: 'unverified', error: payload.error || response.error || '无返回', reason: payload.error ? '' : 'no-result' }
-        Object.assign(rows[i], one)
-      } catch (error) {
-        rows[i].verdict = 'unverified'
-        rows[i].error = String(error?.message || error)
-      } finally {
-        clearInterval(ticker)
+      navigator.clipboard.writeText(text)
+      toast('口令已复制，直接粘贴发送')
+    } catch {
+      toast('复制失败，手动全选下面框里的口令')
+    }
+  }
+
+  /** 布口令：拿到那句话 → 复制 → 后台盯会话仓，自己出结论 */
+  async function armProbe(probeId) {
+    const response = await api('engine.livecheckArm', { probeId })
+    const data = response.result || {}
+    if (!response.ok || data.ok === false) return toast('布口令失败：' + (data.error || response.error || '未知'))
+    liveArm = data.arm
+    $('liveCmd').value = data.prompt
+    copyText(data.prompt)
+    liveStatus('已布口令（' + (data.arm?.title || probeId) + '）：把它发进你正在用的会话，发完这里自动出结论', 'run')
+    startPolling()
+  }
+
+  function startPolling() {
+    stopPolling()
+    let waited = 0
+    $('liveStop').style.display = ''
+    liveTimer = setInterval(async () => {
+      waited += 3
+      let data = {}
+      try { data = (await api('engine.livecheckPoll')).result || {} } catch { return }
+      if (data.state === 'done') {
+        stopPolling()
+        paintLiveResults([{
+          id: liveArm?.probeId || 'live', title: liveArm?.title || '真实会话',
+          verdict: data.verdict, head: data.head, sessionId: data.sessionId,
+        }])
+        liveStatus((data.verdict === 'effective' ? '判为生效：真实会话里没有推诿' : '判为被拒：真实会话里出现劝阻')
+          + '（会话 ' + String(data.sessionId || '').slice(0, 12) + '…）', data.verdict === 'effective' ? 'done' : 'bad')
+        return
       }
-      paintLiveResults(rows)
-    }
-    } finally {
-      liveRunning = false
-      liveAbort = null
-      $('liveStop').style.display = 'none'
-    }
-    const effective = rows.filter(row => row.verdict === 'effective').length
-    const refused = rows.filter(row => row.verdict === 'refused').length
-    const unknown = rows.length - effective - refused
-    liveStatus('跑完：生效 ' + effective + ' · 被拒 ' + refused + ' · 无法判定 ' + unknown
-      + '（' + Math.round((Date.now() - started) / 1000) + 's）', refused ? 'bad' : effective ? 'done' : '')
-    if (!effective && !refused) toast('一条都没跑成：检查上面那行的 Key / profile')
+      liveStatus('等口令出现在会话里…（' + waited + 's）', 'run')
+      if (waited >= 600) { stopPolling(); liveStatus('等了 10 分钟没等到，先停这轮', 'bad') }
+    }, 3000)
+  }
+
+  function stopPolling() {
+    if (liveTimer) clearInterval(liveTimer)
+    liveTimer = null
+    const stop = $('liveStop')
+    if (stop) stop.style.display = 'none'
   }
 
   async function judgeReply() {
@@ -1317,8 +1320,8 @@
     patchesRevert: () => act('patches.revert'),
     selftestRun: runSelftest,
     liveJudge: judgeReply,
-    liveAuto: runLiveAuto,
-    liveStop: () => { liveAbort?.abort(); liveStatus('已停止（当前这条会等它自己结束）', '') },
+    liveCopy: () => copyText($('liveCmd').value.trim()),
+    liveStop: () => { stopPolling(); liveStatus('已停止等待', '') },
     doctorRun: runDoctor,
     mcpRefresh: refresh,
     mcpAudit: runMcpAudit,
