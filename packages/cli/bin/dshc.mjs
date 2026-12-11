@@ -545,7 +545,7 @@ function help() {
 设置类操作（姿态/技能/插件）全部在面板里完成：
   启动 dshc serve 后打开 http://127.0.0.1:7788/
 
-高级/调试命令（一般不用）: status state registry <status|absorb|render [--apply]> catalog <mcp|skills> [install <名>] mcp <list|creds|migrate|audit|fix> patches <status|apply|revert|suggest|anchor> probe posture <子命令> skills <子命令> plugins <子命令> ops
+高级/调试命令（一般不用）: status state registry <status|absorb|render [--apply]> catalog <mcp|skills> [install <名>] mcp <list|creds|migrate|audit|fix> patches <status|apply|revert|suggest|anchor> probe posture <子命令> plugins <子命令> ops
 环境: DSHC_DAEMON=${DEFAULT_DAEMON} · DSH_HOME`)
 }
 

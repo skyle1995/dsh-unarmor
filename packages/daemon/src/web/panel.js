@@ -540,6 +540,17 @@
       return
     }
     if (op === 'mcp.edit') { await openMcpEditor(name); return }
+    if (op === 'skills.invoke') {
+      const next = button.dataset.next === 'true'
+      const response = await api('skills.setInvocation', { name, modelInvocable: next })
+      const data = response.result || {}
+      toast(data.ok
+        ? ('已设为' + (next ? '模型可用' : '仅手动') + '：' + name + (data.backup ? '（原文件备份 ' + data.backup + '）' : ''))
+        : ('失败：' + (data.error || response.error || '未知')))
+      await refresh()
+      renderSkillStore()
+      return
+    }
     if (op === 'skills.edit') { await openSkillEditor(name); return }
     if (op === 'mcp.credentials') { await openCredentials(name); return }
     if (op === 'mcp.secretRemove') {
@@ -661,7 +672,8 @@
       + '　技能是全局一份，两端都能用，没有作用域。</p>'
       + (rows.length
         ? wrap('<table><thead><tr><th style="width:200px">技能</th><th>说明</th>'
-          + '<th style="width:76px">类型</th><th style="width:92px">状态</th><th style="width:200px" class="ops">操作</th></tr></thead><tbody>'
+          + '<th style="width:76px">类型</th><th style="width:92px">状态</th>'
+          + '<th style="width:96px">模型可用</th><th style="width:210px" class="ops">操作</th></tr></thead><tbody>'
           + rows.map(row =>
             '<tr><td class="name">' + esc(row.name) + '</td>'
             + '<td class="wrap' + (row.description ? '' : ' muted') + '">' + clamp(row.description || '（SKILL.md 里没有说明）') + '</td>'
@@ -669,7 +681,13 @@
             + '<td class="status">' + (row.enabled
               ? (row.broken ? stateBadge('error', '断链') : (row.manifest ? stateBadge('ok', '启用') : stateBadge('warn', '无清单')))
               : stateBadge('warn', '停用')) + '</td>'
+            + '<td class="status">' + (row.modelInvocable === false
+              ? stateBadge('info', '仅手动')
+              : stateBadge('ok', '模型可用')) + '</td>'
             + '<td class="ops">'
+            + '<button class="ghost" data-op="skills.invoke" data-name="' + esc(row.name) + '" data-next="'
+            + (row.modelInvocable === false ? 'true' : 'false') + '">'
+            + (row.modelInvocable === false ? '放开给模型' : '改成仅手动') + '</button> '
             + '<button class="ghost" data-op="skills.edit" data-name="' + esc(row.name) + '">编辑</button> '
             + (row.enabled
               ? '<button class="ghost" data-op="skills.disable" data-name="' + esc(row.name) + '">停用</button> '

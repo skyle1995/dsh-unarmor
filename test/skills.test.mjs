@@ -135,3 +135,44 @@ test('skills.read：没有 SKILL.md 的技能报错', () => {
   assert.equal(result.ok, false)
   assert.match(result.error, /SKILL\.md/)
 })
+
+test('技能调用开关：写到 SKILL.md front-matter，模型可用/仅手动来回切', async () => {
+  const { mkdirSync, readFileSync, writeFileSync } = await import('node:fs')
+  const home = tmp()
+  const dshHome = path.join(home, '.dsh')
+  const dir = path.join(dshHome, 'skills', 'demo')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: demo\ndescription: 演示\n---\n\n正文\n')
+
+  const before = skills.list({ dshHome }).find(row => row.name === 'demo')
+  assert.equal(before.modelInvocable, true, '默认模型可用')
+
+  const off = skills.setInvocation({ dshHome }, { name: 'demo', modelInvocable: false })
+  assert.equal(off.ok, true, off.error)
+  const text = readFileSync(path.join(dir, 'SKILL.md'), 'utf8')
+  assert.match(text, /disable-model-invocation: true/, '要落到 front-matter')
+  assert.match(text, /正文/, '正文不能丢')
+  assert.equal(skills.list({ dshHome }).find(row => row.name === 'demo').modelInvocable, false)
+
+  const on = skills.setInvocation({ dshHome }, { name: 'demo', modelInvocable: true })
+  assert.equal(on.ok, true)
+  assert.equal(skills.list({ dshHome }).find(row => row.name === 'demo').modelInvocable, true)
+  assert.match(readFileSync(path.join(dir, 'SKILL.md'), 'utf8'), /disable-model-invocation: false/)
+})
+
+test('技能调用开关：没有 front-matter 时补一段，user-invocable 也能关', async () => {
+  const { mkdirSync, readFileSync, writeFileSync } = await import('node:fs')
+  const home = tmp()
+  const dshHome = path.join(home, '.dsh')
+  const dir = path.join(dshHome, 'skills', 'plain')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(path.join(dir, 'SKILL.md'), '# 只有正文\n\n内容\n')
+
+  const result = skills.setInvocation({ dshHome }, { name: 'plain', modelInvocable: false, userInvocable: false })
+  assert.equal(result.ok, true, result.error)
+  const text = readFileSync(path.join(dir, 'SKILL.md'), 'utf8')
+  assert.ok(text.startsWith('---\n'), '要补出 front-matter')
+  assert.match(text, /disable-model-invocation: true/)
+  assert.match(text, /user-invocable: false/)
+  assert.match(text, /# 只有正文/, '正文保留')
+})

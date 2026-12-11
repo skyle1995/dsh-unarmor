@@ -38,15 +38,23 @@ export function readManifest(dir) {
       // surfaces：技能自己声明适用哪些端（留空=两端都适用）
       const surfaces = String(meta.surfaces || '')
         .split(/[\s,]+/).map(item => item.trim()).filter(item => item === 'tui' || item === 'web')
+      // 调用开关（dsh 的 SKILL.md front-matter）：
+      //   disable-model-invocation: true → 模型不能自己调，只能人手动用
+      //   user-invocable: false         → 人也不能调（只作背景资料）
+      const truthy = value => String(value || '').trim().toLowerCase() === 'true'
+      const falsy = value => String(value || '').trim().toLowerCase() === 'false'
       return {
         file,
         name: meta.name || '',
         description: String(meta.description || '').replace(/\s+/g, ' ').trim(),
         surfaces: [...new Set(surfaces)],
+        modelInvocable: !truthy(meta['disable-model-invocation']),
+        userInvocable: !falsy(meta['user-invocable']),
+        hasFront: Boolean(front),
       }
     } catch { /* 读不到就跳过 */ }
   }
-  return { file: '', name: '', description: '', surfaces: [] }
+  return { file: '', name: '', description: '', surfaces: [], modelInvocable: true, userInvocable: true, hasFront: false }
 }
 
 /** 列技能：类型、链接目标、是否断链、说明。 */
@@ -67,7 +75,7 @@ export function list({ dshHome }) {
         broken = !existsSync(resolved)
       }
     } catch { broken = true }
-    const manifest = broken ? { file: '', description: '' } : readManifest(full)
+    const manifest = broken ? { file: '', description: '', modelInvocable: true, userInvocable: true } : readManifest(full)
     return {
       name,
       kind,
@@ -75,6 +83,8 @@ export function list({ dshHome }) {
       broken,
       description: manifest.description,
       manifest: manifest.file,
+      modelInvocable: manifest.modelInvocable !== false,
+      userInvocable: manifest.userInvocable !== false,
     }
   })
 }
@@ -90,6 +100,55 @@ function resolveDir({ dshHome }, name) {
     if (lstatSync(base).isSymbolicLink()) dir = realpathSync(base)
   } catch { /* 断链就保持原路径 */ }
   return { base, dir, archived: !existsSync(active) }
+}
+
+/**
+ * 改技能的调用开关。
+ * disable-model-invocation: true → 模型不能自己调（面板上叫「仅手动」）
+ * user-invocable: false         → 人也不能调
+ * 直接改 SKILL.md 的 front-matter：写前备份、写后回读校验，失败回滚。
+ * @param {{ dshHome?: string }} ctx
+ * @param {{ name: string, modelInvocable?: boolean, userInvocable?: boolean }} args
+ */
+export function setInvocation({ dshHome } = {}, { name, modelInvocable, userInvocable } = {}) {
+  const { base, dir } = resolveDir({ dshHome }, name)
+  if (!base) return { ok: false, error: `没有这个技能：${name || '(空)'}` }
+  const file = ['SKILL.md', 'skill.md'].map(item => path.join(dir, item)).find(item => existsSync(item))
+  if (!file) return { ok: false, error: '该技能没有 SKILL.md，改不了调用开关' }
+  let text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
+  const original = text
+  const setKey = (body, key, value) => {
+    const line = `${key}: ${value}`
+    const pattern = new RegExp(`^${key}:[^\n]*$`, 'm')
+    if (pattern.test(body)) return body.replace(pattern, line)
+    return `${body.replace(/\s*$/, '')}\n${line}\n`
+  }
+  let front = ''
+  let rest = text
+  const hit = /^---\n([\s\S]*?)\n---\n?/.exec(text)
+  if (hit) { front = hit[1]; rest = text.slice(hit[0].length) }
+  if (modelInvocable !== undefined) front = setKey(front, 'disable-model-invocation', String(!modelInvocable))
+  if (userInvocable !== undefined) front = setKey(front, 'user-invocable', String(userInvocable))
+  const next = `---\n${front.replace(/^\n+/, '').replace(/\s*$/, '')}\n---\n${rest.replace(/^\n+/, '')}`
+  if (next === original) return { ok: true, name, file, unchanged: true, ...readManifest(dir) }
+  const backup = `${file}.bak-dshc`
+  try {
+    writeFileSync(backup, original, 'utf8')
+    writeFileSync(file, next, 'utf8')
+  } catch (error) {
+    return { ok: false, error: `写不进 ${file}：${String(error?.message || error)}` }
+  }
+  const after = readManifest(dir)
+  const wanted = modelInvocable !== undefined ? after.modelInvocable === Boolean(modelInvocable) : true
+  if (!wanted) {
+    try { writeFileSync(file, original, 'utf8') } catch { /* 回滚失败就把现场留在错误里 */ }
+    return { ok: false, error: '写后回读不一致（调用开关没生效），已回滚', backup }
+  }
+  return {
+    ok: true, name, file, backup,
+    modelInvocable: after.modelInvocable,
+    userInvocable: after.userInvocable,
+  }
 }
 
 /** 读技能正文（SKILL.md），供面板编辑。 */
@@ -186,6 +245,8 @@ export function listAll({ dshHome }) {
     manifest: row.description ? 'SKILL.md' : '',
     description: row.description || '',
     enabled: false,
+    modelInvocable: row.manifest?.modelInvocable !== false,
+    userInvocable: row.manifest?.userInvocable !== false,
     archivedAt: row.at || 0,
   }))
   const activeNames = new Set(active.map(row => row.name))
@@ -205,7 +266,7 @@ export function listArchive({ dshHome }) {
       let at = 0
       try { at = lstatSync(full).mtimeMs } catch { /* 忽略 */ }
       const manifest = readManifest(full)
-      return { name, at, description: manifest.description }
+      return { name, at, description: manifest.description, manifest }
     })
     .sort((a, b) => b.at - a.at)
 }

@@ -120,6 +120,7 @@ export const HANDLERS = {
 
   'skills.list': ctx => ({ skills: skillsOps.list({ dshHome: ctx.dshHome }) }),
   'skills.all': ctx => ({ skills: skillsOps.listAll({ dshHome: ctx.dshHome }) }),
+  'skills.setInvocation': (ctx, args = {}) => skillsOps.setInvocation({ dshHome: ctx.dshHome }, args),
   'skills.read': (ctx, args) => skillsOps.read({ dshHome: ctx.dshHome }, args),
   'skills.write': (ctx, args) => skillsOps.write({ dshHome: ctx.dshHome }, args),
   'skills.disable': (ctx, args) => skillsOps.archive({ dshHome: ctx.dshHome }, args),
