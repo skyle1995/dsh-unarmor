@@ -126,17 +126,14 @@ async function cmdCatalog(args) {
     return 0
   }
   if (kind === 'source') {
-    const repoFlag = args._.indexOf('--repo')
-    if (repoFlag >= 0) {
-      const repo = args._[repoFlag + 1] || ''
-      const { result, error } = await sendCommand(ctx, 'catalog.setSources', { skillsRepo: repo })
-      console.log(error || (result?.ok ? `技能源仓库已设为：${result.skillsRepo || '(空)'}` : result?.error))
-      return result?.ok ? 0 : 1
+    if (args._.includes('--repo')) {
+      console.log('源仓库是固定的，不提供修改：目录与插件规格都按这个仓写死，换源会让半套东西失效。')
+      console.log('（要换源就改代码里的 DEFAULT_STORE_REPO / STORE_GH_SPEC，或本地设 DSHC_STORE_LOCAL 指向克隆目录）')
     }
     const { result, error } = await sendCommand(ctx, 'catalog.sources', {})
     if (error) { console.log(error); return 1 }
     console.log(`目录源：${result.sources.join(', ')}`)
-    console.log(`技能源仓库：${result.skillsRepo || '（未配置）'}`)
+    console.log(`技能源仓库：${result.skillsRepo || '（未配置）'}${result.pinned ? '（固定）' : ''}`)
     console.log(`生效目录：${result.activeDir}`)
     return 0
   }

@@ -722,9 +722,9 @@
   /** 商店源信息（地址、缓存位置、技能源仓库） */
   async function renderStoreSources() {
     const data = (await api('catalog.sources')).result || {}
-    $('storeSourceLine').textContent = '商店仓：' + (data.skillsRepo || '') + (data.custom ? '' : '（默认）')
-      + '　生效目录：' + (data.activeDir || '') + (data.custom ? '（自定义）' : '（默认）')
-    if (document.activeElement !== $('skillsRepo')) $('skillsRepo').value = data.skillsRepo || ''
+    if ($('skillsRepoView')) $('skillsRepoView').textContent = data.skillsRepo || ''
+    $('storeSourceLine').textContent = '生效目录：' + (data.activeDir || '')
+      + (data.ignored ? '　（本地配置里的自定义地址 ' + data.ignored + ' 已忽略：源仓固定）' : '')
   }
 
   async function updateStore(label) {
@@ -1454,15 +1454,9 @@
     skillStoreReload: renderSkillStore,
     storeUpdate: () => updateStore('mcp'),
     skillStoreUpdate: () => updateStore('skills'),
-    skillsRepoSave: async () => {
-      const result = await api('catalog.setSources', { skillsRepo: $('skillsRepo').value.trim() })
-      toast(result.ok ? '技能源仓库已保存' : ((result.result && result.result.error) || result.error || '失败'))
-      await renderStoreSources()
-      await renderSkillStore()
-    },
     skillsRepoSync: async () => {
       toast('正在同步技能源仓库…')
-      const result = await api('catalog.syncSkillsRepo', { repo: $('skillsRepo').value.trim() })
+      const result = await api('catalog.syncSkillsRepo', {})
       const data = result.result || {}
       toast(data.ok ? ('已同步：' + data.dir) : ('同步失败：' + (data.error || result.error || '')))
       await renderSkillStore()

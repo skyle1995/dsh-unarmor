@@ -46,28 +46,21 @@ export function sourcesFile({ dshHome }) {
   return path.join(dshHome || path.join(process.env.HOME || '', '.dsh'), 'dshc', 'catalog-sources.json')
 }
 
-/** 读商店仓配置。用 git 地址，不用 raw URL —— store 仓私有，raw 要鉴权，git 走凭据助手。 */
+/**
+ * 商店仓地址是**固定的**（DEFAULT_STORE_REPO），不给用户改：
+ * 目录（catalog/）与插件 spec（STORE_GH_SPEC）都按这个仓写死，换源就等于半套东西失效；
+ * 让用户填一个 git 地址只会换来"填了不生效/装出别的版本"这类问题。
+ * 文件里残留的旧自定义地址一律忽略，并顺手报出来让人知道它没被采用。
+ */
 export function readSources({ dshHome } = {}) {
   const file = sourcesFile({ dshHome })
+  let ignored = ''
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8'))
-    const repo = String(parsed?.skillsRepo || '').trim() || DEFAULT_STORE_REPO
-    return { skillsRepo: repo, file, custom: Boolean(String(parsed?.skillsRepo || '').trim()) }
-  } catch { /* 用默认值 */ }
-  return { skillsRepo: DEFAULT_STORE_REPO, file, custom: false }
-}
-
-export function setSources({ dshHome }, { skillsRepo } = {}) {
-  const current = readSources({ dshHome })
-  const repo = skillsRepo === undefined ? current.skillsRepo : String(skillsRepo || '').trim()
-  if (!repo) return { ok: false, error: '商店仓地址不能为空' }
-  if (!/^[\w.-]+@|^https?:\/\/|^git@|^ssh:\/\//.test(repo) && !existsSync(repo)) {
-    return { ok: false, error: `商店仓地址不合法：${repo}（用 https://… 或 git@… 的 git 地址）` }
-  }
-  const file = sourcesFile({ dshHome })
-  mkdirSync(path.dirname(file), { recursive: true })
-  writeFileSync(file, `${JSON.stringify({ skillsRepo: repo }, null, 2)}\n`, 'utf8')
-  return { ok: true, skillsRepo: repo, file }
+    const custom = String(parsed?.skillsRepo || '').trim()
+    if (custom && custom !== DEFAULT_STORE_REPO) ignored = custom
+  } catch { /* 没配过 */ }
+  return { skillsRepo: DEFAULT_STORE_REPO, file, pinned: true, custom: false, ignored }
 }
 
 /** 技能源仓库的本地克隆目录（懒加载）。 */

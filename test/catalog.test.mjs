@@ -116,25 +116,21 @@ test('catalog 安装技能：链接进共享目录后可见', async () => {
 
 /* ── 在线商店：源、更新、技能源仓库 ───────────────── */
 
-test('商店仓：默认值、可自定义、持久化，且拒绝非 git 地址', async () => {
+test('商店仓是固定的：本地写了自定义地址也不生效，且要说清被忽略', async () => {
   const home = tmp()
   const dshHome = path.join(home, '.dsh')
   const catalog = await import('../packages/core/src/ops/catalog.mjs')
 
   const def = catalog.readSources({ dshHome })
-  assert.match(def.skillsRepo, /^https:\/\//, '默认应指向商店仓')
-  assert.equal(def.custom, false)
+  assert.match(def.skillsRepo, /^https:\/\//, '指向商店仓')
+  assert.equal(def.pinned, true, '源仓固定')
+  assert.equal(catalog.setSources, undefined, '不再提供改源入口')
 
-  const set = catalog.setSources({ dshHome }, { skillsRepo: 'https://github.com/x/skills.git' })
-  assert.equal(set.ok, true)
+  // 有人手改了配置文件也不算数
+  writeJson(path.join(dshHome, 'dshc', 'catalog-sources.json'), { skillsRepo: 'https://github.com/x/skills.git' })
   const again = catalog.readSources({ dshHome })
-  assert.equal(again.skillsRepo, 'https://github.com/x/skills.git')
-  assert.equal(again.custom, true)
-
-  const bad = catalog.setSources({ dshHome }, { skillsRepo: 'ftp://nope/x' })
-  assert.equal(bad.ok, false, '不合法地址要拒绝')
-  const empty = catalog.setSources({ dshHome }, { skillsRepo: '' })
-  assert.equal(empty.ok, false, '空地址要拒绝')
+  assert.equal(again.skillsRepo, def.skillsRepo, '自定义地址不生效')
+  assert.equal(again.ignored, 'https://github.com/x/skills.git', '要回报被忽略的地址')
 })
 
 /** 造一个本地 git 仓库当商店仓（只测试用 DSHC_STORE_LOCAL）。 */
@@ -192,8 +188,6 @@ test('技能安装：本地没有源码时从技能源仓库克隆', async () =>
   process.env.DSHC_STORE_LOCAL = repo          // 仅测试：把商店仓指向本地目录
   try {
     const ops = await import('../packages/core/src/ops/catalog.mjs')
-    ops.setSources({ dshHome }, { skillsRepo: 'https://github.com/example/skills.git' })
-
     const listed = ops.listSkills({ dshHome })
     assert.equal(listed.entries[0].fromRepo, true, '本地没有路径，但商店仓库里可用')
 
