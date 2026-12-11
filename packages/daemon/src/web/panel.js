@@ -954,8 +954,10 @@
 
     const active = sessionCache.filter(isActive).length
     const archived = sessionCache.filter(row => row.archived).length
+    const dangling = (data.dangling || []).length
     $('sessionSummary').textContent = '共 ' + sessionCache.length + ' 条 · 活跃 ' + active + ' · 已归档 ' + archived
       + (data.workspaces?.length ? ' · 工作区 ' + data.workspaces.length : '')
+      + (dangling ? ' · 归档清单里有 ' + dangling + ' 条找不到文件（dsh 那边还记着）' : '')
 
     $('sessionHostHint').innerHTML = hostsBusy
       ? '<span class="badge b-warn">dsh 正在运行</span> <span class="muted">归档 / 激活 / 删除会挪动会话文件，宿主在跑时会被它清掉——先关掉 dsh 再来；查看 / 改名 / 导出不受影响。</span>'

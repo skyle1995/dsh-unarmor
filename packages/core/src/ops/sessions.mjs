@@ -104,8 +104,9 @@ export function workspaceFile({ dshHome } = {}) {
  * @returns {{ list: Array<{id:string,title:string,path:string,sessionIds:string[]}>, bySession: Map<string,string> }}
  */
 export function readWorkspaces({ dshHome } = {}) {
-  let table = {}
-  try { table = JSON.parse(readFileSync(workspaceFile({ dshHome }), 'utf8'))?.tables?.workspaces || {} } catch { /* 没记过 */ }
+  let doc = {}
+  try { doc = JSON.parse(readFileSync(workspaceFile({ dshHome }), 'utf8')) || {} } catch { /* 没记过 */ }
+  const table = doc?.tables?.workspaces || {}
   const list = []
   const bySession = new Map()
   for (const [id, record] of Object.entries(table)) {
@@ -114,7 +115,44 @@ export function readWorkspaces({ dshHome } = {}) {
     for (const sid of sessionIds) bySession.set(normalizeId(sid), id)
     // sessionIds 里可能留着已经不存在的会话，计数按"真的还在"的算
   }
-  return { list, bySession }
+  // dsh 自己的归档：只把 id 记进 global.archivedSessionIds，文件不动
+  const archivedSessionIds = (doc?.global?.archivedSessionIds || []).map(String)
+  return { list, bySession, archivedSessionIds, doc }
+}
+
+/** 把某个 id 加进 / 移出 dsh 的归档清单（写前备份，写后自检）。 */
+function setArchivedFlag({ dshHome } = {}, id, archived) {
+  const file = workspaceFile({ dshHome })
+  let doc
+  if (!existsSync(file)) {
+    // 没有就按 dsh 的最小结构建一个，别让归档功能因为文件不在就废掉
+    doc = { unit: { name: 'workspace', version: 2 }, global: { initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] }, tables: { workspaces: {} } }
+    mkdirSync(path.dirname(file), { recursive: true })
+  } else {
+    try { doc = JSON.parse(readFileSync(file, 'utf8')) } catch {
+      return { ok: false, error: 'workspace.json 解析不了，不敢动归档清单' }
+    }
+  }
+  doc.global = doc.global || {}
+  const current = (doc.global.archivedSessionIds || []).map(String)
+  const key = normalizeId(id)
+  const next = archived
+    ? [...new Set([...current, String(id)])]
+    : current.filter(item => normalizeId(item) !== key)
+  if (next.length === current.length && archived === current.includes(String(id))) {
+    return { ok: true, unchanged: true }
+  }
+  doc.global.archivedSessionIds = next
+  try {
+    if (existsSync(file)) writeFileSync(`${file}.bak-dshc`, readFileSync(file, 'utf8'), 'utf8')
+    writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`, 'utf8')
+  } catch (error) {
+    return { ok: false, error: `写不进 workspace.json：${String(error?.message || error)}` }
+  }
+  // 写后自检：清单里得真的有这条
+  const check = (() => { try { return new Set((JSON.parse(readFileSync(file, 'utf8')).global?.archivedSessionIds || []).map(normalizeId)) } catch { return new Set() } })()
+  if (archived && !check.has(key)) return { ok: false, error: '写完自检不一致（归档清单里没有这条）' }
+  return { ok: true }
 }
 
 /** 读某会话的投影缓存（标题、轮数、最后提问时间）。 */
@@ -270,6 +308,7 @@ export function list({ dshHome } = {}) {
   const meta = readMeta({ dshHome })
   const workspaces = readWorkspaces({ dshHome })
   const workspaceById = new Map(workspaces.list.map(item => [item.id, item]))
+  const archivedIds = new Set((workspaces.archivedSessionIds || []).map(normalizeId))
   const rows = []
 
   const walk = (root, archived) => {
@@ -293,7 +332,8 @@ export function list({ dshHome } = {}) {
         rows.push({
           id,
           dir,
-          archived: archived === 'archived',
+          // 两种归档都算：挪进归档区（我们） / 记进 archivedSessionIds（dsh web 端）
+          archived: archived === 'archived' || archivedIds.has(normalizeId(id)),
           cwd: String(header?.cwd || decodeSegment(projectSlug)),
           createdAt: Number(header?.createdAt || 0),
           updatedAt: stat.mtimeMs,
@@ -314,7 +354,10 @@ export function list({ dshHome } = {}) {
   // 回收站结构是 <时间戳>/<原目录>/<会话>，比别的多一层
   rows.sort((a, b) => (b.lastPromptAt || b.updatedAt) - (a.lastPromptAt || a.updatedAt))
   const liveIds = new Set(rows.map(row => normalizeId(row.id)))
+  // 归档清单里记着、磁盘上却找不到的 id：dsh 那边还当它存在，面板得说出来
+  const dangling = (workspaces.archivedSessionIds || []).filter(id => !liveIds.has(normalizeId(id)))
   return {
+    dangling,
     total: rows.length,
     active: rows.filter(row => !row.archived).length,
     archived: rows.filter(row => row.archived).length,
@@ -361,7 +404,11 @@ export function rename({ dshHome } = {}, { id, title } = {}) {
   return { ok: true, id: row.id, title: wanted }
 }
 
-/** 归档：把会话目录挪到我们的归档区（dsh 就看不见了）。 */
+/**
+ * 归档：优先用 dsh 自己的方式——只把 id 记进 workspace.json 的 archivedSessionIds，文件不动。
+ * 为什么不再挪目录：宿主在跑时会把"对不上账"的目录当垃圾清掉，真把归档内容清空过。
+ * 已经在归档区（老数据）的会话，标记一下即可。
+ */
 export function archive({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
   const gate = guardHosts(env, force)
   if (!gate.ok) return { ok: false, error: gate.error }
@@ -369,27 +416,24 @@ export function archive({ dshHome, env = process.env } = {}, { id, force = false
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
   if (row.archived) return { ok: false, error: '这个会话已经在归档里了' }
   if (row.locked) return { ok: false, error: '该会话可能正在使用（有 session.lock），先在 dsh 里关掉它' }
-  const to = path.join(archiveRoot({ dshHome }), path.basename(path.dirname(row.dir)), path.basename(row.dir))
-  mkdirSync(path.dirname(to), { recursive: true })
-  try { renameSync(row.dir, to) } catch (error) { return { ok: false, error: `移动失败：${error?.message || error}` } }
-  // 回读校验：挪过去必须真有正文。宿主在跑时会清"对不上账"的目录，曾把归档内容清空过。
-  if (!existsSync(path.join(to, SESSION_FILE))) {
-    try { renameSync(to, row.dir) } catch { /* 回滚失败就把现场留在错误里 */ }
-    return { ok: false, error: '归档后目标位置没有正文文件（多半是宿主把它当垃圾清了），已回滚' }
-  }
-  return { ok: true, id: row.id, to }
+  const flag = setArchivedFlag({ dshHome }, row.id, true)
+  if (!flag.ok) return { ok: false, error: flag.error }
+  return { ok: true, id: row.id, mode: 'flag', dir: row.dir }
 }
 
-/** 还原：从归档区挪回原项目目录。 */
+/** 还原：标记归档的就把标记去掉（文件从没动过）；老数据在归档区的才挪回来。 */
 export function restore({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
   const gate = guardHosts(env, force)
   if (!gate.ok) return { ok: false, error: gate.error }
   const row = locate({ dshHome, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
   if (!row.archived) return { ok: false, error: '这个会话不在归档里' }
+  const inArchiveArea = row.dir.startsWith(archiveRoot({ dshHome }))
+  if (!inArchiveArea) {
+    const flag = setArchivedFlag({ dshHome }, row.id, false)
+    return flag.ok ? { ok: true, id: row.id, mode: 'flag' } : { ok: false, error: flag.error }
+  }
   const from = row.dir
-  // 归档：<root>/<slug>/<session>；回收站：<root>/<stamp>/<slug>/<session>
-  // 归档布局 <root>/<slug>/<session>，上一层就是原目录名
   const slug = path.basename(path.dirname(from))
   const to = path.join(sessionsRoot({ dshHome }), slug, path.basename(from))
   if (existsSync(to)) return { ok: false, error: `目标位置已有同名会话：${to}` }
@@ -399,7 +443,8 @@ export function restore({ dshHome, env = process.env } = {}, { id, force = false
     try { renameSync(to, from) } catch { /* 回滚失败就把现场留在错误里 */ }
     return { ok: false, error: '还原后目标位置没有正文文件，已回滚' }
   }
-  return { ok: true, id: row.id, to }
+  setArchivedFlag({ dshHome }, row.id, false)
+  return { ok: true, id: row.id, mode: 'move', to }
 }
 
 /** 删除：真删目录 + 投影缓存。 */
@@ -416,6 +461,7 @@ export function remove({ dshHome, env = process.env } = {}, { id, force = false 
   try { rmSync(path.join(projcacheDir({ dshHome }), `${row.id}.json`), { force: true }) } catch { /* 没缓存 */ }
   const meta = readMeta({ dshHome })
   if (meta[row.id]) { delete meta[row.id]; writeMeta({ dshHome }, meta) }
+  setArchivedFlag({ dshHome }, row.id, false)   // 归档清单里也别留悬空 id
   return { ok: true, id: row.id, removed: row.dir, warn: 'dsh 的 workspace 记账里可能留一条空记录（宿主侧才清得掉）' }
 }
 
