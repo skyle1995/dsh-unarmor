@@ -136,3 +136,15 @@ test('TUI / Web 面板发的每个参数都已进协议（防"op 不接受参数
   }
   assert.deepEqual(problems, [], problems.join('\n'))
 })
+
+test('契约检查看值，不只看键在不在', () => {
+  // 直接喂一个"键在但值不对"的 rows，确认降级成 partial 并且消息点出期望/实际
+  const rows = new Map([
+    ['system-prompt', { keys: new Set(['includeHarnessIdentity']), values: new Map([['includeHarnessIdentity', 'true']]), disabled: false, layer: 'base' }],
+  ])
+  const capability = CAPABILITY_CONTRACT.find(item => item.id === 'identity.strip')
+  const result = resolveCapability(capability, { rows, patches: new Map(), layers: [] })
+  assert.equal(result.available, false, '值不符不该算 full')
+  assert.equal(result.level, 'partial')
+  assert.match(result.detail, /值不符：期望 false，实际 true/)
+})

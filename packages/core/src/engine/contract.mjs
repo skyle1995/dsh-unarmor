@@ -96,6 +96,15 @@ export function resolveCapability(capability, env) {
           row.disabled === true ? 'full' : 'partial')
       }
       if (layer.key && row.keys?.has(layer.key)) {
+        // 光"键在"不算数：能读到字面值就比一下（表达式读不出值就退回只看存在）
+        const norm = value => String(value).replace(/^'(.*)'$/, '$1').replace(/^"(.*)"$/, '$1')
+        const expected = layer.set && Object.prototype.hasOwnProperty.call(layer.set, layer.key)
+          ? layer.set[layer.key] : undefined
+        const actual = row.values?.get(layer.key)
+        if (expected !== undefined && actual !== undefined && actual !== '（表达式，值未知）' && norm(actual) !== norm(expected)) {
+          return hit(capability, layer,
+            `config.${layer.key} 值不符：期望 ${norm(expected)}，实际 ${norm(actual)}（${row.layer || '?'}）`, 'partial')
+        }
         return hit(capability, layer, `config.${layer.key} 已在配置里（${row.layer || '?'}）`, 'full')
       }
       // 行在但键没出现：我们还能写进去（写完由 verify 确认 schema 是否接受）

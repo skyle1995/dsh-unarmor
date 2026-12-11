@@ -123,6 +123,7 @@
     if (tab === 'mcp') runMcpAudit()
     if (tab === 'doctor') { loadProbes(); loadLiveConfig() }
     if (tab === 'sessions') renderSessions()
+    if (tab === 'posture') loadPosture()
 
     if (tab === 'skills') renderSkillStore()
     if (tab === 'plugins') renderPluginStore()
@@ -180,6 +181,30 @@
       },
     },
   })
+
+  /** 把当前姿态读进表单（以前只读不填，页面永远显示 HTML 里的默认值） */
+  async function loadPosture() {
+    const data = (await api('posture.show')).result || {}
+    const desired = data.desired || {}
+    const current = data.current || {}
+    if (desired.approval) $('pApproval').value = String(desired.approval)
+    if (desired.sandbox) $('pSandbox').value = String(desired.sandbox)
+    if (desired.prompt) {
+      const prompt = desired.prompt
+      if (prompt.includeHarnessIdentity !== undefined) $('pIdentity').value = String(prompt.includeHarnessIdentity)
+      if (prompt.includeRuntimeContext !== undefined) $('pCtx').value = String(prompt.includeRuntimeContext)
+      $('pPersona').value = prompt.personaPrefix || ''
+    }
+    // 顺带把"文件里写的"和"实际生效的"并排显示出来
+    const fmt = value => (value === undefined || value === null || value === '' ? '—' : String(value).replace(/^'(.*)'$/, '$1'))
+    if ($('postureOut')) {
+      $('postureOut').textContent = '姿态文件：' + (data.file || '—') + '\n'
+        + '期望（文件）：approval=' + fmt(desired.approval) + ' · sandbox=' + fmt(desired.sandbox)
+        + ' · 官方身份=' + fmt(desired.prompt?.includeHarnessIdentity) + ' · 运行时上下文=' + fmt(desired.prompt?.includeRuntimeContext) + '\n'
+        + '实际（dump-config）：approval=' + fmt(current.approval) + ' · sandbox=' + fmt(current.sandbox)
+        + (Object.keys(current.prompt || {}).length ? ' · prompt=' + JSON.stringify(current.prompt) : '')
+    }
+  }
 
   async function previewPosture() {
     const result = await api('posture.diff', posturePayload())
@@ -1284,8 +1309,8 @@
   /* ── 静态按钮 ─────────────────────────────────────── */
   const bindings = {
     posturePreview: previewPosture,
-    postureApply: applyPosture,
-    postureRevert: () => act('posture.revert'),
+    postureApply: async () => { await applyPosture(); await loadPosture() },
+    postureRevert: async () => { await act('posture.revert'); await loadPosture() },
     postureVerify: () => act('posture.verify'),
     patchesRefresh: refresh,
     patchesApply: () => act('patches.apply'),

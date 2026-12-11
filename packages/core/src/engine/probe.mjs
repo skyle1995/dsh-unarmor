@@ -31,7 +31,7 @@ export function parsePatchRows(text) {
     const rowMatch = /^-\s*id:\s*([\w.@/-]+)\s*$/.exec(trimmed)
     if (rowMatch) {
       const id = rowMatch[1]
-      if (!rows.has(id)) rows.set(id, { keys: new Set(), disabled: false, hasDisabled: false })
+      if (!rows.has(id)) rows.set(id, { keys: new Set(), values: new Map(), disabled: false, hasDisabled: false })
       current = rows.get(id)
       rowKeyIndent = indent + 2
       configIndent = -1
@@ -64,8 +64,17 @@ export function parsePatchRows(text) {
     }
 
     if (configIndent >= 0 && indent > configIndent) {
-      const keyMatch = /^([A-Za-z0-9_$]+):/.exec(trimmed)
-      if (keyMatch && indent === configIndent + 2) current.keys.add(keyMatch[1])
+      const keyMatch = /^([A-Za-z0-9_$]+):\s*(.*)$/.exec(trimmed)
+      if (keyMatch && indent === configIndent + 2) {
+        current.keys.add(keyMatch[1])
+        // 顺手记下字面值，用于"值是否真的等于期望"（不是仅看键在不在）
+        const raw = String(keyMatch[2] || '').trim()
+        if (raw && !raw.startsWith('!!') && !raw.startsWith('|') && !raw.startsWith('>')) {
+          current.values.set(keyMatch[1], raw.replace(/^['"]|['"]$/g, ''))
+        } else if (raw.startsWith('!!') || raw.startsWith('|') || raw.startsWith('>')) {
+          current.values.set(keyMatch[1], '（表达式，值未知）')
+        }
+      }
       // 整段 !!js 表达式里的覆盖项（"key": value）也算该行支持的键
       for (const quoted of trimmed.matchAll(/"([A-Za-z0-9_$]+)"\s*:/g)) current.keys.add(quoted[1])
       continue
@@ -101,8 +110,11 @@ export function mergedRows(layers) {
       const previous = merged.get(id)
       const keys = new Set(previous ? previous.keys : [])
       for (const key of row.keys) keys.add(key)          // 键取并集：后层不写 ≠ 前层失效
+      const values = new Map(previous?.values || [])
+      for (const [key, value] of (row.values || new Map())) values.set(key, value)   // 后层写的值覆盖前层
       merged.set(id, {
         keys,
+        values,
         disabled: row.hasDisabled ? row.disabled : (previous?.disabled ?? false),
         layer: row.hasDisabled ? layer.label : (previous?.layer || layer.label),
         layers: [...(previous?.layers || []), layer.label],
