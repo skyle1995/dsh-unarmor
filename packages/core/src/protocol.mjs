@@ -34,7 +34,7 @@ export const OPS = [
   { name: 'sessions.restore', title: '还原归档会话', group: 'sessions', readonly: false, args: { id: { type: 'string' }, force: { type: 'boolean', optional: true } } },
   { name: 'sessions.remove', title: '删除会话（进回收站）', group: 'sessions', readonly: false, args: { id: { type: 'string' }, force: { type: 'boolean', optional: true } } },
   { name: 'sessions.removeWorkspace', title: '删除空工作区（记录与索引一起清）', group: 'sessions', readonly: false, args: { id: { type: 'string' }, force: { type: 'boolean', optional: true } } },
-  { name: 'sessions.batch', title: '批量归档 / 还原 / 删除会话', group: 'sessions', readonly: false, args: { action: { type: 'string' }, ids: { type: 'string[]' }, force: { type: 'boolean', optional: true } } },
+  { name: 'sessions.batch', title: '批量归档 / 还原 / 删除会话', group: 'sessions', readonly: false, args: { action: { type: 'string' }, ids: { type: 'string[]' }, force: { type: 'boolean', optional: true }, includeArchived: { type: 'boolean', optional: true, desc: '删除时连归档里的一起删（默认跳过归档）' } } },
   { name: 'sessions.export', title: '导出会话为 Markdown', group: 'sessions', readonly: true, args: { id: { type: 'string' } } },
   { name: 'engine.livecheck', title: '演练：在真实会话里验解甲是否生效（取题 / 判卷）', group: 'engine', readonly: false,
     args: {

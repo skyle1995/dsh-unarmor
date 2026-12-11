@@ -481,7 +481,10 @@ export function batch(ctx, { action, ids, force = false, includeArchived = false
     idList = wanted.filter(id => !archived.has(id))
     skipped = wanted.filter(id => archived.has(id))
     if (!idList.length) {
-      return { ok: false, action, done: [], failed: [], skipped, error: `选中的 ${wanted.length} 条都在归档里；要删归档请显式勾「含归档」` }
+      return {
+        ok: false, action, done: [], failed: [], skipped,
+        error: `选中的 ${wanted.length} 条都在归档里：批量删除默认不动归档，请对单条点「删除」，或带 includeArchived=true`,
+      }
     }
   }
   const runner = action === 'archive' ? archive : action === 'restore' ? restore : action === 'remove' ? remove : null

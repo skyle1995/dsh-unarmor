@@ -220,7 +220,15 @@ test('批量删除默认跳过归档行，要删归档必须显式声明', () =>
   assert.deepEqual(skipped.skipped, ['ddd-444'])
   assert.equal(sessions.list({ dshHome: home }).sessions.some(item => item.id === 'ddd-444'), true, '归档的那条要留着')
 
+  // 全选里带上了归档行、用户点头 → 显式 includeArchived 就能删
   const forced = sessions.batch(c, { action: 'remove', ids: ['ddd-444'], force: true, includeArchived: true })
   assert.deepEqual(forced.done, ['ddd-444'])
   assert.equal(sessions.list({ dshHome: home }).dangling.length, 0, '删完别留悬空 id')
+
+  // 都不给 includeArchived 时报错要说人话
+  writeFakeSessionDir(home, '--mnt-x--', 'fff-666')
+  writeWorkspace(home, { archivedSessionIds: ['fff-666'] })
+  const onlyArchived = sessions.batch(c, { action: 'remove', ids: ['fff-666'], force: true })
+  assert.equal(onlyArchived.ok, false)
+  assert.match(onlyArchived.error, /includeArchived|单条/)
 })

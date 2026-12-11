@@ -1160,14 +1160,24 @@
       return toast(action === 'restore' ? '选中的里没有可激活的' : action === 'archive' ? '选中的里没有活跃会话' : '先勾选会话')
     }
     const risk = hostsBusy ? '⚠ dsh 正在运行：此时移动文件可能被清掉，最好先关掉 dsh。\n\n' : ''
+    // 批量删除默认不碰归档行（防手滑）；勾选里真含归档时，确认框里点名，用户点头才一起删
+    const archivedPicked = targets.filter(row => row.archived)
+    const extra = (action === 'remove' && archivedPicked.length)
+      ? ('\n\n其中 ' + archivedPicked.length + ' 条已归档，会一起删除（不可恢复）。')
+      : ''
     const yes = await confirmDanger({
       title: confirmText || '确认操作',
-      message: risk + (message || '') + '（共 ' + targets.length + ' 条）',
+      message: risk + (message || '') + extra + '（共 ' + targets.length + ' 条）',
       confirmText: hostsBusy ? '我已知晓，仍要执行' : '确认',
     })
     if (!yes) return
     toast('正在执行…')
-    const response = await api('sessions.batch', { action, ids: targets.map(row => row.id), force: hostsBusy })
+    const response = await api('sessions.batch', {
+      action,
+      ids: targets.map(row => row.id),
+      force: hostsBusy,
+      includeArchived: action === 'remove' && archivedPicked.length > 0,
+    })
     const data = response.result || {}
     const label = { archive: '归档', restore: '激活', remove: '删除' }[action] || action
     const skipped = data.skipped?.length ? ('，跳过归档里的 ' + data.skipped.length + ' 条') : ''
