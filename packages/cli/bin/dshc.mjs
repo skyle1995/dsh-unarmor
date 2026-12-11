@@ -132,9 +132,10 @@ async function cmdCatalog(args) {
     }
     const { result, error } = await sendCommand(ctx, 'catalog.sources', {})
     if (error) { console.log(error); return 1 }
-    console.log(`目录源：${result.sources.join(', ')}`)
-    console.log(`技能源仓库：${result.skillsRepo || '（未配置）'}${result.pinned ? '（固定）' : ''}`)
+    console.log(`技能源仓库：${result.skillsRepo || '（未配置）'}${result.pinned ? '（固定，不可改）' : ''}`)
     console.log(`生效目录：${result.activeDir}`)
+    if (result.ignored) console.log(`注意：本地配置里的 ${result.ignored} 已忽略——源仓固定`)
+    if (result.pinned) console.log('要换源就改代码里的 DEFAULT_STORE_REPO / STORE_GH_SPEC；测试或离线用 DSHC_STORE_LOCAL 指本地克隆目录')
     return 0
   }
   const action = args._[2] || 'list'
