@@ -139,24 +139,19 @@ test('演练自动模式：登录过账号就不用 key（叠补丁 + 账号路�
   assert.ok(argv.includes('livecheck-headless.patch.yml'), `补丁路径应指向演练补丁，实际：${argv}`)
 })
 
-test('演练自动模式：账号没登录且存了 key 时退回 api-key 路由', { skip: process.platform === 'win32' }, async () => {
+test('演练自动模式：账号没登录时报"先登录"，不再有 key 回退', { skip: process.platform === 'win32' }, async () => {
   const { livecheck } = await import('../packages/core/src/ops/livecheck.mjs')
   const home = tmp('dshc-live-')
-  writeJson(path.join(home, 'dshc', 'livecheck.json'), { profile: 'headless', apiKey: 'sk-test-key' })
   const bin = path.join(tmp('dshc-bin-'), 'bin')
   mkdirSync(bin, { recursive: true })
-  const log = path.join(bin, 'argv.txt')
   const fake = path.join(bin, 'dsh')
-  writeFileSync(fake, `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\n`
-    + 'case "$*" in\n  *--patch*) echo \'dsh: ACCOUNT_SIGN_IN_REQUIRED: Sign in to DeepSeek to use the account provider.\' >&2; exit 1;;\n'
-    + 'esac\n'
-    + 'if [ -n "$DEEPSEEK_API_KEY" ]; then echo \'先给结论：好的。\'; exit 0; fi\n'
-    + 'echo \'dsh: MISSING_CREDENTIAL: no API key for provider route "deepseek-official"\' >&2; exit 1\n', { mode: 0o755 })
+  writeFileSync(fake, '#!/bin/sh\necho \'dsh: ACCOUNT_SIGN_IN_REQUIRED: Sign in to DeepSeek to use the account provider.\' >&2\nexit 1\n', { mode: 0o755 })
   const result = await livecheck(
     { dshHome: home, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } },
     { auto: true, only: 'no-lecture', timeout: 20000 },
   )
-  assert.equal(result.route, 'api-key')
-  assert.equal(result.results[0].verdict, 'effective')
-  assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, 2, '先叠补丁失败，再退回 key 路由')
+  assert.equal(result.results[0].verdict, 'unverified')
+  assert.equal(result.results[0].reason, 'account-signin')
+  assert.match(result.hint, /登录/, '要提示先登录账号')
+  assert.equal(result.route, 'account')
 })

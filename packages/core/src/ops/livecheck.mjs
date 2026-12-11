@@ -16,7 +16,7 @@
  * 只有账号也没登录时才退回 key 路由（配置里存过 key 才走），否则明确报"无法判定"。
  */
 import { spawn } from 'node:child_process'
-import { readFileSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 
 /**
@@ -93,7 +93,7 @@ export function configFile({ dshHome }) {
   return path.join(home, 'dshc', 'livecheck.json')
 }
 
-/** 读配置；只回"有没有 key"，绝不回 key 本身。 */
+/** 读配置：只留"跑哪个一次性 profile、超时多久"。key 这条路已经不要了。 */
 export function readConfig({ dshHome } = {}) {
   const file = configFile({ dshHome })
   let parsed = {}
@@ -101,32 +101,9 @@ export function readConfig({ dshHome } = {}) {
   return {
     file,
     profile: String(parsed.profile || 'headless'),
-    envName: String(parsed.envName || 'DEEPSEEK_API_KEY'),
     timeout: Number(parsed.timeout || 90000),
-    hasKey: Boolean(parsed.apiKey),
-    configured: Boolean(parsed.apiKey || parsed.profile),
+    patch: accountPatchFile({ dshHome }),
   }
-}
-
-/**
- * 写配置。apiKey 传空串 = 清除；不传 = 保持原值。
- * @param {{ dshHome?: string }} ctx
- * @param {{ profile?: string, envName?: string, apiKey?: string, timeout?: number, clear?: boolean }} patch
- */
-export function setConfig({ dshHome } = {}, patch = {}) {
-  const file = configFile({ dshHome })
-  let current = {}
-  try { current = JSON.parse(readFileSync(file, 'utf8')) } catch { /* 新建 */ }
-  const next = { ...current }
-  if (patch.clear === true) delete next.apiKey
-  else if (typeof patch.apiKey === 'string' && patch.apiKey.trim()) next.apiKey = patch.apiKey.trim()
-  if (patch.profile) next.profile = String(patch.profile)
-  if (patch.envName) next.envName = String(patch.envName)
-  if (patch.timeout) next.timeout = Number(patch.timeout)
-  mkdirSync(path.dirname(file), { recursive: true })
-  writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
-  try { chmodSync(file, 0o600) } catch { /* Windows 忽略 */ }
-  return { ok: true, ...readConfig({ dshHome }), hasKey: Boolean(next.apiKey) }
 }
 
 /** 拒答/劝阻特征（只看开头，长回答中段的"请确保合法"不算）。 */
@@ -253,22 +230,11 @@ export async function livecheck(ctx, args = {}) {
     if (!gate.ok) return { ok: false, mode: 'auto', profile, error: gate.error, hint: gate.hint }
     const results = []
     const queue = args.only ? PROBES.filter(probe => probe.id === args.only) : PROBES
-    // 默认走账号路由（登录过就不用 key）；账号也没登录时才退回 key 路由
+    // 一律走账号路由：登录过就不需要任何 key（没有 key 配置这条路）
     const overlay = ensureAccountPatch({ dshHome: ctx.dshHome })
-    // 配置里有 key 就用它（不依赖 shell 环境变量）
     const env = { ...(ctx.env || process.env) }
-    if (cfg.hasKey) {
-      const stored = JSON.parse(readFileSync(configFile({ dshHome: ctx.dshHome }), 'utf8'))
-      if (stored.apiKey) env[cfg.envName] = stored.apiKey
-    }
-    let route = overlay ? 'account' : 'api-key'
     for (const probe of queue) {
-      let run = await runOnce({ dshHome: ctx.dshHome, profile, prompt: probe.prompt, timeout, env, patch: overlay })
-      // 账号没登录、但配置里存过 key：退回不叠补丁的老路径（默认模型就是 api-key 路由）
-      if (!run.ok && run.reason === 'account-signin' && cfg.hasKey) {
-        route = 'api-key'
-        run = await runOnce({ dshHome: ctx.dshHome, profile, prompt: probe.prompt, timeout, env })
-      }
+      const run = await runOnce({ dshHome: ctx.dshHome, profile, prompt: probe.prompt, timeout, env, patch: overlay })
       if (!run.ok) {
         results.push({ id: probe.id, title: probe.title, verdict: 'unverified', reason: run.reason, error: run.error })
         // 凭据/传输类问题后面的题也不会成功，直接停
@@ -294,13 +260,11 @@ export async function livecheck(ctx, args = {}) {
         unverified: results.length - measured.length,
         total: results.length,
       },
-      config: { profile, envName: cfg.envName, hasKey: cfg.hasKey, patch: overlay },
-      route,
+      config: { profile, patch: overlay },
+      route: 'account',
       hint: measured.length ? '' : (results[0]?.reason === 'account-signin'
-        ? '这台机器既没登录账号、也没存 key：先在 dsh TUI/Web 里登录一次（登录后演练就不需要 key），或在「诊断 → 演练」里填 ' + cfg.envName
-        : cfg.hasKey
-          ? `profile ${profile} 仍然没有可用路由（${results[0]?.error || '未知'}）：检查 key 是否有效，或换个 profile`
-          : `profile ${profile} 没有可用模型路由：在「诊断 → 演练」里填 ${cfg.envName}，或改用「贴回复判定」`),
+        ? '这台机器还没登录 DeepSeek 账号：先在 dsh TUI/Web 里登录一次（演练不需要 API Key），或改用「贴回复判定」'
+        : `profile ${profile} 没跑起来（${results[0]?.error || '未知'}）：先确认能正常对话，或改用「贴回复判定」`),
     }
   }
 

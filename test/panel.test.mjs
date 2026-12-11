@@ -236,18 +236,17 @@ test('诊断页有演练区（取题 + 贴回复判定）', () => {
   assert.ok(/tab === 'doctor'\).*loadProbes\(\)/.test(PANEL_JS), '进诊断页自动取题')
 })
 
-test('演练能配模型路由（profile + key，不回显）', () => {
-  assert.ok(PANEL_HTML.includes('id="liveProfile"'), '要能选 profile')
-  assert.ok(PANEL_HTML.includes('id="liveKey"'), '要能填 key')
-  assert.ok(PANEL_HTML.includes('type="password"'), 'key 输入要遮起来')
-  assert.ok(PANEL_JS.includes("api('engine.livecheckConfig')"), '读配置')
-  assert.ok(PANEL_JS.includes("api('engine.livecheckConfigSet'"), '写配置')
-  assert.ok(PANEL_JS.includes("已存 key"), '只显示有没有 key，不回显')
+test('演练不再有 key 配置面（走账号路由，用户不需要配 key）', () => {
+  assert.ok(!PANEL_HTML.includes('id="liveKey"'), '不该再有 key 输入框')
+  assert.ok(!PANEL_HTML.includes('type="password"'), '不该再有密码框')
+  assert.ok(!PANEL_HTML.includes('id="liveSave"') && !PANEL_HTML.includes('id="liveClear"'), '不该再有存/清 key 按钮')
+  assert.ok(!PANEL_JS.includes("api('engine.livecheckConfigSet'"), '不该再有写配置的 op 调用')
+  assert.ok(PANEL_HTML.includes('不需要 API Key'), '要写明不需要 key')
 })
 
-test('演练必须显式传 profile（否则被自动补成 dsh-tui，交互式直接全挡）', () => {
-  assert.ok(PANEL_JS.includes("profile: $('liveProfile').value"), '要传下拉里选的 profile')
-  assert.ok(PANEL_HTML.includes('headless（一次性，推荐）'), '下拉只留能一次性执行的端')
+test('演练 profile 固定 headless（tui / web 是交互式，spawn 会一直挂着）', () => {
+  assert.ok(PANEL_JS.includes("profile: 'headless'"), '要显式传 headless')
+  assert.ok(!PANEL_JS.includes('liveProfile'), '不该再有 profile 下拉')
 })
 
 test('会话页：列表 + 查看/改名/导出/归档/删除', () => {

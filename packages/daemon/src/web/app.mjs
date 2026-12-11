@@ -351,12 +351,7 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
         <span class="drill-status" id="liveOut">空闲</span>
       </div>
       <div class="drill-cfg">
-        <span class="muted">自动模式用</span>
-        <select id="liveProfile"><option value="headless">headless（一次性，推荐）</option></select>
-        <input id="liveKey" type="password" placeholder="可选：API Key（账号没登录时才用）" size="36">
-        <button class="ghost" id="liveSave">保存</button>
-        <button class="ghost" id="liveClear">清除 Key</button>
-        <span class="muted" id="liveCfg"></span>
+        <span class="muted" id="liveCfg">自动模式：一次性 headless，用你已经登录的 DeepSeek 账号，不需要 API Key</span>
       </div>
     </div>
     <div id="liveResults"></div>

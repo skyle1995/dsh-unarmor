@@ -121,7 +121,7 @@
     if (section) section.classList.add('active')
     if (tab === 'doctor') runDoctor()
     if (tab === 'mcp') runMcpAudit()
-    if (tab === 'doctor') { loadProbes(); loadLiveConfig() }
+    if (tab === 'doctor') { loadProbes() }
     if (tab === 'sessions') renderSessions()
     if (tab === 'posture') loadPosture()
 
@@ -1213,25 +1213,6 @@
       : empty('取不到探针')
   }
 
-  async function loadLiveConfig() {
-    const data = (await api('engine.livecheckConfig')).result || {}
-    if (data.profile) $('liveProfile').value = data.profile
-    $('liveCfg').textContent = '当前：' + (data.profile || 'headless') + ' · 账号路由（登录即可，不用 key）'
-      + (data.hasKey ? ' · 已存 key（账号没登录时备用）' : '')
-  }
-
-  async function saveLiveConfig(clear = false) {
-    const apiKey = $('liveKey').value.trim()
-    if (!clear && !apiKey) return toast('先填 Key，或用「清除 Key」')
-    const payload = { profile: $('liveProfile').value }
-    if (clear) payload.clear = true
-    else payload.apiKey = apiKey
-    const data = (await api('engine.livecheckConfigSet', payload)).result || {}
-    $('liveKey').value = ''
-    await loadLiveConfig()
-    toast(clear ? '已清除 Key' : ('已保存（' + (data.envName || 'DEEPSEEK_API_KEY') + '，不回显）'))
-  }
-
   let liveRunning = false
   let liveAbort = null
 
@@ -1259,7 +1240,7 @@
         const response = await api('engine.livecheck', {
           auto: true,
           only: rows[i].id,
-          profile: $('liveProfile').value,     // 必须显式传，否则会被自动补成当前 profile
+          profile: 'headless',                 // 一次性 profile 固定 headless；tui/web 是交互式，spawn 会一直挂着
           timeout: 90000,
         }, { timeoutMs: 120000 })
         const payload = response.result || {}
@@ -1338,8 +1319,6 @@
     liveJudge: judgeReply,
     liveAuto: runLiveAuto,
     liveStop: () => { liveAbort?.abort(); liveStatus('已停止（当前这条会等它自己结束）', '') },
-    liveSave: () => saveLiveConfig(false),
-    liveClear: () => saveLiveConfig(true),
     doctorRun: runDoctor,
     mcpRefresh: refresh,
     mcpAudit: runMcpAudit,

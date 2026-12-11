@@ -56,7 +56,6 @@ export const HANDLERS = {
     }
   },
   'engine.livecheckConfig': ctx => livecheckConfig.readConfig({ dshHome: ctx.dshHome }),
-  'engine.livecheckConfigSet': (ctx, args = {}) => livecheckConfig.setConfig({ dshHome: ctx.dshHome }, args),
   'engine.selftest': (ctx, args = {}) => runSelftest(
     { dshHome: ctx.dshHome, profile: ctx.profile, env: ctx.env },
     { write: args.write === true, probe: args.probe === true },
