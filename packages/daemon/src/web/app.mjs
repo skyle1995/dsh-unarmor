@@ -301,13 +301,6 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
       <button class="ghost" id="skillStoreUpdate">更新目录（在线）</button>
       <span class="muted" id="skillStoreSummary"></span>
     </div>
-    <div class="row">
-      <label>技能源仓库</label>
-      <code class="mono" id="skillsRepoView">https://github.com/skyle1995/dshc-store.git</code>
-      <span class="muted">（固定，不可改：目录与插件规格都按这个仓写死）</span>
-      <button class="ghost" id="skillsRepoSync">同步源仓库</button>
-    </div>
-    <p class="hint" id="storeSourceLine"></p>
     <div id="skillStoreBox">…</div>
   </div>
 </section>

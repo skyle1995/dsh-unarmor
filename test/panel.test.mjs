@@ -290,3 +290,11 @@ test('会话页：全局 + 每个分组都有"勾选全部活跃/归档"的选�
   assert.ok(PANEL_JS.includes("data-op=\"sess.pickGroupArchived\""), '每个分组要有"勾选本组归档"')
   assert.ok(PANEL_JS.includes("op === 'sess.pickGroupActive'"), '分组勾选要有人接')
 })
+
+test('技能商店页和 MCP / 插件页一样：不显示商店地址，也不要额外的同步按钮', () => {
+  assert.ok(!PANEL_HTML.includes('skillsRepoView'), '不该再显示源仓地址')
+  assert.ok(!PANEL_HTML.includes('id="skillsRepoSync"'), '同步并进「更新目录（在线）」')
+  assert.ok(!PANEL_HTML.includes('id="storeSourceLine"'), '不要那行"生效目录"提示')
+  assert.ok(PANEL_HTML.includes('id="skillStoreUpdate"'), '保留「更新目录（在线）」')
+  assert.ok(PANEL_JS.includes("skillStoreUpdate: () => updateStore('skills')"), '更新按钮要接上')
+})

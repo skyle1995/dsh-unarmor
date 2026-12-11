@@ -119,6 +119,7 @@
     button.classList.add('active')
     const section = $(tab)
     if (section) section.classList.add('active')
+    checkBuildOnce()                       // 每切一次页签对一次构建指纹，别让人对着旧脚本操作
     if (tab === 'doctor') runDoctor()
     if (tab === 'mcp') runMcpAudit()
     if (tab === 'doctor') { loadProbes() }
@@ -720,11 +721,10 @@
   }
 
   /** 商店源信息（地址、缓存位置、技能源仓库） */
+  /** 源仓固定，页面不展示地址（和 MCP / 插件页一致）；只有本地那份被忽略的配置才提一句。 */
   async function renderStoreSources() {
     const data = (await api('catalog.sources')).result || {}
-    if ($('skillsRepoView')) $('skillsRepoView').textContent = data.skillsRepo || ''
-    $('storeSourceLine').textContent = '生效目录：' + (data.activeDir || '')
-      + (data.ignored ? '　（本地配置里的自定义地址 ' + data.ignored + ' 已忽略：源仓固定）' : '')
+    if (data.ignored) toast('本地配置里的商店地址 ' + data.ignored + ' 已忽略：源仓固定，按内置仓走')
   }
 
   async function updateStore(label) {
@@ -791,6 +791,10 @@
    * 面板 JS 是 daemon 现场读盘发的：daemon 重启过、代码变了，还开着的标签页仍在跑旧 JS
    * （勾选没反应、按钮没效果这类就是这么来的）。每次刷新时对一下构建指纹，变了就自动重载。
    */
+  function checkBuildOnce() {
+    getState().then(checkBuild).catch(() => {})
+  }
+
   function checkBuild(state) {
     const loaded = window.__DSHC_BUILD__
     const served = state?.build
@@ -1454,13 +1458,6 @@
     skillStoreReload: renderSkillStore,
     storeUpdate: () => updateStore('mcp'),
     skillStoreUpdate: () => updateStore('skills'),
-    skillsRepoSync: async () => {
-      toast('正在同步技能源仓库…')
-      const result = await api('catalog.syncSkillsRepo', {})
-      const data = result.result || {}
-      toast(data.ok ? ('已同步：' + data.dir) : ('同步失败：' + (data.error || result.error || '')))
-      await renderSkillStore()
-    },
     skillRefresh: refresh,
     sessionRefresh: async () => { toast('正在刷新…'); await renderSessions(); toast('已刷新 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })) },
     sessionAll: () => toggleAll(),
@@ -1525,4 +1522,6 @@
   renderSkillStore()
   renderPluginStore()
   renderStoreSources()
+  // 一直开着的标签页也要自愈：低频对一次指纹
+  setInterval(checkBuildOnce, 30000)
 })()
