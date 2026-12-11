@@ -239,3 +239,32 @@ test('applyPlan：可以从被吞坏的托管段里恢复（不叠加 wrapper）
   assert.match(text, /^- id: repeat-tool-reminder$/m, 'disable 行必须顶格')
   assert.deepEqual(validateManagedSection(text), [])
 })
+test('currentPosture：system-prompt 是整段 !!js 表达式时也能读出字面量（取最后一次覆盖）', async () => {
+  const { literalFromExpression } = await import('../packages/core/src/engine/posture.mjs')
+  const text = `- id: system-prompt
+  config: !!js >-
+    (() => {
+      const __dshcBase = (() => ({ "includeHarnessIdentity": true, personaPrefix: "旧" }))()
+      return Object.assign({}, __dshcBase || {}, { "includeHarnessIdentity": false, "personaPrefix": "", "includeRuntimeContext": true });
+    })()`
+  assert.equal(literalFromExpression(text, 'includeHarnessIdentity'), false, '最后一次出现才是最终值')
+  assert.equal(literalFromExpression(text, 'includeRuntimeContext'), true)
+  assert.equal(literalFromExpression(text, 'personaPrefix'), '')
+  assert.equal(literalFromExpression(text, '没这个键'), undefined)
+})
+
+test('currentPosture：表达式配置读不到时不能静默返回空对象字段', async () => {
+  const home = tmp()
+  const dshHome = path.join(home, '.dsh')
+  // 造一个只有 !!js 表达式的 profile patch 层
+  const profiles = path.join(dshHome, 'profiles', 'demo')
+  mkdirSync(profiles, { recursive: true })
+  writeFileSync(path.join(profiles, 'cordis.patch.yml'), `- id: system-prompt
+  config: !!js >-
+    (() => Object.assign({}, {}, { "includeHarnessIdentity": false, "includeRuntimeContext": true }))()
+`)
+  const posture = await import('../packages/core/src/engine/posture.mjs')
+  const current = posture.currentPosture({ dshHome, profile: 'demo' })
+  assert.equal(current.prompt.includeHarnessIdentity, false)
+  assert.equal(current.prompt.includeRuntimeContext, true)
+})

@@ -479,9 +479,22 @@ async function cmdPosture(args) {
   if (args.json) { console.log(JSON.stringify(result, null, 2)); return 0 }
 
   if (sub === 'show') {
-    console.log(`姿态文件  ${result.file}`)
-    console.log(`期望      approval=${result.desired.approval} sandbox=${result.desired.sandbox} identity=${result.desired.prompt.includeHarnessIdentity}`)
-    console.log(`当前配置  approval=${result.current.approval ?? '?'} sandbox=${result.current.sandbox ?? '?'} identity=${result.current.prompt.includeHarnessIdentity ?? '?'}`)
+    const show = value => (value === undefined ? '（读不到）' : value === '' ? '（空）' : String(value))
+    const want = result.desired || {}
+    const have = result.current || {}
+    const fields = [
+      ['approval', want.approval, have.approval],
+      ['sandbox', want.sandbox, have.sandbox],
+      ['官方身份', want.prompt?.includeHarnessIdentity, have.prompt?.includeHarnessIdentity],
+      ['运行时上下文', want.prompt?.includeRuntimeContext, have.prompt?.includeRuntimeContext],
+    ]
+    console.log(`姿态文件      ${result.file}`)
+    console.log('期望（文件）  ' + fields.map(([key, value]) => `${key}=${show(value)}`).join(' · '))
+    console.log('实际（生效）  ' + fields.map(([key, , value]) => `${key}=${show(value)}`).join(' · '))
+    const off = fields.filter(([, wanted, actual]) => String(wanted) !== String(actual))
+    console.log(off.length
+      ? '结论          与文件不一致：' + off.map(([key, wanted, actual]) => `${key} 期望 ${show(wanted)} 实际 ${show(actual)}`).join('；')
+      : '结论          四项与文件一致')
     return 0
   }
   if (sub === 'diff') {

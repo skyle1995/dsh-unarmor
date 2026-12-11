@@ -199,11 +199,20 @@
     // 顺带把"文件里写的"和"实际生效的"并排显示出来
     const fmt = value => (value === undefined || value === null || value === '' ? '—' : String(value).replace(/^'(.*)'$/, '$1'))
     if ($('postureOut')) {
+      // 四项都要显示：dshc 自己把 system-prompt 写成整段 !!js，读不到就明说，别静默省略
+      const fields = [
+        ['approval', desired.approval, current.approval],
+        ['sandbox', desired.sandbox, current.sandbox],
+        ['官方身份', desired.prompt?.includeHarnessIdentity, current.prompt?.includeHarnessIdentity],
+        ['运行时上下文', desired.prompt?.includeRuntimeContext, current.prompt?.includeRuntimeContext],
+      ]
+      const off = fields.filter(([, wanted, actual]) => String(wanted) !== String(actual))
       $('postureOut').textContent = '姿态文件：' + (data.file || '—') + '\n'
-        + '期望（文件）：approval=' + fmt(desired.approval) + ' · sandbox=' + fmt(desired.sandbox)
-        + ' · 官方身份=' + fmt(desired.prompt?.includeHarnessIdentity) + ' · 运行时上下文=' + fmt(desired.prompt?.includeRuntimeContext) + '\n'
-        + '实际（dump-config）：approval=' + fmt(current.approval) + ' · sandbox=' + fmt(current.sandbox)
-        + (Object.keys(current.prompt || {}).length ? ' · prompt=' + JSON.stringify(current.prompt) : '')
+        + '期望（文件）：' + fields.map(([key, wanted]) => key + '=' + fmt(wanted)).join(' · ') + '\n'
+        + '实际（dump-config）：' + fields.map(([key, , actual]) => key + '=' + fmt(actual)).join(' · ') + '\n'
+        + (off.length
+          ? '结论：与文件不一致 —— ' + off.map(([key, wanted, actual]) => key + ' 期望 ' + fmt(wanted) + ' 实际 ' + fmt(actual)).join('；')
+          : '结论：四项与文件一致')
     }
   }
 

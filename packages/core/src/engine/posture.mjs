@@ -337,12 +337,43 @@ export function verifyPosture({ posture, dshHome, profile, timeout = 90000 }) {
 }
 
 /** 从生效配置里读回当前姿态（用于 show）。 */
+/**
+ * 从 `!!js` 表达式文本里捞字面量键值。
+ * 为什么需要：dshc 自己就把 system-prompt 的 config 写成整段表达式
+ * （`config: !!js >- (() => { … return Object.assign({}, __dshcBase, { "includeHarnessIdentity": false, … }) })()`），
+ * 静态按 YAML 解析拿不到键，页面上"实际生效"那行就一直空着。
+ * 取**最后一次出现**：表达式末尾 Object.assign 里那一份才是最终覆盖值。
+ */
+export function literalFromExpression(text, key) {
+  const source = String(text || '')
+  const pattern = new RegExp(`["']?${key}["']?\\s*:\\s*("[^"]*"|'[^']*'|true|false|null|-?\\d+(?:\\.\\d+)?)`, 'g')
+  let hit = null
+  let match
+  while ((match = pattern.exec(source)) !== null) hit = match[1]
+  if (hit === null) return undefined
+  if (hit === 'true') return true
+  if (hit === 'false') return false
+  if (hit === 'null') return null
+  const unquoted = hit.replace(/^["']|["']$/g, '')
+  const numeric = Number(unquoted)
+  return Number.isFinite(numeric) && String(numeric) === unquoted ? numeric : unquoted
+}
+
+/** 去掉值外面的引号，页面/命令里统一显示。 */
+function plain(value) {
+  if (typeof value === 'string') return value.replace(/^'(.*)'$/, '$1').replace(/^"(.*)"$/, '$1')
+  return value
+}
+
+/** 从生效配置里读回当前姿态（用于 show）。表达式配置按字面量兜底。 */
 export function currentPosture({ aiScope, dshHome, profile }) {
   const effective = effectiveBlocks({ aiScope, dshHome, profile })
   const read = (row, key) => {
     const block = effective.get(row)
     if (!block) return undefined
-    return configValues(asLines(block.text), extractBlocks(block.text).get(row))[key]
+    const direct = configValues(asLines(block.text), extractBlocks(block.text).get(row))[key]
+    if (direct !== undefined) return plain(direct)
+    return literalFromExpression(block.text, key)          // 整段 !!js 的情况
   }
   return {
     approval: read('approval', 'policy'),
