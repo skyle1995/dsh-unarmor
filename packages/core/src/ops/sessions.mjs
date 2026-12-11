@@ -372,6 +372,11 @@ export function archive({ dshHome, env = process.env } = {}, { id, force = false
   const to = path.join(archiveRoot({ dshHome }), path.basename(path.dirname(row.dir)), path.basename(row.dir))
   mkdirSync(path.dirname(to), { recursive: true })
   try { renameSync(row.dir, to) } catch (error) { return { ok: false, error: `移动失败：${error?.message || error}` } }
+  // 回读校验：挪过去必须真有正文。宿主在跑时会清"对不上账"的目录，曾把归档内容清空过。
+  if (!existsSync(path.join(to, SESSION_FILE))) {
+    try { renameSync(to, row.dir) } catch { /* 回滚失败就把现场留在错误里 */ }
+    return { ok: false, error: '归档后目标位置没有正文文件（多半是宿主把它当垃圾清了），已回滚' }
+  }
   return { ok: true, id: row.id, to }
 }
 
@@ -390,6 +395,10 @@ export function restore({ dshHome, env = process.env } = {}, { id, force = false
   if (existsSync(to)) return { ok: false, error: `目标位置已有同名会话：${to}` }
   mkdirSync(path.dirname(to), { recursive: true })
   try { renameSync(from, to) } catch (error) { return { ok: false, error: `移动失败：${error?.message || error}` } }
+  if (!existsSync(path.join(to, SESSION_FILE))) {
+    try { renameSync(to, from) } catch { /* 回滚失败就把现场留在错误里 */ }
+    return { ok: false, error: '还原后目标位置没有正文文件，已回滚' }
+  }
   return { ok: true, id: row.id, to }
 }
 
@@ -415,19 +424,30 @@ export function remove({ dshHome, env = process.env } = {}, { id, force = false 
  * @param {{ dshHome?: string, env?: object }} ctx
  * @param {{ action: 'archive'|'restore'|'remove', ids: string[], force?: boolean }} args
  */
-export function batch(ctx, { action, ids, force = false } = {}) {
+export function batch(ctx, { action, ids, force = false, includeArchived = false } = {}) {
   const wanted = Array.isArray(ids) ? ids.map(String).filter(Boolean) : []
   if (!wanted.length) return { ok: false, action, done: [], failed: [], error: '没有选中任何会话' }
+  // 批量删除默认跳过归档行：面板勾选容易连归档一起勾上，一次删掉整批（真发生过）
+  let skipped = []
+  let idList = wanted
+  if (action === 'remove' && !includeArchived) {
+    const archived = new Set(list({ dshHome: ctx.dshHome }).sessions.filter(row => row.archived).map(row => row.id))
+    idList = wanted.filter(id => !archived.has(id))
+    skipped = wanted.filter(id => archived.has(id))
+    if (!idList.length) {
+      return { ok: false, action, done: [], failed: [], skipped, error: `选中的 ${wanted.length} 条都在归档里；要删归档请显式勾「含归档」` }
+    }
+  }
   const runner = action === 'archive' ? archive : action === 'restore' ? restore : action === 'remove' ? remove : null
   if (!runner) return { ok: false, action, done: [], failed: [], error: `不支持的批量操作：${action}` }
   const done = []
   const failed = []
-  for (const id of wanted) {
+  for (const id of idList) {
     const result = runner({ dshHome: ctx.dshHome, env: ctx.env }, { id, force })
     if (result.ok) done.push(id)
     else failed.push({ id, error: result.error })
   }
-  return { ok: failed.length === 0, action, done, failed }
+  return { ok: failed.length === 0, action, done, failed, skipped }
 }
 
 /** 导出成 Markdown（贴给别人看/存档）。 */

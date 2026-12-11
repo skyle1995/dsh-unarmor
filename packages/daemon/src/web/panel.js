@@ -1167,10 +1167,14 @@
     toast('正在执行…')
     const response = await api('sessions.batch', { action, ids: targets.map(row => row.id), force: hostsBusy })
     const data = response.result || {}
+    const label = { archive: '归档', restore: '激活', remove: '删除' }[action] || action
+    const skipped = data.skipped?.length ? ('，跳过归档里的 ' + data.skipped.length + ' 条') : ''
     if (data.failed?.length) {
-      toast('部分失败：' + data.failed.slice(0, 2).map(item => item.error).join('；'))
+      toast('部分失败：' + data.failed.slice(0, 2).map(item => item.error).join('；') + skipped)
+    } else if (data.error) {
+      toast(data.error)
     } else {
-      toast('已' + ({ archive: '归档', restore: '激活', remove: '删除' }[action] || action) + ' ' + (data.done?.length || 0) + ' 条')
+      toast('已' + label + ' ' + (data.done?.length || 0) + ' 条' + skipped)
     }
     for (const row of targets) picked.delete(row.id)
     await renderSessions()
