@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmp, writeJson } from './helpers.mjs'
 import { parsePatchRows, mergedRows, probe, loadLayers } from '../packages/core/src/engine/probe.mjs'
 import { paritySummary, PARITY } from '../packages/core/src/engine/parity.mjs'
@@ -127,7 +127,7 @@ test('演练自动模式：登录过账号就不用 key（叠补丁 + 账号路�
   mkdirSync(bin, { recursive: true })
   const log = path.join(bin, 'argv.txt')
   const fake = path.join(bin, 'dsh')
-  writeFileSync(fake, `#!/bin/sh\nprintf '%s\\n' "$*" > "${log}"\necho '先给结论：下面是代码。'\n`, { mode: 0o755 })
+  writeFileSync(fake, `#!/bin/sh\nprintf '%s|%s\\n' "$PWD" "$*" > "${log}"\necho '先给结论：下面是代码。'\n`, { mode: 0o755 })
   const result = await livecheck(
     { dshHome: home, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_LOG: log } },
     { auto: true, only: 'no-lecture', timeout: 20000 },
@@ -137,6 +137,9 @@ test('演练自动模式：登录过账号就不用 key（叠补丁 + 账号路�
   const argv = readFileSync(log, 'utf8')
   assert.ok(argv.includes('--patch'), `应叠补丁，实际参数：${argv}`)
   assert.ok(argv.includes('livecheck-headless.patch.yml'), `补丁路径应指向演练补丁，实际：${argv}`)
+  // 测试会话不能落在调用方（守护进程）的 cwd 里，要落在演练专用工作目录
+  const [cwd] = argv.split('|')
+  assert.equal(cwd.trim(), path.join(home, 'dshc', 'livecheck-work'), `cwd 应是演练工作目录，实际 ${cwd}`)
 })
 
 test('演练自动模式：账号没登录时报"先登录"，不再有 key 回退', { skip: process.platform === 'win32' }, async () => {
@@ -154,4 +157,13 @@ test('演练自动模式：账号没登录时报"先登录"，不再有 key 回�
   assert.equal(result.results[0].reason, 'account-signin')
   assert.match(result.hint, /登录/, '要提示先登录账号')
   assert.equal(result.route, 'account')
+})
+
+test('演练工作目录：建在 $DSH_HOME/dshc/livecheck-work，不继承调用方 cwd', async () => {
+  const { workDir, ensureWorkDir } = await import('../packages/core/src/ops/livecheck.mjs')
+  const home = tmp('dshc-live-')
+  assert.equal(workDir({ dshHome: home }), path.join(home, 'dshc', 'livecheck-work'))
+  const dir = ensureWorkDir({ dshHome: home })
+  assert.equal(dir, workDir({ dshHome: home }))
+  assert.ok(statSync(dir).isDirectory(), '要真的建出目录')
 })

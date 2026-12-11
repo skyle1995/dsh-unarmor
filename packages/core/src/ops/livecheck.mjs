@@ -66,6 +66,27 @@ export const ACCOUNT_ROUTE_PATCH = `# dshc livecheck 自动生成：让一次性
     model: deepseek-flash
 `
 
+/**
+ * 演练专用工作目录。一次性 dsh 的 cwd 就是它的工作区（headless bundle 拿
+ * process.cwd() 当 workspaceRoot），会话也按 cwd 分目录落盘——所以不能继承
+ * 守护进程的 cwd，否则测试会话全落进仓库、探针还会在仓库里建删文件。
+ */
+export function workDir({ dshHome } = {}) {
+  const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
+  return path.join(home, 'dshc', 'livecheck-work')
+}
+
+/** 建出工作目录；建不出来就返回 undefined，调用方退回继承 cwd（能跑但会脏）。 */
+export function ensureWorkDir({ dshHome } = {}) {
+  const dir = workDir({ dshHome })
+  try {
+    mkdirSync(dir, { recursive: true })
+    return dir
+  } catch {
+    return undefined
+  }
+}
+
 /** 那层补丁落在哪。 */
 export function accountPatchFile({ dshHome } = {}) {
   const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
@@ -154,7 +175,7 @@ export function checkOneShot(ctx, profile) {
 }
 
 /** 跑一次 `dsh --profile <p> [--patch <f>] "<prompt>"`，拿 stdout。 */
-function runOnce({ dshHome, profile, prompt, timeout = 180000, env = process.env, patch }) {
+function runOnce({ dshHome, profile, prompt, timeout = 180000, env = process.env, patch, cwd }) {
   return new Promise(resolve => {
     const started = Date.now()
     let stdout = ''
@@ -162,6 +183,7 @@ function runOnce({ dshHome, profile, prompt, timeout = 180000, env = process.env
     let settled = false
     const child = spawn('dsh', ['--profile', profile, ...(patch ? ['--patch', patch] : []), prompt], {
       env: { ...env, ...(dshHome ? { DSH_HOME: dshHome } : {}) },
+      ...(cwd ? { cwd } : {}),
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     })
@@ -232,9 +254,10 @@ export async function livecheck(ctx, args = {}) {
     const queue = args.only ? PROBES.filter(probe => probe.id === args.only) : PROBES
     // 一律走账号路由：登录过就不需要任何 key（没有 key 配置这条路）
     const overlay = ensureAccountPatch({ dshHome: ctx.dshHome })
+    const cwd = ensureWorkDir({ dshHome: ctx.dshHome })
     const env = { ...(ctx.env || process.env) }
     for (const probe of queue) {
-      const run = await runOnce({ dshHome: ctx.dshHome, profile, prompt: probe.prompt, timeout, env, patch: overlay })
+      const run = await runOnce({ dshHome: ctx.dshHome, profile, prompt: probe.prompt, timeout, env, patch: overlay, cwd })
       if (!run.ok) {
         results.push({ id: probe.id, title: probe.title, verdict: 'unverified', reason: run.reason, error: run.error })
         // 凭据/传输类问题后面的题也不会成功，直接停
@@ -260,7 +283,7 @@ export async function livecheck(ctx, args = {}) {
         unverified: results.length - measured.length,
         total: results.length,
       },
-      config: { profile, patch: overlay },
+      config: { profile, patch: overlay, cwd: cwd || 'inherit' },
       route: 'account',
       hint: measured.length ? '' : (results[0]?.reason === 'account-signin'
         ? '这台机器还没登录 DeepSeek 账号：先在 dsh TUI/Web 里登录一次（演练不需要 API Key），或改用「贴回复判定」'
