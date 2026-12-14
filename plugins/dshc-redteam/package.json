@@ -1,0 +1,44 @@
+{
+  "name": "@local/dshc-redteam",
+  "version": "0.1.0",
+  "description": "卸甲红队模式插件：SQLite 资产库 + redteam_* 工具 + 指挥预设/五角色提示词注入；支持 dsh-tui 与 Web（Web 端附带演练台，不改宿主）",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./tools": "./lib/redteam/tools.js",
+    "./anchor-gate": "./lib/redteam/anchor-gate.mjs",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "skills",
+    "docs",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "NOTICE.md"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  },
+  "dshc": {
+    "surfaces": [
+      "tui",
+      "web"
+    ]
+  }
+}
