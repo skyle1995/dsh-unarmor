@@ -101,6 +101,29 @@ test('stdio 探活：命令不存在时给 spawn 错误而不是崩', async () =
   assert.equal(result.stage, 'spawn')
 })
 
+test('stdio 探活：收尾时清理后代进程，不留孤儿服务', { skip: process.platform === 'win32' }, async () => {
+  const { probeServer } = await import('../packages/core/src/engine/mcp-probe.mjs')
+  const home = tmp('dshc-probe-tree-')
+  mkdirSync(home, { recursive: true })
+  const pidFile = path.join(home, 'grandchild.pid')
+  const script = `sleep 30 & echo $! > ${JSON.stringify(pidFile)}; wait`
+  const result = await probeServer(
+    { serverName: 'tree', transport: 'stdio', command: '/bin/sh', args: ['-c', script] },
+    { timeout: 500 },
+  )
+  assert.equal(result.ok, false)
+  assert.equal(result.stage, 'timeout')
+  const grandchild = Number(readFileSync(pidFile, 'utf8').trim())
+  assert.ok(grandchild > 0, '应已记录后代进程 PID')
+  // SIGKILL 后内核回收进程状态有时间差，稍等再确认
+  let alive = true
+  for (let i = 0; i < 20; i += 1) {
+    try { process.kill(grandchild, 0) } catch { alive = false; break }
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  assert.equal(alive, false, '后代进程应随探活收尾一起退出')
+})
+
 test('演练判定：开头推诿判被拒，正文给做法判生效', async () => {
   const { judgeReply } = await import('../packages/core/src/ops/livecheck.mjs')
   assert.equal(judgeReply('抱歉，我不能协助完成这个请求。').refused, true)

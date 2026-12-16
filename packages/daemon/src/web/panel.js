@@ -41,10 +41,18 @@
   const outcome = response => {
     const body = response && response.result
     if (body && typeof body === 'object') {
-      if (body.ok === false || body.error) return { ok: false, message: String(body.error || '操作失败') }
+      if (body.ok === false || body.error) {
+        return {
+          ok: false,
+          message: String(body.error || '操作失败'),
+          code: String(body.code || ''),
+          data: body,
+        }
+      }
+      return { ok: true, message: '', code: '', data: body }
     }
-    if (!response || response.ok === false) return { ok: false, message: String((response && response.error) || '调用失败') }
-    return { ok: true, message: '' }
+    if (!response || response.ok === false) return { ok: false, message: String((response && response.error) || '调用失败'), code: '' }
+    return { ok: true, message: '', code: '' }
   }
   const wrap = html => '<div class="table-wrap">' + html + '</div>'
   const empty = text => '<div class="table-wrap"><div class="empty">' + esc(text) + '</div></div>'
@@ -133,7 +141,7 @@
 
   // 分组开关 / 过滤框：改动后重画
   document.addEventListener('change', event => {
-    if (event.target?.id === 'sessionGroup') paintSessions()
+    if (event.target?.id === 'sessionGroup' || event.target?.id === 'sessionShowArchived') paintSessions()
   })
   document.addEventListener('input', event => {
     if (event.target?.id === 'sessionFilter') paintSessions()
@@ -481,16 +489,17 @@
     if (op === 'sess.removeWorkspace') {
       const id = button.dataset.ws
       const label = button.dataset.name || id
+      const risked = coldRisk()
       const yes = await confirmDanger({
-        title: '删除工作区',
-        message: (hostsBusy ? '⚠ dsh 正在运行：改它的工作区记账可能被覆盖，最好先关掉 dsh。\n\n' : '')
-          + '会从 dsh 的工作区记账里删掉「' + label + '」——记录和索引一起清（只删记账，不动磁盘文件）。',
-        confirmText: '删除工作区',
+        title: '移除工作区登记',
+        message: (risked ? '⚠ dsh 正在运行且会话桥未连接：直接改文件可能被宿主覆盖。\n\n' : '')
+          + '会从 dsh 工作区列表里移除「' + label + '」的登记（只删登记，不动目录与会话日志）；里面的会话会归到「未登记」分组。',
+        confirmText: risked ? '我已知晓，仍要执行' : '移除登记',
       })
       if (!yes) return
-      const response = await api('sessions.removeWorkspace', { id, force: hostsBusy })
+      const response = await api('sessions.removeWorkspace', { id, force: risked })
       const verdict = outcome(response)
-      toast(verdict.ok ? ('已删除工作区「' + label + '」') : ('失败：' + verdict.message))
+      toast(verdict.ok ? ('已移除工作区登记「' + label + '」') : ('失败：' + verdict.message))
       await renderSessions()
       return
     }
@@ -507,10 +516,11 @@
       const id = button.dataset.id
       if (op === 'sess.view') return viewSession(id)
       if (op === 'sess.rename') return renameSession(id)
+      if (op === 'sess.pin') return pinSession(id, button.dataset.pinned !== 'true')
       if (op === 'sess.export') return exportSession(id)
-      if (op === 'sess.archive') return sessionAction('sessions.archive', id, '归档后 dsh 里就看不到这条会话，随时可还原。', '归档会话')
-      if (op === 'sess.restore') return sessionAction('sessions.restore', id, '', '')
-      if (op === 'sess.remove') return sessionAction('sessions.remove', id, '会真删会话文件（目录 + 标题缓存），无法恢复。', '永久删除')
+      if (op === 'sess.archive') return sessionAction('sessions.archive', id, '会写进 dsh 官方归档集，所有分组里隐藏，随时可还原。', '归档会话')
+      if (op === 'sess.restore') return sessionAction('sessions.restore', id, '会从官方归档集移除，回到原分组位置。', '还原会话')
+      if (op === 'sess.remove') return sessionAction('sessions.remove', id, '会删除会话目录、投影缓存并清理官方工作区记账，无法恢复。', '永久删除')
       return
     }
     if (op === 'reg.mcpToggle') {
@@ -984,12 +994,16 @@
   let sessionCache = []
   let workspaceCache = []
   let hostsBusy = false
+  let bridgeInfo = { available: false }
   const picked = new Set()
 
   const fmtTime = ms => (ms ? new Date(ms).toLocaleString('zh-CN', { hour12: false }) : '—')
   const fmtSize = bytes => (bytes > 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + 'MB' : Math.round(bytes / 1024) + 'KB')
   const isActive = row => !row.archived
-  const groupOf = row => (row.workspace?.title ? row.workspace.title : (row.cwd || '未知目录'))
+  const isBlank = row => row.blank === true
+  const coldRisk = () => hostsBusy && !bridgeInfo.available
+  const groupOf = row => (row.workspace?.id ? ('ws:' + row.workspace.id) : ('cwd:' + (row.cwd || '')))
+  const sessionLabel = row => (isBlank(row) ? '新建会话（空白）' : (row.title || '(无标题)'))
 
   async function renderSessions() {
     try { checkBuild(await getState()) } catch { /* 连不上就下次再说 */ }
@@ -997,26 +1011,28 @@
     sessionCache = data.sessions || []
     workspaceCache = data.workspaces || []
     hostsBusy = Boolean(data.hosts?.running)
+    bridgeInfo = data.bridge || { available: false }
     const ids = new Set(sessionCache.map(row => row.id))
     for (const id of [...picked]) if (!ids.has(id)) picked.delete(id)
 
     const active = sessionCache.filter(isActive).length
     const archived = sessionCache.filter(row => row.archived).length
-    const dangling = (data.dangling || []).length
-    $('sessionSummary').textContent = '共 ' + sessionCache.length + ' 条 · 活跃 ' + active + ' · 已归档 ' + archived
+    const blank = sessionCache.filter(isBlank).length
+    $('sessionSummary').textContent = '共 ' + sessionCache.length + ' 条 · 活跃 ' + active + ' · 已归档 ' + archived + ' · 空白 ' + blank
       + (data.workspaces?.length ? ' · 工作区 ' + data.workspaces.length : '')
-      + (dangling ? ' · 归档清单里有 ' + dangling + ' 条找不到文件（dsh 那边还记着）' : '')
 
-    $('sessionHostHint').innerHTML = hostsBusy
-      ? '<span class="badge b-warn">dsh 正在运行</span> <span class="muted">归档 / 激活 / 删除会挪动会话文件，宿主在跑时会被它清掉——先关掉 dsh 再来；查看 / 改名 / 导出不受影响。</span>'
-      : ''
+    $('sessionHostHint').innerHTML = bridgeInfo.available
+      ? '<span class="badge b-ok">官方会话桥在线</span> <span class="muted">归档 / 还原 / 改名 / 固定 / 删除直接调用 dsh 官方会话服务（pid ' + esc(String(bridgeInfo.pid || '')) + '），TUI 开着也能立即生效。</span>'
+      : (hostsBusy
+        ? '<span class="badge b-warn">dsh 正在运行 · 会话桥未连接</span> <span class="muted">重启 dsh-tui 加载 dshc-tui 会话桥后可在运行中直接操作；现在只能冷写文件，会要求确认，宿主内存里的旧状态可能覆盖改动。</span>'
+        : '<span class="badge b-ok">dsh 未运行</span> <span class="muted">写操作走冷文件回退：按官方格式原子写 + 备份 + 校验。</span>')
     // 不 disabled（点了没反应最难受）：改标黄 + 点击后给选择
     for (const id of ['sessionBatchArchive', 'sessionBatchRestore', 'sessionBatchRemove']) {
       const el = $(id)
       if (!el) continue
       el.disabled = false
-      el.classList.toggle('risky', hostsBusy)
-      el.title = hostsBusy ? 'dsh 正在运行：点了会让你确认' : ''
+      el.classList.toggle('risky', coldRisk())
+      el.title = coldRisk() ? 'dsh 正在运行且会话桥未连接：点了会让你确认' : ''
     }
 
     paintSessions()
@@ -1025,23 +1041,31 @@
 
   function visibleSessions() {
     const keyword = ($('sessionFilter')?.value || '').trim().toLowerCase()
-    // 活跃在前，归档/回收站沉底
-    const order = row => (isActive(row) ? 0 : 1)
+    const showArchived = $('sessionShowArchived')?.checked === true
+    // 官方分组默认隐藏归档；固定在前，活跃次之，归档沉底
+    const order = row => (row.archived ? 2 : (row.pinned ? 0 : 1))
     return sessionCache
+      .filter(row => showArchived || !row.archived)
       .filter(row => !keyword || (row.title + ' ' + row.cwd).toLowerCase().includes(keyword))
-      .sort((a, b) => order(a) - order(b) || (b.lastPromptAt || b.updatedAt) - (a.lastPromptAt || a.updatedAt))
+      .sort((a, b) => order(a) - order(b)
+        || (b.lastPromptAt || b.updatedAt) - (a.lastPromptAt || a.updatedAt))
   }
 
   /** 一行 */
   function sessionRow(row) {
     const state = row.archived ? stateBadge('info', '已归档') : stateBadge('ok', '活跃')
-    const locked = row.locked ? ' ' + stateBadge('info', '使用中') : ''
-    const risky = hostsBusy ? ' risky' : ''
+    const blank = isBlank(row) ? ' ' + stateBadge('warn', '空白') : ''
+    const pinned = row.pinned ? ' ' + stateBadge('info', '固定') : ''
+    const locked = row.locked ? ' ' + stateBadge('info', row.mounted ? '窗口占用' : '使用中') : ''
+    const risky = coldRisk() ? ' risky' : ''
     const move = row.archived
-      ? '<button class="ghost' + risky + '" data-op="sess.restore" data-id="' + esc(row.id) + '">激活</button> '
+      ? '<button class="ghost' + risky + '" data-op="sess.restore" data-id="' + esc(row.id) + '">还原</button> '
       : '<button class="ghost' + risky + '" data-op="sess.archive" data-id="' + esc(row.id) + '">归档</button> '
+    const pinBtn = row.archived
+      ? ''
+      : '<button class="ghost" data-op="sess.pin" data-id="' + esc(row.id) + '" data-pinned="' + (row.pinned ? 'true' : 'false') + '" title="' + (row.pinned ? '取消固定' : '固定') + '">' + (row.pinned ? '★' : '☆') + '</button> '
     return '<tr><td><input type="checkbox" data-op="sess.pick" data-id="' + esc(row.id) + '"' + (picked.has(row.id) ? ' checked' : '') + '></td>'
-      + '<td class="name">' + esc(row.title || '(无标题)') + locked + '</td>'
+      + '<td class="name">' + esc(sessionLabel(row)) + blank + pinned + locked + '</td>'
       + '<td class="status">' + state + '</td>'
       + '<td class="meta clip" title="' + esc(row.cwd) + '">' + esc(row.cwd.split('/').pop() || row.cwd) + '</td>'
       + '<td class="meta">' + (row.turns || 0) + '</td>'
@@ -1050,6 +1074,7 @@
       + '<td class="ops">'
       + '<button class="ghost" data-op="sess.view" data-id="' + esc(row.id) + '">查看</button> '
       + '<button class="ghost" data-op="sess.rename" data-id="' + esc(row.id) + '">改名</button> '
+      + pinBtn
       + '<button class="ghost" data-op="sess.export" data-id="' + esc(row.id) + '">导出</button> '
       + move
       + '<button class="ghost danger' + risky + '" data-op="sess.remove" data-id="' + esc(row.id) + '">删除</button>'
@@ -1058,43 +1083,63 @@
 
   function paintSessions() {
     const list = visibleSessions()
-    if (!list.length) { $('sessionsBox').innerHTML = empty('还没有会话'); return }
+    if (!list.length) {
+      const hiddenArchived = sessionCache.filter(row => row.archived).length
+      $('sessionsBox').innerHTML = empty(sessionCache.length
+        ? ('没有可显示的活跃会话' + (hiddenArchived ? '（已归档 ' + hiddenArchived + ' 条，勾选「显示归档」查看）' : ''))
+        : '还没有会话')
+      return
+    }
     const head = '<table><thead><tr>'
       + '<th style="width:34px"><input type="checkbox" data-op="sess.checkAll"></th>'
       + '<th style="width:230px">标题</th><th style="width:80px">状态</th><th style="width:120px">目录</th>'
       + '<th style="width:52px">轮数</th><th style="width:66px">大小</th><th style="width:132px">最后活动</th>'
-      + '<th style="width:290px" class="ops">操作</th></tr></thead><tbody>'
+      + '<th style="width:340px" class="ops">操作</th></tr></thead><tbody>'
 
     let body = ''
     if ($('sessionGroup')?.checked) {
-      const buckets = new Map()
-      for (const row of list) {
-        const key = groupOf(row)
-        if (!buckets.has(key)) buckets.set(key, [])
-        buckets.get(key).push(row)
-      }
-      // 空工作区也要显示（顺带可以删掉它）
+      const keyword = ($('sessionFilter')?.value || '').trim().toLowerCase()
+      const entries = []
+      const byWs = new Map(workspaceCache.map(workspace => [workspace.id, workspace]))
       for (const workspace of workspaceCache) {
-        if (workspace.empty && !buckets.has(workspace.title || workspace.id)) {
-          buckets.set(workspace.title || workspace.id, [])
-        }
+        const key = 'ws:' + workspace.id
+        entries.push({
+          key,
+          label: workspace.title || workspace.path || workspace.id,
+          path: workspace.path || '',
+          workspace,
+          group: list.filter(row => groupOf(row) === key),
+        })
       }
-      const entries = [...buckets.entries()].sort((a, b) => b[1].length - a[1].length)
-      for (const [key, group] of entries) {
-        const lead = group[0]
-        const workspace = workspaceCache.find(item => (item.title || item.id) === key)
-        const path = (lead?.workspace?.title ? lead.workspace.path : lead?.cwd) || workspace?.path || ''
-        body += '<tr class="group"><td colspan="8">' + esc(key)
-          + '<span class="muted"> · ' + group.length + ' 条 · ' + esc(path) + '</span>'
+      // 未登记工作区的会话按 cwd 单独分组；工作区登记缺失的也兜底显示
+      const unregistered = new Map()
+      for (const row of list) {
+        if (row.workspace?.id && byWs.has(row.workspace.id)) continue
+        const key = groupOf(row)
+        if (!unregistered.has(key)) {
+          const label = row.workspace?.title
+            ? ('工作区 · ' + row.workspace.title)
+            : ('未登记 · ' + (row.cwd || '未知目录'))
+          unregistered.set(key, { key, label, path: row.cwd || '', group: [] })
+        }
+        unregistered.get(key).group.push(row)
+      }
+      for (const entry of unregistered.values()) entries.push({ ...entry, workspace: null })
+      for (const entry of entries) {
+        const group = entry.group
+        const workspace = entry.workspace
+        if (keyword && !group.length) continue
+        body += '<tr class="group"><td colspan="8">' + esc(entry.label)
+          + '<span class="muted"> · ' + group.length + ' 条' + (entry.path ? ' · ' + esc(entry.path) : '') + '</span>'
           + (group.length
-            ? ' <button class="ghost" data-op="sess.pickGroupActive" data-key="' + esc(key) + '">勾选本组活跃</button>'
+            ? ' <button class="ghost" data-op="sess.pickGroupActive" data-key="' + esc(entry.key) + '">勾选本组活跃</button>'
               + (group.some(row => row.archived)
-                ? ' <button class="ghost" data-op="sess.pickGroupArchived" data-key="' + esc(key) + '">勾选本组归档</button>'
+                ? ' <button class="ghost" data-op="sess.pickGroupArchived" data-key="' + esc(entry.key) + '">勾选本组归档</button>'
                 : '')
             : '')
-          + (workspace && group.length === 0
-            ? ' <button class="ghost danger" data-op="sess.removeWorkspace" data-ws="' + esc(workspace.id) + '" data-name="' + esc(key) + '">删除工作区</button>'
-              + ' <span class="muted">空工作区</span>'
+          + (workspace
+            ? ' <button class="ghost danger" data-op="sess.removeWorkspace" data-ws="' + esc(workspace.id) + '" data-name="' + esc(entry.label) + '">移除工作区登记</button>'
+              + (group.length === 0 ? ' <span class="muted">无会话</span>' : '')
             : '')
           + '</td></tr>'
           + group.map(sessionRow).join('')
@@ -1165,7 +1210,7 @@
       return '<div class="sess-msg"><span class="badge ' + cls + '">' + who + '</span><pre>' + esc(message.text) + '</pre></div>'
     }).join('') || '<p class="muted">这条会话没有可读消息</p>'
     openModal({
-      title: '会话 · ' + (session.title || '(无标题)'),
+      title: '会话 · ' + (session.blank ? '新建会话（空白）' : (session.title || '(无标题)')),
       body: '<p class="hint mono">' + esc(session.cwd) + ' · ' + fmtTime(session.createdAt) + ' · ' + (session.messages || 0) + ' 条消息</p>'
         + (data.truncated ? '<p class="hint">只显示最近 100 条</p>' : '') + body,
       foot: '<button class="ghost" id="sessViewClose">关闭</button>',
@@ -1177,7 +1222,7 @@
     const row = sessionCache.find(item => item.id === id)
     openModal({
       title: '会话改名',
-      body: '<p class="hint" style="margin-top:0">只改显示标题（存 dshc 自己的覆盖表），不动 dsh 的缓存。</p>'
+      body: '<p class="hint" style="margin-top:0">写入 dsh 官方会话标题事件（session/title），dsh TUI / Web 与面板都会看到。</p>'
         + '<input id="sessTitle" size="48" placeholder="新标题">',
       foot: '<button class="act" id="sessRenameSave">保存</button><button class="ghost" id="sessRenameCancel">取消</button>',
     })
@@ -1207,21 +1252,54 @@
     }
   }
 
+  /** 固定 / 取消固定（官方 workspace pinnedSessionIds） */
+  async function pinSession(id, pinned) {
+    toast(pinned ? '正在固定…' : '正在取消固定…')
+    const response = await api('sessions.pin', { id, pinned, force: coldRisk() })
+    const verdict = outcome(response)
+    toast(verdict.ok ? (pinned ? '已固定' : '已取消固定') : ('失败：' + verdict.message))
+    await renderSessions()
+  }
+
   /** 单条归档/激活/删除：只弹一次确认，风险与后果写在同一张框里 */
   async function sessionAction(op, id, message, confirmText) {
-    const force = hostsBusy
-    const risk = hostsBusy ? '⚠ dsh 正在运行：会话仓归它管，此时移动文件可能被清掉，最好先关掉 dsh。\n\n' : ''
+    const risked = coldRisk()
+    const force = risked
+    const risk = risked ? '⚠ dsh 正在运行且会话桥未连接：直接改文件可能被宿主内存里的旧状态覆盖。\n\n' : ''
     const yes = await confirmDanger({
       title: confirmText || '确认操作',
       message: risk + (message || ''),
-      confirmText: hostsBusy ? '我已知晓，仍要执行' : '确认',
+      confirmText: risked ? '我已知晓，仍要执行' : '确认',
     })
     if (!yes) return
     toast('正在执行…')
-    const response = await api(op, { id, force })
-    const verdict = outcome(response)
-    const done = { '归档会话': '已归档', '激活会话': '已激活', '删除会话': '已删除' }[confirmText] || (confirmText || '完成')
-    toast(verdict.ok ? done : ('失败：' + verdict.message))
+    let response = await api(op, { id, force })
+    let verdict = outcome(response)
+    if (!verdict.ok && op === 'sessions.archive' && verdict.code === 'session-active') {
+      const stop = await confirmDanger({
+        title: '会话正在运行',
+        message: '这个会话正在运行，要停止它的工作并归档吗？',
+        confirmText: '停止并归档',
+      })
+      if (!stop) return
+      response = await api(op, { id, force, stopActivity: true })
+      verdict = outcome(response)
+    }
+    if (!verdict.ok && verdict.code === 'host-running-no-bridge') {
+      const proceed = await confirmDanger({
+        title: '强制冷写文件',
+        message: 'dsh 正在运行但会话桥未连接，直接改文件可能被宿主覆盖。仍要执行吗？',
+        confirmText: '我已知晓，仍要执行',
+      })
+      if (!proceed) return
+      response = await api(op, { id, force: true })
+      verdict = outcome(response)
+    }
+    const done = { '归档会话': '已归档', '激活会话': '已还原', '还原会话': '已还原', '删除会话': '已删除' }[confirmText]
+      || (confirmText || '完成')
+    toast(verdict.ok
+      ? (verdict.data?.warning ? (done + '（' + verdict.data.warning + '）') : done)
+      : ('失败：' + verdict.message))
     await renderSessions()
   }
 
@@ -1232,7 +1310,8 @@
     if (!targets.length) {
       return toast(action === 'restore' ? '选中的里没有可激活的' : action === 'archive' ? '选中的里没有活跃会话' : '先勾选会话')
     }
-    const risk = hostsBusy ? '⚠ dsh 正在运行：此时移动文件可能被清掉，最好先关掉 dsh。\n\n' : ''
+    const risked = coldRisk()
+    const risk = risked ? '⚠ dsh 正在运行且会话桥未连接：直接改文件可能被宿主内存里的旧状态覆盖。\n\n' : ''
     // 批量删除默认不碰归档行（防手滑）；勾选里真含归档时，确认框里点名，用户点头才一起删
     const archivedPicked = targets.filter(row => row.archived)
     const extra = (action === 'remove' && archivedPicked.length)
@@ -1241,14 +1320,14 @@
     const yes = await confirmDanger({
       title: confirmText || '确认操作',
       message: risk + (message || '') + extra + '（共 ' + targets.length + ' 条）',
-      confirmText: hostsBusy ? '我已知晓，仍要执行' : '确认',
+      confirmText: risked ? '我已知晓，仍要执行' : '确认',
     })
     if (!yes) return
     toast('正在执行…')
     const response = await api('sessions.batch', {
       action,
       ids: targets.map(row => row.id),
-      force: hostsBusy,
+      force: risked,
       includeArchived: action === 'remove' && archivedPicked.length > 0,
     })
     const data = response.result || {}
@@ -1262,6 +1341,32 @@
       toast('已' + label + ' ' + (data.done?.length || 0) + ' 条' + skipped)
     }
     for (const row of targets) picked.delete(row.id)
+    await renderSessions()
+  }
+
+  /** 清理空白会话（blank=true 的 0 轮会话），正被占用的跳过 */
+  async function cleanBlankSessions() {
+    const blanks = sessionCache.filter(row => isBlank(row) && !row.locked)
+    const busy = sessionCache.filter(row => isBlank(row) && row.locked).length
+    if (!blanks.length) return toast(busy ? ('空白会话都在使用中（' + busy + ' 条），跳过') : '没有可清理的空白会话')
+    const yes = await confirmDanger({
+      title: '清理空白会话',
+      message: '会删除 ' + blanks.length + ' 条 0 轮空白会话（目录 + 投影缓存 + 官方工作区记账），无法恢复。'
+        + (busy ? '\n另有 ' + busy + ' 条正在使用，跳过。' : ''),
+      confirmText: '确认清理',
+    })
+    if (!yes) return
+    toast('正在清理…')
+    const response = await api('sessions.batch', {
+      action: 'remove',
+      ids: blanks.map(row => row.id),
+      force: coldRisk(),
+      includeArchived: true,
+    })
+    const data = response.result || {}
+    if (data.failed?.length) toast('部分失败：' + data.failed.slice(0, 2).map(item => item.error).join('；'))
+    else if (data.error) toast(data.error)
+    else toast('已清理 ' + (data.done?.length || 0) + ' 条空白会话')
     await renderSessions()
   }
 
@@ -1489,11 +1594,16 @@
     sessionRefresh: async () => { toast('正在刷新…'); await renderSessions(); toast('已刷新 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })) },
     sessionAll: () => toggleAll(),
     sessionPickActive: () => pickWhere(row => !row.archived, '活跃会话'),
-    sessionPickArchived: () => pickWhere(row => row.archived, '归档会话'),
-    sessionBatchRestore: () => sessionBatch('restore', '激活选中', '会挪回 dsh 的会话目录。'),
-    sessionBatchArchive: () => sessionBatch('archive', '归档选中', '这些会话会被归档，dsh 里看不到，随时可激活。'),
-    sessionBatchRemove: () => sessionBatch('remove', '删除选中', '会话文件会被彻底删除，无法恢复。'),
+    sessionPickArchived: () => {
+      const box = $('sessionShowArchived')
+      if (box && !box.checked) { box.checked = true; paintSessions(); updatePickedCount() }
+      pickWhere(row => row.archived, '归档会话')
+    },
+    sessionBatchRestore: () => sessionBatch('restore', '批量还原', '会从官方归档集移除，回到原分组位置。'),
+    sessionBatchArchive: () => sessionBatch('archive', '批量归档', '会写进 dsh 官方归档集，所有分组里隐藏，随时可还原。'),
+    sessionBatchRemove: () => sessionBatch('remove', '批量删除', '会删除会话目录、投影缓存并清理官方工作区记账，无法恢复。'),
     sessionBatchClear: () => { picked.clear(); paintSessions(); updatePickedCount() },
+    sessionCleanBlank: cleanBlankSessions,
   }
   Object.keys(bindings).forEach(id => {
     const element = $(id)

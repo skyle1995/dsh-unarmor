@@ -6,6 +6,7 @@
  * 场景里只调 daemon HTTP API，不直接碰用户目录。
  */
 import { DshcScene } from './scene.js'
+import { startSessionBridge } from './session-bridge.js'
 
 export const name = 'dshc-tui'
 export const inject = []
@@ -18,6 +19,30 @@ function isDuplicate(error) {
 }
 
 export function apply(ctx) {
+  // 官方会话桥：把宿主里的 workspaceRegistry / sessionController 等官方服务暴露给本机 dshc daemon。
+  // 启动失败不影响 /dshc 面板，只记一条警告。
+  ctx.inject(['workspaceRegistry'], host => {
+    let bridge
+    let disposed = false
+    try {
+      void startSessionBridge(host).then(handle => {
+        if (disposed) { void handle.close(); return }
+        bridge = handle
+      }).catch(error => {
+        console.warn('[dshc-tui] 会话桥启动失败:', error?.message || error)
+      })
+    } catch (error) {
+      console.warn('[dshc-tui] 会话桥启动失败:', error?.message || error)
+    }
+    if (typeof host.effect === 'function') {
+      host.effect(() => () => {
+        disposed = true
+        if (bridge) void bridge.close()
+        bridge = undefined
+      })
+    }
+  })
+
   ctx.inject(['commands'], host => {
     const get = key => {
       try { return typeof host.get === 'function' ? host.get(key) : undefined } catch { return undefined }

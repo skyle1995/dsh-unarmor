@@ -256,6 +256,9 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
     <label class="muted" style="display:flex;align-items:center;gap:6px">
       <input type="checkbox" id="sessionGroup" checked> 按工作区分组
     </label>
+    <label class="muted" style="display:flex;align-items:center;gap:6px">
+      <input type="checkbox" id="sessionShowArchived"> 显示归档
+    </label>
     <span class="muted" id="sessionSummary"></span>
   </div>
   <div class="row" id="sessionHostHint"></div>
@@ -272,6 +275,7 @@ dialog#modal::backdrop{background:rgba(6,9,14,.74);backdrop-filter:blur(3px)}
     <button class="ghost" id="sessionBatchRestore">批量激活</button>
     <button class="ghost" id="sessionBatchArchive">批量归档</button>
     <button class="ghost danger" id="sessionBatchRemove">批量删除</button>
+    <button class="ghost" id="sessionCleanBlank">清理空白会话</button>
   </div>
   <div id="sessionsBox">…</div>
 </section>

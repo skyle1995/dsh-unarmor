@@ -99,8 +99,13 @@ dshc uninstall   # 还原到"无 dshc 改动"
 | Web | `dshc serve` → http://127.0.0.1:7788/ | 完整操作（姿态/技能/插件/补丁/诊断） |
 | TUI | `dsh plugin --profile dsh-tui add <repo>/plugins/dshc-tui`，重启后输入 `/dshc` | 在 dsh 会话里随手开 |
 
-面板里的**会话**页：列出所有会话（标题/目录/轮数/大小/最后活动），能查看对话、改名、
-归档（挪到 `~/.dsh/dshc/sessions-archive/`，dsh 里随即消失，可还原）、导出 Markdown、永久删除。
+面板里的**会话**页按 dsh 官方会话管理语义工作：列表读官方 `workspace.json`（工作区顺序、归档集、
+固定集）与 `session_projcache`（标题/轮数/blank/最后提问时间），按工作区分组（含未登记目录），
+空白会话标为「新建会话（空白）」并可一键清理；支持查看对话、改名（写官方 `session/title` 事件）、
+固定/取消固定、归档/还原（只改官方 `archivedSessionIds`，保留工作区槽位）、导出 Markdown、
+永久删除（清目录、投影缓存与官方记账）。运行中的 dsh 宿主由 `dshc-tui` 插件的本机**官方会话桥**
+直接调用官方 `workspaceRegistry` / `sessionController` 等服务，TUI 开着也能立即生效；
+宿主没跑时走冷文件回退（原子写 + 备份 + 校验）。
 
 面板只连本机 daemon（`DSHC_DAEMON`，默认 127.0.0.1:7788），所以两边看到的是同一份状态。
 CLI 只是"装 / 修 / 卸 + 起服务"，其余走 `dshc serve` 的网页面板。

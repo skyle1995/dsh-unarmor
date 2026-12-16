@@ -39,7 +39,12 @@ function probeStdio({ command, args = [], env = {}, cwd, timeout }) {
     const finish = result => {
       if (settled) return
       settled = true
-      try { child?.kill('SIGKILL') } catch { /* 忽略 */ }
+      // 必须连后代一起清掉：像 lldb-mcp 这类桥会再起一个常驻 lldb 服务，
+      // 只杀直接子进程会把它变成孤儿，攒多了会让后续启动报 "too many MCP servers running"。
+      try {
+        if (child?.pid && process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL')
+        else child?.kill('SIGKILL')
+      } catch { /* 已退出或进程组不存在，忽略 */ }
       resolve({ durationMs: Date.now() - started, ...result })
     }
     try {
@@ -47,6 +52,8 @@ function probeStdio({ command, args = [], env = {}, cwd, timeout }) {
         cwd: cwd || undefined,
         env: { ...process.env, ...env },
         stdio: ['pipe', 'pipe', 'pipe'],
+        // POSIX 下独立成进程组，收尾时可用负 PID 把整棵进程树一起杀掉
+        detached: process.platform !== 'win32',
       })
     } catch (error) {
       return finish({ ok: false, stage: 'spawn', error: String(error?.message || error) })

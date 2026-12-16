@@ -77,6 +77,10 @@ export async function sendCommand(ctx, op, args = {}, { daemon = DEFAULT_DAEMON,
     }
     if (status >= 500) throw new Error(body?.error || `daemon 返回 ${status}`)
   } catch { /* 落到本地执行 */ }
-  const outcome = runOp(op, args, ctx)
-  return outcome.ok ? { source: 'direct', ok: true, op, result: outcome.result } : { source: 'direct', ok: false, op, error: outcome.error }
+  const outcome = await runOp(op, args, ctx)
+  const value = outcome.result
+  const failed = outcome.ok === false || (value && typeof value === 'object' && (value.ok === false || value.error))
+  return failed
+    ? { source: 'direct', ok: false, op, result: value, error: (value && value.error) || outcome.error || '操作失败' }
+    : { source: 'direct', ok: true, op, result: value }
 }

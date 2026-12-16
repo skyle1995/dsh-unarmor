@@ -1,47 +1,69 @@
 /**
- * 会话管理：列出 / 查看 / 改名 / 归档 / 还原 / 删除 / 导出。
+ * 会话管理（按 dsh 官方会话管理语义）。
  *
- * 数据从哪来（都是 dsh 自己的东西，我们只读不猜）：
- *   $DSH_HOME/sessions/<编码后的 cwd>/session-<id>/session.v4.jsonl.zstd   ← 会话正文（zstd 压缩的 JSONL）
- *   $DSH_HOME/storages/session_projcache/sessions/session-<id>.json        ← 投影缓存：标题、轮数、最后提问时间
+ * 数据来源（只读官方存储，不另立覆盖表）：
+ *   $DSH_HOME/sessions/<编码后的 cwd>/<sessionId>/session.v4.jsonl.zstd  ← 会话正文
+ *   $DSH_HOME/storages/session_projcache/sessions/<sessionId>.json      ← 投影缓存：标题 / 轮数 / blank / lastPromptAt
+ *   $DSH_HOME/storages/workspace.json                                   ← 工作区登记、归档集、固定集
  *
- * 边界（重要）：
- *   · 归档=把会话目录挪到 $DSH_HOME/dshc/sessions-archive/ 下，dsh 就看不见了；还原=挪回去。
- *     这是文件级操作，不依赖宿主内部 API，所以 daemon 也能做。
- *   · 删除=真删（目录 + 投影缓存）；dsh 的 workspace 记账里可能留一条空记录，
- *     这里会明确提示，不假装干净。
- *   · 改名只写我们自己的覆盖表（$DSH_HOME/dshc/session-meta.json），不改宿主缓存，
- *     免得宿主下次写缓存时被覆盖。
+ * 官方语义：
+ *   · 归档 / 还原只改 workspace.json 的 global.archivedSessionIds，不动会话文件，也不动工作区 sessionIds 槽位；
+ *     归档会自动取消固定；归档的会话必须没有活动（或显式 stopActivity）。
+ *   · 改名往会话日志追加一条 `session/title`（source.kind = user）事件，并同步投影缓存的 title 行。
+ *   · 固定只改 global.pinnedSessionIds；归档的会话不能固定。
+ *   · 移除工作区（官方 workspaceRegistry.delete）只删登记，目录与会话日志都保留，会话归入未登记分组。
+ *   · 删除会话是面板补充能力（官方无删除 API）：拒绝正在使用/挂载的会话，其余先清官方记账再删目录与缓存。
+ *
+ * 运行中的 dsh 宿主（dsh-tui / web）是 workspace.json 与活会话的权威：
+ *   daemon 优先把写操作交给宿主里的「官方会话桥」（dshc-tui 插件，见 session-bridge.js），
+ *   没桥且宿主没跑时才走冷文件回退（原子写 + 备份 + 校验）。
  */
 import path from 'node:path'
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, renameSync, rmSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
-import { zstdDecompressSync } from 'node:zlib'
+import os from 'node:os'
+import {
+  existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync,
+  renameSync, rmSync, appendFileSync, realpathSync,
+} from 'node:fs'
+import { spawnSync, execFileSync } from 'node:child_process'
+import { zstdDecompressSync, zstdCompressSync } from 'node:zlib'
 
-const SESSION_FILE = 'session.v4.jsonl.zstd'
 const LOCK_FILE = 'session.lock'
-/** 超过这个大小就不解析正文（列标题/轮数用缓存，不用解压）。 */
-const PARSE_LIMIT = 12 * 1024 * 1024
+const LOG_RE = /^session(?:\.v(\d+))?\.jsonl(\.zstd)?$/
+const BRIDGE_API_VERSION = 1
 
-export function sessionsRoot({ dshHome } = {}) {
-  return path.join(dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh'), 'sessions')
+function homeOf(ctx = {}) {
+  return ctx.dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
 }
 
-export function projcacheDir({ dshHome } = {}) {
-  const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
-  return path.join(home, 'storages', 'session_projcache', 'sessions')
+export function sessionsRoot(ctx = {}) {
+  return path.join(homeOf(ctx), 'sessions')
 }
 
-/** 我们自己的归档区与改名覆盖表。 */
-export function archiveRoot({ dshHome } = {}) {
-  const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
-  return path.join(home, 'dshc', 'sessions-archive')
+export function projcacheDir(ctx = {}) {
+  return path.join(homeOf(ctx), 'storages', 'session_projcache', 'sessions')
 }
 
-export function metaFile({ dshHome } = {}) {
-  const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
-  return path.join(home, 'dshc', 'session-meta.json')
+/** 旧版文件级归档区（只保留路径常量，供排查/迁移；新逻辑不再读写）。 */
+export function archiveRoot(ctx = {}) {
+  return path.join(homeOf(ctx), 'dshc', 'sessions-archive')
 }
+
+/** 旧版面板私有改名表（只保留路径常量，供清理；新逻辑不再读写）。 */
+export function metaFile(ctx = {}) {
+  return path.join(homeOf(ctx), 'dshc', 'session-meta.json')
+}
+
+export function workspaceFile(ctx = {}) {
+  return path.join(homeOf(ctx), 'storages', 'workspace.json')
+}
+
+/** 运行中宿主写出的官方会话桥握手文件。 */
+export function bridgeFile(ctx = {}) {
+  return path.join(homeOf(ctx), 'dshc', 'session-bridge.json')
+}
+
+const tuiDataDir = (env = process.env) =>
+  env.DSH_TUI_DATA_DIR || env.DSH_TUI_HOME || path.join(os.homedir(), '.dsh-tui')
 
 /** dsh 的路径段编码：安全字符原样，其余 ~XXXX，"." / ".." 特殊处理。 */
 export function encodeSegment(raw) {
@@ -61,127 +83,204 @@ export function decodeSegment(slug) {
   return String(slug).replace(/~([0-9A-Fa-f]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
 }
 
-/** 读改名覆盖表 / 写改名覆盖表。 */
-function readMeta({ dshHome } = {}) {
-  try { return JSON.parse(readFileSync(metaFile({ dshHome }), 'utf8')) } catch { return {} }
-}
-
-function writeMeta({ dshHome } = {}, meta) {
-  const file = metaFile({ dshHome })
-  mkdirSync(path.dirname(file), { recursive: true })
-  writeFileSync(file, `${JSON.stringify(meta, null, 2)}\n`, 'utf8')
-}
-
-/** dsh 退出后不会删 session.lock，所以只看"锁文件是不是刚刚还在动"（2 分钟内）。 */
-function isLive(lockFile) {
-  try {
-    const stat = statSync(lockFile)
-    return Date.now() - stat.mtimeMs < 120_000
-  } catch { return false }
-}
-
-/** 会话 id 归一：workspace 记账里有的带 session- 前缀、有的不带。 */
+/** 官方按精确 id 匹配；保留导出名兼容旧调用，不再剥 `session-` 前缀。 */
 export function normalizeId(id) {
-  return String(id || '').replace(/^session-/, '')
+  return String(id || '')
 }
 
-/**
- * workspace 记账文件（只读！）。
- *
- * 这是 dsh 自己的内部存储：`unit` 是表名/版本，`global.workspaceIds` 是**索引**，
- * `tables.workspaces` 是记录。两者必须一一对应 —— 删记录却不删索引会留下悬空 id，
- * dsh 加载时就崩（踩过：删空工作区后 TUI 直接起不来）。
- * 所以本项目**只读不写**这个文件。
- */
-export function workspaceFile({ dshHome } = {}) {
-  const home = dshHome || process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh')
-  return path.join(home, 'storages', 'workspace.json')
+const isSafeId = id => typeof id === 'string' && id.length > 0 && !/[/\\\0]/.test(id)
+
+function safeRealpath(file) {
+  try { return realpathSync(file) } catch { return path.resolve(file) }
 }
 
-/**
- * 读 dsh 的工作区分组（workspaces 表：id → {path,title,sessionIds}）。
- * @param {{ dshHome?: string }} ctx
- * @returns {{ list: Array<{id:string,title:string,path:string,sessionIds:string[]}>, bySession: Map<string,string> }}
- */
-export function readWorkspaces({ dshHome } = {}) {
-  let doc = {}
-  try { doc = JSON.parse(readFileSync(workspaceFile({ dshHome }), 'utf8')) || {} } catch { /* 没记过 */ }
-  const table = doc?.tables?.workspaces || {}
-  const list = []
-  const bySession = new Map()
-  for (const [id, record] of Object.entries(table)) {
-    const sessionIds = (record?.sessionIds || []).map(String)
-    list.push({ id, title: String(record?.title || ''), path: String(record?.path || ''), sessionIds })
-    for (const sid of sessionIds) bySession.set(normalizeId(sid), id)
-    // sessionIds 里可能留着已经不存在的会话，计数按"真的还在"的算
-  }
-  // dsh 自己的归档：只把 id 记进 global.archivedSessionIds，文件不动
-  const archivedSessionIds = (doc?.global?.archivedSessionIds || []).map(String)
-  return { list, bySession, archivedSessionIds, doc }
+function pidAlive(pid) {
+  const n = Number(pid)
+  if (!Number.isInteger(n) || n <= 0) return false
+  try { process.kill(n, 0); return true } catch (error) { return error?.code === 'EPERM' }
 }
 
-/** 把某个 id 加进 / 移出 dsh 的归档清单（写前备份，写后自检）。 */
-function setArchivedFlag({ dshHome } = {}, id, archived) {
-  const file = workspaceFile({ dshHome })
-  let doc
-  if (!existsSync(file)) {
-    // 没有就按 dsh 的最小结构建一个，别让归档功能因为文件不在就废掉
-    doc = { unit: { name: 'workspace', version: 2 }, global: { initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] }, tables: { workspaces: {} } }
-    mkdirSync(path.dirname(file), { recursive: true })
-  } else {
-    try { doc = JSON.parse(readFileSync(file, 'utf8')) } catch {
-      return { ok: false, error: 'workspace.json 解析不了，不敢动归档清单' }
-    }
-  }
-  doc.global = doc.global || {}
-  const current = (doc.global.archivedSessionIds || []).map(String)
-  const key = normalizeId(id)
-  const next = archived
-    ? [...new Set([...current, String(id)])]
-    : current.filter(item => normalizeId(item) !== key)
-  if (next.length === current.length && archived === current.includes(String(id))) {
-    return { ok: true, unchanged: true }
-  }
-  doc.global.archivedSessionIds = next
+function atomicWrite(file, text, mode = 0o600) {
+  mkdirSync(path.dirname(file), { recursive: true })
+  const temp = `${file}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`
   try {
-    if (existsSync(file)) writeFileSync(`${file}.bak-dshc`, readFileSync(file, 'utf8'), 'utf8')
-    writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`, 'utf8')
+    writeFileSync(temp, text, { encoding: 'utf8', mode })
+    renameSync(temp, file)
   } catch (error) {
-    return { ok: false, error: `写不进 workspace.json：${String(error?.message || error)}` }
+    try { rmSync(temp, { force: true }) } catch { /* 清理失败不影响主错误 */ }
+    throw error
   }
-  // 写后自检：清单里得真的有这条
-  const check = (() => { try { return new Set((JSON.parse(readFileSync(file, 'utf8')).global?.archivedSessionIds || []).map(normalizeId)) } catch { return new Set() } })()
-  if (archived && !check.has(key)) return { ok: false, error: '写完自检不一致（归档清单里没有这条）' }
+}
+
+function defaultWorkspaceDoc() {
+  return {
+    unit: { name: 'workspace', version: 2 },
+    global: { initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] },
+    tables: { workspaces: {} },
+  }
+}
+
+function validateWorkspaceDoc(doc) {
+  if (!doc || typeof doc !== 'object') return 'workspace.json 不是对象'
+  if (!doc.unit || doc.unit.name !== 'workspace') return 'workspace.json 缺少 unit 头'
+  if (!doc.global || typeof doc.global !== 'object') return 'workspace.json 缺少 global'
+  if (!Array.isArray(doc.global.workspaceIds)) return 'workspace.json 缺少 workspaceIds 索引'
+  if (!doc.tables || typeof doc.tables !== 'object' || typeof doc.tables.workspaces !== 'object' || doc.tables.workspaces === null) {
+    return 'workspace.json 缺少 workspaces 表'
+  }
+  const tableIds = Object.keys(doc.tables.workspaces)
+  const indexIds = doc.global.workspaceIds.map(String)
+  const dangling = indexIds.filter(id => !tableIds.includes(id))
+  const unlisted = tableIds.filter(id => !indexIds.includes(id))
+  if (dangling.length || unlisted.length) {
+    return `workspace.json 索引与记录不一致（悬空 ${dangling.join(',') || '-'} / 未入索引 ${unlisted.join(',') || '-'}）`
+  }
+  return null
+}
+
+function readWorkspaceDoc(ctx = {}) {
+  const file = workspaceFile(ctx)
+  if (!existsSync(file)) return { ok: true, file, doc: defaultWorkspaceDoc(), original: null }
+  try {
+    const original = readFileSync(file, 'utf8')
+    const doc = JSON.parse(original) || {}
+    const error = validateWorkspaceDoc(doc)
+    if (error) return { ok: false, file, error }
+    return { ok: true, file, doc, original }
+  } catch (error) {
+    return { ok: false, file, error: `workspace.json 解析不了：${String(error?.message || error)}` }
+  }
+}
+
+/** 冷写 workspace.json：先校验，写前备份 .bak-dshc，原子替换。 */
+function writeWorkspaceDoc({ file, doc, original }) {
+  const error = validateWorkspaceDoc(doc)
+  if (error) return { ok: false, error }
+  const text = `${JSON.stringify(doc, null, 2)}\n`
+  try {
+    if (original !== null) {
+      try { writeFileSync(`${file}.bak-dshc`, original, 'utf8') } catch { /* 备份失败不阻断，下面有原子写 */ }
+    }
+    atomicWrite(file, text, 0o600)
+  } catch (writeError) {
+    return { ok: false, error: `写不进 workspace.json：${String(writeError?.message || writeError)}` }
+  }
   return { ok: true }
 }
 
-/** 读某会话的投影缓存（标题、轮数、最后提问时间）。 */
-function readProjection({ dshHome, id }) {
-  const file = path.join(projcacheDir({ dshHome }), `${id}.json`)
-  try {
-    const rows = JSON.parse(readFileSync(file, 'utf8'))?.record?.rows || {}
-    return {
-      title: String(rows.title?.val || ''),
-      turns: Number(rows.turnBoundary?.val?.lastTurn || 0),
-      lastPromptAt: Number(rows.sessionListMetadata?.val?.lastPromptAt || 0),
-      blank: rows.sessionListMetadata?.val?.blank === true,
-    }
-  } catch { return { title: '', turns: 0, lastPromptAt: 0, blank: false } }
+function mutateWorkspaceCold(ctx, mutate) {
+  const opened = readWorkspaceDoc(ctx)
+  if (!opened.ok) return { ok: false, error: opened.error }
+  const { file, doc, original } = opened
+  const before = JSON.stringify(doc)
+  const outcome = mutate(doc) || {}
+  if (outcome.ok === false) return outcome
+  if (JSON.stringify(doc) === before) return { ok: true, unchanged: true }
+  const written = writeWorkspaceDoc({ file, doc, original })
+  if (!written.ok) return written
+  return { ok: true, ...outcome }
 }
 
-/** 解析会话正文；失败返回 null（文件损坏不该让整个列表挂掉）。 */
-function parseSessionFile(file) {
+/**
+ * 读官方 workspace 登记：顺序按 global.workspaceIds，再补未入索引的记录（只读展示不崩）。
+ * @returns {{list: Array<{id:string,title:string,path:string,sessionIds:string[]}>, bySession: Map<string,string>, archivedSessionIds: string[], pinnedSessionIds: string[], doc: object}}
+ */
+export function readWorkspaces(ctx = {}) {
+  const file = workspaceFile(ctx)
+  let doc = defaultWorkspaceDoc()
   try {
-    const stat = statSync(file)
-    if (stat.size > PARSE_LIMIT) return { tooBig: true, bytes: stat.size, events: [] }
-    const raw = zstdDecompressSync(readFileSync(file)).toString('utf8')
+    if (existsSync(file)) doc = JSON.parse(readFileSync(file, 'utf8')) || defaultWorkspaceDoc()
+  } catch { /* 损坏时按空登记展示，写操作会再拒绝 */ }
+  const table = doc?.tables?.workspaces && typeof doc.tables.workspaces === 'object' ? doc.tables.workspaces : {}
+  const ordered = []
+  const seen = new Set()
+  for (const id of Array.isArray(doc?.global?.workspaceIds) ? doc.global.workspaceIds.map(String) : []) {
+    if (table[id] && !seen.has(id)) { seen.add(id); ordered.push(id) }
+  }
+  for (const id of Object.keys(table)) {
+    if (!seen.has(id)) { seen.add(id); ordered.push(id) }
+  }
+  const list = []
+  const bySession = new Map()
+  for (const id of ordered) {
+    const record = table[id] || {}
+    const sessionIds = Array.isArray(record.sessionIds) ? record.sessionIds.map(String) : []
+    list.push({
+      id,
+      title: String(record.title || ''),
+      path: String(record.path || ''),
+      sessionIds,
+    })
+    // 官方按精确 id 记账，不做前缀归一
+    for (const sid of sessionIds) bySession.set(sid, id)
+  }
+  const archivedSessionIds = (Array.isArray(doc?.global?.archivedSessionIds) ? doc.global.archivedSessionIds : []).map(String)
+  const pinnedSessionIds = (Array.isArray(doc?.global?.pinnedSessionIds) ? doc.global.pinnedSessionIds : []).map(String)
+  return { list, bySession, archivedSessionIds, pinnedSessionIds, doc }
+}
+
+/** 读某会话的投影缓存（标题、轮数、blank、最后提问时间）。 */
+function readProjection(ctx, id) {
+  const file = isSafeId(id) ? path.join(projcacheDir(ctx), `${id}.json`) : null
+  if (!file) return { title: '', turns: 0, lastPromptAt: 0, blank: true, createdAt: 0, cwd: '' }
+  try {
+    const record = JSON.parse(readFileSync(file, 'utf8'))?.record || {}
+    const rows = record.rows || {}
+    const identity = record.identity || {}
+    const turnsRaw = rows.sessionStats?.val?.turns ?? rows.turnBoundary?.val?.lastTurn ?? 0
+    const turns = Number.isFinite(Number(turnsRaw)) ? Number(turnsRaw) : 0
+    const meta = rows.sessionListMetadata?.val
+    const lastPromptAt = Number.isFinite(Number(meta?.lastPromptAt)) ? Number(meta.lastPromptAt) : 0
+    const hasMetaBlank = typeof meta?.blank === 'boolean'
+    const blank = hasMetaBlank ? meta.blank : (turns === 0 && !lastPromptAt)
+    return {
+      title: typeof rows.title?.val === 'string' ? rows.title.val : '',
+      turns,
+      lastPromptAt,
+      blank,
+      createdAt: Number.isFinite(Number(identity.createdAt)) ? Number(identity.createdAt) : 0,
+      cwd: typeof identity.cwd === 'string' ? identity.cwd : '',
+    }
+  } catch {
+    return { title: '', turns: 0, lastPromptAt: 0, blank: true, createdAt: 0, cwd: '' }
+  }
+}
+
+/** 在会话目录里挑官方日志文件：优先最高版本号，其次压缩版。 */
+function findLogFile(dir) {
+  let names
+  try { names = readdirSync(dir) } catch { return null }
+  let best = null
+  for (const name of names) {
+    const match = LOG_RE.exec(name)
+    if (!match) continue
+    const version = Number(match[1] || 0)
+    const compressed = Boolean(match[2])
+    const score = version * 2 + (compressed ? 1 : 0)
+    if (!best || score > best.score) {
+      const file = path.join(dir, name)
+      try {
+        const stat = statSync(file)
+        if (stat.isFile()) best = { path: file, version, compressed, stat, score }
+      } catch { /* 刚被删掉 */ }
+    }
+  }
+  return best
+}
+
+/** 解压并解析会话日志；损坏时返回 null。 */
+function parseLogFile(file, compressed) {
+  try {
+    const raw = compressed
+      ? zstdDecompressSync(readFileSync(file)).toString('utf8')
+      : readFileSync(file, 'utf8')
     const events = []
     for (const line of raw.split('\n')) {
       const text = line.trim()
       if (!text) continue
-      try { events.push(JSON.parse(text)) } catch { /* 半包 */ }
+      try { events.push(JSON.parse(text)) } catch { /* 忽略半包行 */ }
     }
-    return { tooBig: false, bytes: stat.size, events }
+    return events
   } catch { return null }
 }
 
@@ -213,8 +312,7 @@ export function messagesOf(events = []) {
 
 /**
  * 有没有正在运行的 dsh 进程。
- * 为什么要查：会话仓归正在跑的宿主所有。我们在它眼皮底下挪目录，
- * 它会把"对不上账"的目录当垃圾清掉——真发生过：归档再还原，20 条被它删了。
+ * 只在没有官方会话桥时用来兜底判断能不能冷写 workspace.json。
  * @returns {{ running: boolean, processes: string[] }}
  */
 export function runningHosts({ env = process.env } = {}) {
@@ -229,161 +327,240 @@ export function runningHosts({ env = process.env } = {}) {
 }
 
 /**
- * 动会话前的闸门：有 dsh 在跑就直接拒绝。
- * @returns {{ ok: boolean, error?: string }}
+ * 冷写闸门：有 dsh 在跑但没连上官方会话桥时拒绝（force 可显式放行）。
+ * @returns {{ ok: boolean, error?: string, warning?: string }}
  */
-function guardHosts(env, force = false) {
-  if (force) return { ok: true }                    // 用户已知情并明确要求强制移动
+function guardHosts(env = process.env, force = false) {
+  if (env.DSHC_SKIP_HOST_GUARD === '1') return { ok: true }
   const hosts = runningHosts({ env })
   if (!hosts.running) return { ok: true }
+  const warning = 'dsh 正在运行但没连上官方会话桥，已直接改文件；宿主内存里的旧状态之后可能覆盖这次改动，建议重启 dsh 让桥生效'
+  if (force) return { ok: true, warning }
   return {
     ok: false,
     needsQuiet: true,
-    error: '有 dsh 正在运行，会话仓归它管：先关掉 dsh（TUI / Web）再来归档或删除，否则文件会被它清掉',
+    code: 'host-running-no-bridge',
+    error: '有 dsh 正在运行，但官方会话桥还没加载：请重启 dsh-tui 让 dshc-tui 会话桥生效后再操作（或确认风险后强制操作）',
   }
 }
 
-/**
- * 删除一个**空**工作区。
- *
- * 关键：workspace.json 里有两份数据必须同时改 ——
- *   tables.workspaces（记录） 和 global.workspaceIds（索引）。
- * 只删记录不删索引 → 留下悬空 id，dsh 加载时就崩（这个坑踩过）。
- * 所以这里改完会自检：索引与记录仍一一对应，否则回滚备份。
- *
- * @param {{ dshHome?: string, env?: object }} ctx
- * @param {{ id: string, force?: boolean }} args
- */
-export function removeWorkspace({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
-  const gate = guardHosts(env, force)
-  if (!gate.ok) return { ok: false, error: gate.error }
-  const file = workspaceFile({ dshHome })
-  let data
-  try { data = JSON.parse(readFileSync(file, 'utf8')) } catch { return { ok: false, error: '读不到 workspace.json' } }
-  const table = data?.tables?.workspaces || {}
-  const record = table[id]
-  if (!record) return { ok: false, error: '没有这个工作区' }
-
-  // 只认磁盘上真的还活着的会话：记账里常留着早已删掉的 id
-  const liveIds = new Set(list({ dshHome }).sessions.map(row => normalizeId(row.id)))
-  const live = (record.sessionIds || []).filter(Boolean).filter(sid => liveIds.has(normalizeId(sid)))
-  if (live.length) return { ok: false, error: `这个工作区里还有 ${live.length} 条会话，先把它们移走或删掉再来删工作区` }
-
-  const backup = `${file}.bak-${Date.now()}`
-  const original = readFileSync(file, 'utf8')
-  try { writeFileSync(backup, original) } catch { /* 备份失败也继续，下面有自检 */ }
-
-  delete table[id]
-  data.tables = { ...(data.tables || {}), workspaces: table }
-  if (data.global && Array.isArray(data.global.workspaceIds)) {
-    data.global.workspaceIds = data.global.workspaceIds.filter(item => item !== id)   // ← 索引也要删
-  }
-  const next = `${JSON.stringify(data, null, 2)}\n`
-  try { writeFileSync(file, next, 'utf8') } catch (error) {
-    try { writeFileSync(file, original, 'utf8') } catch { /* 尽力回滚 */ }
-    return { ok: false, error: `写回 workspace.json 失败：${error?.message || error}` }
-  }
-
-  // 自检：索引与记录必须一一对应，否则回滚
-  const check = (() => {
-    try {
-      const after = JSON.parse(readFileSync(file, 'utf8'))
-      const ids = Object.keys(after?.tables?.workspaces || {})
-      const index = after?.global?.workspaceIds
-      if (!Array.isArray(index)) return { ok: true }
-      const dangling = index.filter(item => !ids.includes(item))
-      const unlisted = ids.filter(item => !index.includes(item))
-      return { ok: dangling.length === 0 && unlisted.length === 0, dangling, unlisted }
-    } catch { return { ok: false } }
-  })()
-  if (!check.ok) {
-    try { writeFileSync(file, original, 'utf8') } catch { /* 尽力 */ }
-    return { ok: false, error: `改完后自检不一致（悬空 ${check.dangling?.join(',') || '?'}），已回滚`, backup }
-  }
-  return { ok: true, id, removed: String(record.title || ''), backup }
+/** 读运行中宿主写出的会话桥握手信息；pid 已死视为无桥。 */
+export function readBridgeInfo(ctx = {}) {
+  const file = bridgeFile(ctx)
+  try {
+    const info = JSON.parse(readFileSync(file, 'utf8'))
+    if (!info || info.apiVersion !== BRIDGE_API_VERSION) return null
+    if (!Number.isInteger(info.port) || typeof info.token !== 'string' || !info.token) return null
+    if (!pidAlive(info.pid)) return null
+    return info
+  } catch { return null }
 }
 
-/** 扫描所有会话（含归档区），返回扁平列表。 */
-export function list({ dshHome } = {}) {
-  const meta = readMeta({ dshHome })
-  const workspaces = readWorkspaces({ dshHome })
+async function callBridge(ctx = {}, route, body = {}) {
+  const env = ctx.env || process.env
+  if (env.DSHC_DISABLE_BRIDGE === '1' || process.env.DSHC_DISABLE_BRIDGE === '1') return { available: false }
+  const info = readBridgeInfo(ctx)
+  if (!info) return { available: false }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 20000)
+  try {
+    const response = await fetch(`http://127.0.0.1:${info.port}${route}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-dshc-token': info.token },
+      body: JSON.stringify(body || {}),
+      signal: controller.signal,
+    })
+    const text = await response.text()
+    let data
+    try { data = JSON.parse(text) } catch { data = null }
+    if (!data || typeof data !== 'object') {
+      return { available: true, ok: false, code: `bridge-http-${response.status}`, error: `会话桥返回了非法响应（HTTP ${response.status}）` }
+    }
+    if (!response.ok && data.ok !== false) {
+      return { available: true, ok: false, code: `bridge-http-${response.status}`, error: data.error || `会话桥返回 HTTP ${response.status}` }
+    }
+    return { available: true, ...data }
+  } catch (error) {
+    // 连不上（宿主刚退 / 握手文件过期）→ 交给调用方按无桥冷回退；宿主仍在跑时闸门会拦住
+    return { available: false, error: String(error?.message || error) }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function bridgeFailure(result) {
+  const out = { ok: false, error: String(result?.error || '会话桥操作失败') }
+  if (result?.code) out.code = String(result.code)
+  if (Array.isArray(result?.activity)) out.activity = result.activity
+  return out
+}
+
+function readMountLedger(env = process.env) {
+  const file = path.join(tuiDataDir(env), 'session-mounts.json')
+  const map = new Map()
+  let doc
+  try { doc = JSON.parse(readFileSync(file, 'utf8')) } catch { return map }
+  if (!doc || doc.version !== 1 || !Array.isArray(doc.owners)) return map
+  for (const owner of doc.owners) {
+    if (!owner || !pidAlive(owner.pid) || !Array.isArray(owner.sessionIds)) continue
+    const startedAt = Number(owner.startedAt || 0)
+    for (const sid of owner.sessionIds) {
+      if (typeof sid !== 'string' || !sid) continue
+      const existing = map.get(sid)
+      if (!existing || existing.startedAt < startedAt) map.set(sid, { pid: owner.pid, startedAt })
+    }
+  }
+  return map
+}
+
+/** 用 lsof 查 session.lock 的真实持有者（官方 flock 占用）。 */
+function readLockHolders(lockFiles) {
+  const map = new Map()
+  if (!lockFiles.length) return map
+  const result = spawnSync('lsof', ['-F', 'pn', ...lockFiles], {
+    encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'],
+  })
+  if (!result?.stdout) return map
+  let pid = null
+  for (const line of result.stdout.split('\n')) {
+    if (line.startsWith('p')) pid = Number(line.slice(1))
+    else if (line.startsWith('n') && pid > 0) {
+      const at = line.slice(1)
+      map.set(safeRealpath(at), pid)
+    }
+  }
+  return map
+}
+
+function emptyOccupancy() {
+  return { mounts: new Map(), lockByReal: new Map() }
+}
+
+function detectOccupancy(ctx, rows) {
+  const env = ctx.env || process.env
+  const mounts = readMountLedger(env)
+  if (env.DSHC_SKIP_HOST_GUARD === '1') return { mounts, lockByReal: new Map() }
+  const lockPairs = []
+  const lockFiles = []
+  for (const row of rows) {
+    const lockFile = path.join(row.dir, LOCK_FILE)
+    if (!existsSync(lockFile)) continue
+    const real = safeRealpath(lockFile)
+    lockPairs.push([row.id, real])
+    lockFiles.push(lockFile)
+  }
+  const lockByReal = readLockHolders(lockFiles)
+  return { mounts, lockByReal, lockPairs }
+}
+
+function applyOccupancy(rows, occupancy) {
+  const { mounts, lockByReal, lockPairs = [] } = occupancy
+  const lockById = new Map()
+  for (const [id, real] of lockPairs) {
+    if (lockByReal.has(real)) lockById.set(id, lockByReal.get(real))
+  }
+  for (const row of rows) {
+    const lockPid = lockById.get(row.id)
+    const mount = mounts.get(row.id)
+    row.lockPid = lockPid || mount?.pid || null
+    row.mounted = Boolean(mount)
+    row.locked = Boolean(lockPid || mount)
+  }
+}
+
+/** 扫描所有会话，返回扁平列表（只读投影缓存，不解压正文）。 */
+export function list({ dshHome, env = process.env } = {}) {
+  const ctx = { dshHome, env }
+  const workspaces = readWorkspaces(ctx)
   const workspaceById = new Map(workspaces.list.map(item => [item.id, item]))
-  const archivedIds = new Set((workspaces.archivedSessionIds || []).map(normalizeId))
+  const archivedSet = new Set(workspaces.archivedSessionIds)
+  const pinnedSet = new Set(workspaces.pinnedSessionIds)
   const rows = []
-
-  const walk = (root, archived) => {
-    if (!existsSync(root)) return
+  const root = sessionsRoot(ctx)
+  if (existsSync(root)) {
     for (const projectSlug of readdirSync(root)) {
       const projectDir = path.join(root, projectSlug)
       let entries = []
       try { entries = readdirSync(projectDir) } catch { continue }
       for (const entry of entries) {
-        // 目录名两种都见过：session-<uuid> 和裸 <uuid>；认有正文文件的那种
         const dir = path.join(projectDir, entry)
-        const file = path.join(dir, SESSION_FILE)
-        if (!existsSync(file)) continue
-        let stat
-        try { stat = statSync(file) } catch { continue }
-        const parsed = stat.size <= PARSE_LIMIT ? parseSessionFile(file) : null
-        const header = parsed?.events?.find(event => event.type === 'session') || null
-        const titleEvent = parsed?.events?.find(event => event.type === 'session/title') || null
-        const projection = readProjection({ dshHome, id: entry })
-        const id = String(header?.id || entry)
+        const log = findLogFile(dir)
+        if (!log) continue
+        const id = String(entry)
+        const projection = readProjection(ctx, id)
+        const createdAt = projection.createdAt || 0
+        const wsId = workspaces.bySession.get(id)
+        const workspace = wsId
+          ? { id: wsId, title: workspaceById.get(wsId)?.title || '', path: workspaceById.get(wsId)?.path || '' }
+          : null
         rows.push({
           id,
           dir,
-          // 两种归档都算：挪进归档区（我们） / 记进 archivedSessionIds（dsh web 端）
-          archived: archived === 'archived' || archivedIds.has(normalizeId(id)),
-          cwd: String(header?.cwd || decodeSegment(projectSlug)),
-          createdAt: Number(header?.createdAt || 0),
-          updatedAt: stat.mtimeMs,
-          bytes: stat.size,
-          title: meta[id]?.title || projection.title || String(titleEvent?.data?.title || ''),
-          turns: projection.turns || parsed?.events?.filter(event => event.type === 'turn/start').length || 0,
+          bytes: log.stat.size,
+          cwd: projection.cwd || decodeSegment(projectSlug),
+          createdAt,
+          updatedAt: log.stat.mtimeMs,
+          title: projection.title,
+          turns: projection.turns,
           lastPromptAt: projection.lastPromptAt,
-          locked: isLive(path.join(dir, LOCK_FILE)),
-          unreadable: parsed === null,
-          workspace: workspaceById.get(workspaces.bySession.get(normalizeId(id))) || null,
+          blank: projection.blank,
+          pinned: pinnedSet.has(id),
+          archived: archivedSet.has(id),
+          locked: false,
+          lockPid: null,
+          mounted: false,
+          workspace,
+          unregistered: !workspace,
         })
       }
     }
   }
-
-  walk(sessionsRoot({ dshHome }), false)
-  walk(archiveRoot({ dshHome }), 'archived')
-  // 回收站结构是 <时间戳>/<原目录>/<会话>，比别的多一层
-  rows.sort((a, b) => (b.lastPromptAt || b.updatedAt) - (a.lastPromptAt || a.updatedAt))
-  const liveIds = new Set(rows.map(row => normalizeId(row.id)))
-  // 归档清单里记着、磁盘上却找不到的 id：dsh 那边还当它存在，面板得说出来
-  const dangling = (workspaces.archivedSessionIds || []).filter(id => !liveIds.has(normalizeId(id)))
+  const occupancy = detectOccupancy(ctx, rows)
+  applyOccupancy(rows, occupancy || emptyOccupancy())
+  // 固定在前；其余按最近活动排（与官方 pin 前置、活动倒序一致）
+  rows.sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
+    const at = a.lastPromptAt || a.updatedAt
+    const bt = b.lastPromptAt || b.updatedAt
+    return bt - at || String(a.id).localeCompare(String(b.id))
+  })
+  const liveIds = new Set(rows.map(row => row.id))
+  const dangling = workspaces.archivedSessionIds.filter(id => !liveIds.has(id))
+  const workspacesOut = workspaces.list.map(item => {
+    const liveSessions = item.sessionIds.filter(sid => liveIds.has(sid)).length
+    return { ...item, liveSessions, empty: liveSessions === 0 }
+  })
+  const bridge = readBridgeInfo(ctx)
   return {
     dangling,
     total: rows.length,
     active: rows.filter(row => !row.archived).length,
     archived: rows.filter(row => row.archived).length,
-    workspaces: workspaces.list.map(item => ({
-      ...item,
-      liveSessions: item.sessionIds.filter(sid => liveIds.has(normalizeId(sid))).length,
-      empty: item.sessionIds.filter(sid => liveIds.has(normalizeId(sid))).length === 0,
-    })),
-    hosts: runningHosts(),          // 有 dsh 在跑时，归档/删除会被拒绝，面板要提示
+    workspaces: workspacesOut,
+    hosts: runningHosts({ env }),
+    bridge: bridge ? { available: true, pid: bridge.pid, profile: bridge.profile || '' } : { available: false },
     sessions: rows,
   }
 }
 
-/** 找某个会话的行（归档区与活跃区都找）。 */
-function locate({ dshHome, id }) {
-  return list({ dshHome }).sessions.find(row => row.id === id || path.basename(row.dir) === id) || null
+/** 找某个会话的行（精确 id 优先，兼容按目录名找）。 */
+function locate({ dshHome, env = process.env, id } = {}) {
+  const wanted = String(id ?? '')
+  const result = list({ dshHome, env })
+  return result.sessions.find(row => row.id === wanted)
+    || result.sessions.find(row => path.basename(row.dir) === wanted)
+    || null
 }
 
-/** 看内容。 */
+/** 看内容（这里才解压日志正文）。 */
 export function read({ dshHome } = {}, { id, limit = 200 } = {}) {
   const row = locate({ dshHome, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
-  const parsed = parseSessionFile(path.join(row.dir, SESSION_FILE))
-  if (!parsed) return { ok: false, error: '会话文件读不出来（可能损坏）' }
-  if (parsed.tooBig) return { ok: false, error: `会话太大（${Math.round(parsed.bytes / 1024 / 1024)}MB），先导出再看` }
-  const messages = messagesOf(parsed.events)
+  const log = findLogFile(row.dir)
+  if (!log) return { ok: false, error: '会话文件读不出来（可能损坏）' }
+  const events = parseLogFile(log.path, log.compressed)
+  if (!events) return { ok: false, error: '会话文件读不出来（可能损坏）' }
+  const messages = messagesOf(events)
   return {
     ok: true,
     session: { ...row, messages: messages.length },
@@ -392,92 +569,261 @@ export function read({ dshHome } = {}, { id, limit = 200 } = {}) {
   }
 }
 
-/** 改名：只写我们的覆盖表，不动宿主缓存。 */
-export function rename({ dshHome } = {}, { id, title } = {}) {
-  const row = locate({ dshHome, id })
+/** 往会话日志追加官方 `session/title` 事件，并同步投影缓存的 title 行。 */
+function appendTitleEvent(ctx, row, title) {
+  const log = findLogFile(row.dir)
+  if (!log) return { ok: false, error: '会话文件不存在或已损坏' }
+  const events = parseLogFile(log.path, log.compressed)
+  if (!events) return { ok: false, error: '会话文件读不出来，不敢追加标题' }
+  let maxSeq = -1
+  for (const event of events) {
+    if (typeof event?.seq === 'number' && event.seq > maxSeq) maxSeq = event.seq
+  }
+  const seq = maxSeq + 1
+  const time = Date.now()
+  const event = {
+    type: 'session/title',
+    seq,
+    time,
+    data: { title, messageSeqs: [], source: { kind: 'user' } },
+  }
+  try {
+    if (log.compressed) {
+      const frame = zstdCompressSync(Buffer.from(`${JSON.stringify(event)}\n`, 'utf8'))
+      appendFileSync(log.path, frame)
+    } else {
+      appendFileSync(log.path, `${JSON.stringify(event)}\n`, 'utf8')
+    }
+  } catch (error) {
+    return { ok: false, error: `追加会话标题事件失败：${String(error?.message || error)}` }
+  }
+  // 投影缓存同步改 title 行（其他行留给宿主下次 fold 刷新）
+  const cacheFile = isSafeId(row.id) ? path.join(projcacheDir(ctx), `${row.id}.json`) : null
+  if (cacheFile && existsSync(cacheFile)) {
+    try {
+      const doc = JSON.parse(readFileSync(cacheFile, 'utf8'))
+      if (doc?.record?.rows && typeof doc.record.rows === 'object') {
+        const previous = doc.record.rows.title || {}
+        doc.record.rows.title = { ...previous, ver: previous.ver ?? 1, seq, val: title }
+        atomicWrite(cacheFile, JSON.stringify(doc), 0o600)
+      }
+    } catch { /* 缓存更新失败不让改名失败；日志事件才是正本 */ }
+  }
+  return { ok: true, seq }
+}
+
+/**
+ * 改名（官方语义）：写操作优先走运行中宿主的 sessionController.rename；
+ * 没桥时冷追加官方 `session/title` 事件并同步投影缓存。
+ */
+export async function rename({ dshHome, env = process.env } = {}, { id, title } = {}) {
+  const scope = { dshHome, env }
+  const row = locate({ ...scope, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
   const wanted = String(title || '').trim()
   if (!wanted) return { ok: false, error: '标题不能为空' }
-  const meta = readMeta({ dshHome })
-  meta[row.id] = { ...(meta[row.id] || {}), title: wanted }
-  writeMeta({ dshHome }, meta)
-  return { ok: true, id: row.id, title: wanted }
+  if (row.title === wanted) return { ok: true, id: row.id, title: wanted, unchanged: true }
+
+  const bridge = await callBridge(scope, '/rename', { id: row.id, title: wanted })
+  if (bridge.available && bridge.code !== 'unsupported') {
+    if (!bridge.ok) return bridgeFailure(bridge)
+    return { ok: true, id: row.id, title: String(bridge.title || wanted), mode: 'bridge', seq: bridge.seq }
+  }
+  if (row.locked) {
+    return {
+      ok: false, code: 'session-locked',
+      error: `该会话正在被 dsh 使用（pid ${row.lockPid || '?'}），先切走或关闭它再改名`,
+    }
+  }
+  const appended = appendTitleEvent(scope, row, wanted)
+  if (!appended.ok) return appended
+  return { ok: true, id: row.id, title: wanted, mode: 'event', seq: appended.seq }
 }
 
-/**
- * 归档：优先用 dsh 自己的方式——只把 id 记进 workspace.json 的 archivedSessionIds，文件不动。
- * 为什么不再挪目录：宿主在跑时会把"对不上账"的目录当垃圾清掉，真把归档内容清空过。
- * 已经在归档区（老数据）的会话，标记一下即可。
- */
-export function archive({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
-  const gate = guardHosts(env, force)
-  if (!gate.ok) return { ok: false, error: gate.error }
-  const row = locate({ dshHome, id })
+/** 归档（官方语义）：只写 archivedSessionIds，保留 workspace 槽位，并取消固定。 */
+export async function archive({ dshHome, env = process.env } = {}, { id, force = false, stopActivity = false } = {}) {
+  const scope = { dshHome, env }
+  const row = locate({ ...scope, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
   if (row.archived) return { ok: false, error: '这个会话已经在归档里了' }
-  if (row.locked) return { ok: false, error: '该会话可能正在使用（有 session.lock），先在 dsh 里关掉它' }
-  const flag = setArchivedFlag({ dshHome }, row.id, true)
-  if (!flag.ok) return { ok: false, error: flag.error }
-  return { ok: true, id: row.id, mode: 'flag', dir: row.dir }
+
+  const bridge = await callBridge(scope, '/archive', { id: row.id, stopActivity: stopActivity === true })
+  if (bridge.available) {
+    if (!bridge.ok) return bridgeFailure(bridge)
+    return { ok: true, id: row.id, mode: 'bridge' }
+  }
+  const gate = guardHosts(env, force)
+  if (!gate.ok) return gate
+  if (row.locked) {
+    return {
+      ok: false, code: 'session-locked',
+      error: `该会话正在被 dsh 使用（pid ${row.lockPid || '?'}），先在 dsh 里停止/关闭它再归档`,
+    }
+  }
+  const result = mutateWorkspaceCold(scope, doc => {
+    const global = doc.global
+    const archived = Array.isArray(global.archivedSessionIds) ? global.archivedSessionIds.map(String) : []
+    if (!archived.includes(row.id)) global.archivedSessionIds = [...archived, row.id]
+    else global.archivedSessionIds = archived
+    const pinned = Array.isArray(global.pinnedSessionIds) ? global.pinnedSessionIds.map(String) : []
+    global.pinnedSessionIds = pinned.filter(item => item !== row.id)
+    return { ok: true }
+  })
+  if (!result.ok) return { ok: false, error: result.error }
+  return { ok: true, id: row.id, mode: 'flag', ...(gate.warning ? { warning: gate.warning } : {}) }
 }
 
-/** 还原：标记归档的就把标记去掉（文件从没动过）；老数据在归档区的才挪回来。 */
-export function restore({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
-  const gate = guardHosts(env, force)
-  if (!gate.ok) return { ok: false, error: gate.error }
-  const row = locate({ dshHome, id })
+/** 还原归档（官方语义）：只从 archivedSessionIds 移除。 */
+export async function restore({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
+  const scope = { dshHome, env }
+  const row = locate({ ...scope, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
   if (!row.archived) return { ok: false, error: '这个会话不在归档里' }
-  const inArchiveArea = row.dir.startsWith(archiveRoot({ dshHome }))
-  if (!inArchiveArea) {
-    const flag = setArchivedFlag({ dshHome }, row.id, false)
-    return flag.ok ? { ok: true, id: row.id, mode: 'flag' } : { ok: false, error: flag.error }
+
+  const bridge = await callBridge(scope, '/restore', { id: row.id })
+  if (bridge.available) {
+    if (!bridge.ok) return bridgeFailure(bridge)
+    return { ok: true, id: row.id, mode: 'bridge' }
   }
-  const from = row.dir
-  const slug = path.basename(path.dirname(from))
-  const to = path.join(sessionsRoot({ dshHome }), slug, path.basename(from))
-  if (existsSync(to)) return { ok: false, error: `目标位置已有同名会话：${to}` }
-  mkdirSync(path.dirname(to), { recursive: true })
-  try { renameSync(from, to) } catch (error) { return { ok: false, error: `移动失败：${error?.message || error}` } }
-  if (!existsSync(path.join(to, SESSION_FILE))) {
-    try { renameSync(to, from) } catch { /* 回滚失败就把现场留在错误里 */ }
-    return { ok: false, error: '还原后目标位置没有正文文件，已回滚' }
-  }
-  setArchivedFlag({ dshHome }, row.id, false)
-  return { ok: true, id: row.id, mode: 'move', to }
+  const gate = guardHosts(env, force)
+  if (!gate.ok) return gate
+  const result = mutateWorkspaceCold(scope, doc => {
+    const global = doc.global
+    global.archivedSessionIds = (Array.isArray(global.archivedSessionIds) ? global.archivedSessionIds : [])
+      .map(String).filter(item => item !== row.id)
+    return { ok: true }
+  })
+  if (!result.ok) return { ok: false, error: result.error }
+  return { ok: true, id: row.id, mode: 'flag', ...(gate.warning ? { warning: gate.warning } : {}) }
 }
 
-/** 删除：真删目录 + 投影缓存。 */
-export function remove({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
-  const gate = guardHosts(env, force)
-  if (!gate.ok) return { ok: false, error: gate.error }
-  const row = locate({ dshHome, id })
+/** 固定 / 取消固定（官方 workspace pinnedSessionIds；归档会话不能固定）。 */
+export async function pin({ dshHome, env = process.env } = {}, { id, pinned = true, force = false } = {}) {
+  const scope = { dshHome, env }
+  const row = locate({ ...scope, id })
   if (!row) return { ok: false, error: `没有这个会话：${id}` }
-  if (row.locked) return { ok: false, error: '该会话可能正在使用（有 session.lock），先在 dsh 里关掉它' }
-  // 删除=彻底删（不留回收站）：目录 + 投影缓存 + 我们自己的改名记录
-  try { rmSync(row.dir, { recursive: true, force: true }) } catch (error) {
-    return { ok: false, error: `删除失败：${error?.message || error}` }
+  const wantPinned = pinned !== false
+  if (wantPinned && row.archived) return { ok: false, error: '归档的会话不能固定，先还原再固定' }
+  if (row.pinned === wantPinned) return { ok: true, id: row.id, pinned: wantPinned, unchanged: true }
+
+  const bridge = await callBridge(scope, '/pin', { id: row.id, pinned: wantPinned })
+  if (bridge.available) {
+    if (!bridge.ok) return bridgeFailure(bridge)
+    return { ok: true, id: row.id, pinned: wantPinned, mode: 'bridge' }
   }
-  try { rmSync(path.join(projcacheDir({ dshHome }), `${row.id}.json`), { force: true }) } catch { /* 没缓存 */ }
-  const meta = readMeta({ dshHome })
-  if (meta[row.id]) { delete meta[row.id]; writeMeta({ dshHome }, meta) }
-  setArchivedFlag({ dshHome }, row.id, false)   // 归档清单里也别留悬空 id
-  return { ok: true, id: row.id, removed: row.dir, warn: 'dsh 的 workspace 记账里可能留一条空记录（宿主侧才清得掉）' }
+  const gate = guardHosts(env, force)
+  if (!gate.ok) return gate
+  const result = mutateWorkspaceCold(scope, doc => {
+    const global = doc.global
+    const current = (Array.isArray(global.pinnedSessionIds) ? global.pinnedSessionIds : []).map(String)
+    global.pinnedSessionIds = wantPinned
+      ? [row.id, ...current.filter(item => item !== row.id)]
+      : current.filter(item => item !== row.id)
+    return { ok: true }
+  })
+  if (!result.ok) return { ok: false, error: result.error }
+  return { ok: true, id: row.id, pinned: wantPinned, mode: 'cold', ...(gate.warning ? { warning: gate.warning } : {}) }
+}
+
+function cleanLegacyMeta(ctx, id) {
+  const file = metaFile(ctx)
+  if (!existsSync(file)) return
+  try {
+    const meta = JSON.parse(readFileSync(file, 'utf8'))
+    if (meta && typeof meta === 'object' && Object.prototype.hasOwnProperty.call(meta, id)) {
+      delete meta[id]
+      atomicWrite(file, `${JSON.stringify(meta, null, 2)}\n`, 0o600)
+    }
+  } catch { /* 旧表损坏不影响删除 */ }
 }
 
 /**
- * 批量：激活 / 归档 / 删除。
- * @param {{ dshHome?: string, env?: object }} ctx
- * @param {{ action: 'archive'|'restore'|'remove', ids: string[], force?: boolean }} args
+ * 删除会话（面板补充能力，官方没有删除 API）：
+ * 拒绝正在使用/挂载的会话；其余清理目录 + 投影缓存，并从归档/固定/所有工作区记账里摘除。
  */
-export function batch(ctx, { action, ids, force = false, includeArchived = false } = {}) {
+export async function remove({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
+  const scope = { dshHome, env }
+  const row = locate({ ...scope, id })
+  if (!row) return { ok: false, error: `没有这个会话：${id}` }
+
+  const bridge = await callBridge(scope, '/remove', { id: row.id })
+  if (bridge.available) {
+    if (!bridge.ok) return bridgeFailure(bridge)
+    return { ok: true, id: row.id, mode: 'bridge', removed: row.dir }
+  }
+  const gate = guardHosts(env, force)
+  if (!gate.ok) return gate
+  if (row.locked) {
+    return {
+      ok: false, code: 'session-locked',
+      error: `该会话正在被 dsh 使用（pid ${row.lockPid || '?'}），先在 dsh 里关闭/切走它再删除`,
+    }
+  }
+  try { rmSync(row.dir, { recursive: true, force: true }) } catch (error) {
+    return { ok: false, error: `删除会话目录失败：${String(error?.message || error)}` }
+  }
+  const cacheFile = isSafeId(row.id) ? path.join(projcacheDir(scope), `${row.id}.json`) : null
+  if (cacheFile) {
+    try { rmSync(cacheFile, { force: true }) } catch { /* 没缓存 */ }
+  }
+  cleanLegacyMeta(scope, row.id)
+  const result = mutateWorkspaceCold(scope, doc => {
+    const global = doc.global
+    global.archivedSessionIds = (Array.isArray(global.archivedSessionIds) ? global.archivedSessionIds : [])
+      .map(String).filter(item => item !== row.id)
+    global.pinnedSessionIds = (Array.isArray(global.pinnedSessionIds) ? global.pinnedSessionIds : [])
+      .map(String).filter(item => item !== row.id)
+    for (const record of Object.values(doc.tables.workspaces)) {
+      if (record && Array.isArray(record.sessionIds)) {
+        record.sessionIds = record.sessionIds.map(String).filter(item => item !== row.id)
+      }
+    }
+    return { ok: true }
+  })
+  if (!result.ok) return { ok: false, error: result.error, removedFiles: true }
+  return { ok: true, id: row.id, mode: 'cold', removed: row.dir, ...(gate.warning ? { warning: gate.warning } : {}) }
+}
+
+/**
+ * 移除工作区登记（官方 workspaceRegistry.delete 语义）：
+ * 只删 tables.workspaces 记录与 global.workspaceIds 索引；目录与会话日志保留，会话归未登记分组。
+ */
+export async function removeWorkspace({ dshHome, env = process.env } = {}, { id, force = false } = {}) {
+  const scope = { dshHome, env }
+  const opened = readWorkspaceDoc(scope)
+  if (!opened.ok) return { ok: false, error: opened.error }
+  const record = opened.doc.tables.workspaces[id]
+  if (!record) return { ok: false, error: '没有这个工作区' }
+  const label = String(record.title || id)
+
+  const bridge = await callBridge(scope, '/remove-workspace', { id })
+  if (bridge.available) {
+    if (!bridge.ok) return bridgeFailure(bridge)
+    return { ok: true, id, removed: label, mode: 'bridge' }
+  }
+  const gate = guardHosts(env, force)
+  if (!gate.ok) return gate
+  const result = mutateWorkspaceCold(scope, doc => {
+    delete doc.tables.workspaces[id]
+    doc.global.workspaceIds = (Array.isArray(doc.global.workspaceIds) ? doc.global.workspaceIds : [])
+      .map(String).filter(item => item !== id)
+    return { ok: true, removed: label }
+  })
+  if (!result.ok) return { ok: false, error: result.error }
+  return { ok: true, id, removed: label, mode: 'cold', ...(gate.warning ? { warning: gate.warning } : {}) }
+}
+
+/**
+ * 批量：归档 / 还原 / 删除。
+ * 批量删除默认跳过归档行（防手滑），要删归档必须在 includeArchived=true 时显式点名。
+ */
+export async function batch(ctx = {}, { action, ids, force = false, includeArchived = false, stopActivity = false } = {}) {
   const wanted = Array.isArray(ids) ? ids.map(String).filter(Boolean) : []
-  if (!wanted.length) return { ok: false, action, done: [], failed: [], error: '没有选中任何会话' }
-  // 批量删除默认跳过归档行：面板勾选容易连归档一起勾上，一次删掉整批（真发生过）
+  if (!wanted.length) return { ok: false, action, done: [], failed: [], skipped: [], error: '没有选中任何会话' }
   let skipped = []
   let idList = wanted
   if (action === 'remove' && !includeArchived) {
-    const archived = new Set(list({ dshHome: ctx.dshHome }).sessions.filter(row => row.archived).map(row => row.id))
+    const archived = new Set(list({ dshHome: ctx.dshHome, env: ctx.env }).sessions.filter(row => row.archived).map(row => row.id))
     idList = wanted.filter(id => !archived.has(id))
     skipped = wanted.filter(id => archived.has(id))
     if (!idList.length) {
@@ -487,14 +833,19 @@ export function batch(ctx, { action, ids, force = false, includeArchived = false
       }
     }
   }
-  const runner = action === 'archive' ? archive : action === 'restore' ? restore : action === 'remove' ? remove : null
-  if (!runner) return { ok: false, action, done: [], failed: [], error: `不支持的批量操作：${action}` }
+  const runners = {
+    archive: args => archive(ctx, { ...args, stopActivity }),
+    restore: args => restore(ctx, args),
+    remove: args => remove(ctx, args),
+  }
+  const runner = runners[action]
+  if (!runner) return { ok: false, action, done: [], failed: [], skipped: [], error: `不支持的批量操作：${action}` }
   const done = []
   const failed = []
   for (const id of idList) {
-    const result = runner({ dshHome: ctx.dshHome, env: ctx.env }, { id, force })
+    const result = await runner({ id, force })
     if (result.ok) done.push(id)
-    else failed.push({ id, error: result.error })
+    else failed.push({ id, error: result.error, ...(result.code ? { code: result.code } : {}) })
   }
   return { ok: failed.length === 0, action, done, failed, skipped }
 }
@@ -505,7 +856,7 @@ export function exportMarkdown({ dshHome } = {}, { id } = {}) {
   if (!result.ok) return result
   const s = result.session
   const lines = [
-    `# ${s.title || '(无标题)'}`,
+    `# ${s.title || (s.blank ? '（空白会话）' : '(无标题)')}`,
     '',
     `- 会话：\`${s.id}\``,
     `- 目录：\`${s.cwd}\``,
