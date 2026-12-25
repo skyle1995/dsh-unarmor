@@ -328,8 +328,9 @@ export function verifyPosture({ posture, dshHome, profile, timeout = 90000 }) {
     for (const [key, value] of Object.entries(target.keys)) {
       const actual = String(values[key] ?? '').split('\n')[0].trim()
       const expect = String(renderValue(value)).replace(/^'|'$/g, '')
-      // !!js 表达式无法静态求值，只要求"键在且不是明显相反值"
-      const ok = actual.length > 0 && (actual === expect || actual.startsWith('!!js') || expect === '')
+      // !!js 表达式无法静态求值，只要求"键在且不是明显相反值"；期望为空串时键在即可
+      // （原写法 actual.length > 0 && (… || expect === '') 在期望为空、实际也为空时会误判不通过）
+      const ok = expect === '' || (actual.length > 0 && (actual === expect || actual.startsWith('!!js')))
       checks.push({ row: target.row, key, expect, actual, ok })
     }
   }

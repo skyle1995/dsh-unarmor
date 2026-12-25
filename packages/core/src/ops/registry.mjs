@@ -14,9 +14,10 @@ import path from 'node:path'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readJson } from '../util/json.mjs'
 import * as mcpOps from './mcp.mjs'
+import { MANAGED_SURFACES } from '../registry/profiles.mjs'
 
 /** 作用域：只有两个端——tui（dsh-tui 终端）与 web（dsh web 浏览器端）。本工具不支持桌面版。 */
-export const SURFACES = ['tui', 'web']
+export const SURFACES = MANAGED_SURFACES
 
 /** 各表面的「外壳 bundle」不是用户插件，不进统一清单。 */
 const TEMPLATE_BUNDLES = new Set([

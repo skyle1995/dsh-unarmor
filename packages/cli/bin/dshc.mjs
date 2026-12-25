@@ -296,11 +296,19 @@ async function cmdRepair(args) {
 
   // 1) 姿态：文件存在但没写入 / 不匹配 → 重新落盘
   const fileCheck = checked.find(check => check.id === 'posture.file')
-  const appliedCheck = checked.find(check => check.id === 'posture.applied')
-  const matchCheck = checked.find(check => check.id === 'posture.matches')
-  if (fileCheck?.level === 'ok' && (appliedCheck?.level !== 'ok' || matchCheck?.level !== 'ok')) {
+  // 按出口看：任一端（tui / web）的姿态掉了就重写，不只看默认端
+  const surfacesBefore = (before.result?.surfaces || []).filter(item => Array.isArray(item.checks))
+  const postureChecks = (surfacesBefore.length ? surfacesBefore.flatMap(item => item.checks) : checked)
+    .filter(check => ['posture.file', 'posture.applied', 'posture.matches'].includes(check.id))
+  const postureDrift = postureChecks.some(check => check.id !== 'posture.file' && check.level !== 'ok')
+  if (fileCheck?.level === 'ok' && postureDrift) {
     const applied = await sendCommand(ctx, 'posture.apply', {})
-    actions.push(applied.ok ? `已重写姿态托管段（${(applied.result?.rows || []).join(', ')}）` : `姿态写入失败：${applied.error}`)
+    const items = Object.values(applied.result?.surfaces || {})
+    const done = items.filter(item => item.ok).map(item => String(item.surface || '').toUpperCase() + '：' + item.rows.join(', ')).join(' ｜ ')
+    const failed = (applied.result?.failures || []).map(item => item.profile + ' ' + item.error).join('；')
+    actions.push(applied.ok
+      ? `已重写姿态托管段（${done || (applied.result?.rows || []).join(', ')}）`
+      : `姿态写入失败：${[failed, applied.result?.error, applied.error].filter(Boolean).join('；') || '未知错误'}`)
   }
 
   // 2) 复核
@@ -315,11 +323,16 @@ async function cmdRepair(args) {
 
   const after = await sendCommand(ctx, 'engine.doctor', {})
   const summary = after.result?.summary || {}
+  const surfacesAfter = (after.result?.surfaces || []).filter(item => item.summary)
   console.log('修复动作：')
   for (const action of actions) console.log(`  · ${action}`)
   if (!actions.length) console.log('  · 没有需要修的东西')
-  console.log(`\n修复后体检：ok=${summary.ok} warn=${summary.warn} error=${summary.error}`)
-  const remaining = (after.result?.checks || []).filter(check => check.level === 'error')
+  console.log(`\n修复后体检：${surfacesAfter.length > 1
+    ? surfacesAfter.map(item => String(item.surface || '').toUpperCase() + ` ok=${item.summary.ok} warn=${item.summary.warn} error=${item.summary.error}`).join(' ｜ ')
+    : `ok=${summary.ok} warn=${summary.warn} error=${summary.error}`}`)
+  const remaining = (surfacesAfter.length > 1
+    ? surfacesAfter.flatMap(item => item.checks.map(check => ({ ...check, title: String(item.surface || '').toUpperCase() + ' ' + check.title })))
+    : (after.result?.checks || [])).filter(check => check.level === 'error')
   for (const check of remaining) console.log(`  ✖ ${check.title}：${check.detail}${check.fix ? ` → ${check.fix}` : ''}`)
   return after.ok ? 0 : 1
 }
@@ -435,13 +448,27 @@ async function cmdDoctor(args) {
   if (args.json) { console.log(JSON.stringify(result, null, 2)); return 0 }
 
   const icon = { ok: '✔', warn: '!', error: '✖', info: '·' }
-  console.log(`体检 ${result.generatedAt}  ·  dsh ${result.host.dshVersion}  ·  profile ${result.host.profile}`)
+  // 按出口分组（tui / web 各跑一遍）；只有一端就退回单表
+  const surfaces = (result.surfaces || []).filter(item => Array.isArray(item.checks))
+  console.log(`体检 ${result.generatedAt}  ·  dsh ${result.host.dshVersion}  ·  ${surfaces.length > 1 ? surfaces.map(item => item.profile).join(' + ') + '（按出口分组）' : 'profile ' + result.host.profile}`)
   const caps = result.summary.capabilities || {}
-  console.log(`结果 ok=${result.summary.ok} warn=${result.summary.warn} error=${result.summary.error}  ·  能力 full=${caps.full ?? '?'} partial=${caps.partial ?? '?'} none=${caps.none ?? '?'}\n`)
-  for (const check of result.checks) {
+  console.log(`结果 ok=${result.summary.ok} warn=${result.summary.warn} error=${result.summary.error}  ·  能力 full=${caps.full ?? '?'} partial=${caps.partial ?? '?'} none=${caps.none ?? '?'}${surfaces.length > 1 ? `（${result.host.profile}）` : ''}\n`)
+  const printChecks = checks => {
+    for (const check of checks) {
     console.log(`${icon[check.level]} [${check.level}] ${check.title}`)
     console.log(`      ${check.detail}`)
     if (check.fix) console.log(`      → ${check.fix}`)
+    }
+  }
+  if (surfaces.length > 1) {
+    for (const item of surfaces) {
+      const s = item.summary || {}
+      console.log(`▶ 出口 ${String(item.surface || '').toUpperCase()}（${item.profile}）  ok=${s.ok} warn=${s.warn} error=${s.error}`)
+      printChecks(item.checks)
+      console.log('')
+    }
+  } else {
+    printChecks(result.checks)
   }
   const broken = result.capabilities.filter(capability => !capability.available)
   if (broken.length) {
@@ -474,27 +501,36 @@ async function cmdPosture(args) {
   }
 
   const op = `posture.${sub === 'show' ? 'show' : sub}`
-  const { result, ok, error } = await sendCommand(ctx, op, {})
+  // profile=web 这种写法只看单端；不带就按出口分组（tui + web）
+  const { result, ok, error } = await sendCommand(ctx, op, kv.profile ? { profile: kv.profile } : {})
   if (!ok) { console.log(`posture ${sub} 失败: ${error}`); return 1 }
   if (args.json) { console.log(JSON.stringify(result, null, 2)); return 0 }
 
   if (sub === 'show') {
     const show = value => (value === undefined ? '（读不到）' : value === '' ? '（空）' : String(value))
     const want = result.desired || {}
-    const have = result.current || {}
-    const fields = [
+    const fields = have => [
       ['approval', want.approval, have.approval],
       ['sandbox', want.sandbox, have.sandbox],
       ['官方身份', want.prompt?.includeHarnessIdentity, have.prompt?.includeHarnessIdentity],
       ['运行时上下文', want.prompt?.includeRuntimeContext, have.prompt?.includeRuntimeContext],
     ]
     console.log(`姿态文件      ${result.file}`)
-    console.log('期望（文件）  ' + fields.map(([key, value]) => `${key}=${show(value)}`).join(' · '))
-    console.log('实际（生效）  ' + fields.map(([key, , value]) => `${key}=${show(value)}`).join(' · '))
-    const off = fields.filter(([, wanted, actual]) => String(wanted) !== String(actual))
-    console.log(off.length
-      ? '结论          与文件不一致：' + off.map(([key, wanted, actual]) => `${key} 期望 ${show(wanted)} 实际 ${show(actual)}`).join('；')
-      : '结论          四项与文件一致')
+    console.log('期望（文件）  ' + fields({}).map(([key, value]) => `${key}=${show(value)}`).join(' · '))
+    const items = Object.values(result.surfaces || {})
+    const printHave = (label, have) => {
+      const rows = fields(have)
+      console.log(`实际 ${label}  ` + rows.map(([key, , value]) => `${key}=${show(value)}`).join(' · '))
+      const off = rows.filter(([, wanted, actual]) => String(wanted) !== String(actual))
+      return off.length
+        ? '与文件不一致：' + off.map(([key, wanted, actual]) => `${key} 期望 ${show(wanted)} 实际 ${show(actual)}`).join('；')
+        : '与文件一致'
+    }
+    if (items.length) {
+      for (const item of items) console.log('  结论        ' + printHave(String(item.surface || '').toUpperCase().padEnd(4) + `（${item.profile}）`, item.current || {}))
+    } else {
+      console.log('  结论        ' + printHave('（生效）', result.current || {}))
+    }
     return 0
   }
   if (sub === 'diff') {
@@ -508,17 +544,45 @@ async function cmdPosture(args) {
     return 0
   }
   if (sub === 'apply') {
-    console.log(`已写入 ${result.written} 行 → ${result.file}`)
-    if (result.backup) console.log(`备份 ${result.backup}`)
+    const items = Object.values(result.surfaces || {})
+    if (items.length) {
+      for (const item of items) {
+        console.log(item.ok
+          ? `✔ ${String(item.surface || '').toUpperCase()}（${item.profile}）已写入 ${item.rows.length} 行 → ${item.file}${item.backup ? `（备份 ${item.backup}）` : ''}`
+          : `✖ ${String(item.surface || '').toUpperCase()}（${item.profile}）${item.error}`)
+      }
+    } else {
+      console.log(`已写入 ${result.written} 行 → ${result.file}`)
+      if (result.backup) console.log(`备份 ${result.backup}`)
+    }
     for (const warning of result.warnings || []) console.log(`! ${warning}`)
     console.log('下一步：dshc posture verify（或重启 dsh 生效）')
     return 0
   }
   if (sub === 'revert') {
-    console.log(result.removed ? `已移除托管段 → ${result.file}\n备份 ${result.backup}` : '没有托管段可移除')
+    const items = Object.values(result.surfaces || {})
+    if (items.length) {
+      for (const item of items) console.log(`${String(item.surface || '').toUpperCase()}（${item.profile}）：${item.removed ? `已移除托管段 → ${item.file}（备份 ${item.backup}）` : '没有托管段'}`)
+    } else {
+      console.log(result.removed ? `已移除托管段 → ${result.file}\n备份 ${result.backup}` : '没有托管段可移除')
+    }
     return 0
   }
   if (sub === 'verify') {
+    const items = Object.values(result.surfaces || {})
+    if (items.length > 1) {
+      let allOk = true
+      for (const item of items) {
+        console.log(`▶ 出口 ${String(item.surface || '').toUpperCase()}（${item.profile}）  ${item.ok === false ? '复核未通过' : '复核通过'}`)
+        for (const check of item.checks || []) {
+          console.log(`${check.ok ? '✔' : '✖'} ${check.row}.${check.key}  期望 ${check.expect} 实际 ${String(check.actual).slice(0, 60)}`)
+        }
+        if (item.error) console.log(`! ${item.error}`)
+        allOk = allOk && item.ok !== false
+      }
+      console.log(allOk ? '各出口复核通过' : '有出口复核未通过')
+      return allOk ? 0 : 1
+    }
     for (const check of result.checks) {
       console.log(`${check.ok ? '✔' : '✖'} ${check.row}.${check.key}  期望 ${check.expect} 实际 ${String(check.actual).slice(0, 60)}`)
     }

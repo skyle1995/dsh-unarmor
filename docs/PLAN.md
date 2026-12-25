@@ -31,6 +31,9 @@
 | D3 | MCP 网关 | **并入 daemon**（M4） | 子进程数与窗口数解耦 |
 | D4 | 旧命令兼容 | **保留** `dshc status/purge/plugins/mcp` 等命令与输出 | 脚本不破 |
 | D5 | 零第三方依赖 | 只用 Node 内置模块；事件流用 **SSE**（先），需要双向时再上 WS | 与现有仓库风格一致；SSE 无依赖 |
+| D6 | 姿态 / 体检的目标 | **按出口**（tui + web 一次全管，面板不做 profile 选择） | 与统一清单"一份清单渲染到两端"同一模型；"选 profile"会把问题带回面板 |
+| D7 | P7 运行时上下文 | **保留**（`includeRuntimeContext=true`），契约标 `tradeoff` | 关掉会丢整段运行时上下文（cwd / 时间 / 平台 / GUI 地址 / 大脑索引），代价大于收益 |
+| D8 | dsh web 进程 | daemon **托管启停**（pid 文件 + 端口探测兜底，杀前核对命令行） | 对应 `[surfaces.web] restart = "process"`；终端手动起的也能停 |
 
 ---
 

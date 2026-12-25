@@ -21,6 +21,7 @@ import { probe as probeEngine } from '../engine/probe.mjs'
 import { doctor as runDoctor } from '../engine/doctor.mjs'
 import { postureHandlers } from './posture.mjs'
 import { patchHandlers } from './patch.mjs'
+import * as webOps from './web.mjs'
 import { discoverRoots as discoverRootsForProbe } from '../registry/roots.mjs'
 
 /**
@@ -59,7 +60,7 @@ export const HANDLERS = {
     return runDoctor({
       aiScope: roots[0]?.aiScope || '',
       dshHome: ctx.dshHome,
-      profile: args.profile || ctx.profile,
+      profile: args.profile,            // 不指定就按出口分组（tui + web）；指定了只看那一端
       home: ctx.home,
       env: ctx.env,
     })
@@ -67,8 +68,13 @@ export const HANDLERS = {
   'engine.probe': (ctx, args = {}) => {
     const roots = discoverRootsForProbe({ env: ctx.env, home: ctx.home })
     const aiScope = roots[0]?.aiScope || ''
-    return probeEngine({ aiScope, dshHome: ctx.dshHome, profile: args.profile || ctx.profile, home: ctx.home })
+    return probeEngine({ aiScope, dshHome: ctx.dshHome, profile: args.profile, home: ctx.home })
   },
+  // web 出口的进程管理（PLAN 里 [surfaces.web] restart = "process"）
+  'web.status': ctx => webOps.status({ dshHome: ctx.dshHome }),
+  'web.start': (ctx, args = {}) => webOps.start({ dshHome: ctx.dshHome }, { port: args.port, env: ctx.env }),
+  'web.stop': ctx => webOps.stop({ dshHome: ctx.dshHome }),
+  'web.restart': (ctx, args = {}) => webOps.restart({ dshHome: ctx.dshHome }, { port: args.port, env: ctx.env }),
   'registry.status': ctx => registryOps.status({ dshHome: ctx.dshHome }, { env: ctx.env }),
   'registry.absorb': ctx => {
     const registry = registryOps.absorb({ dshHome: ctx.dshHome })

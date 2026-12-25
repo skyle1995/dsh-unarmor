@@ -21,6 +21,23 @@ export function profileOfSurface(surface) {
 }
 
 /**
+ * 卸甲落地的出口：姿态写入与体检都按这份列表逐端进行，一处分管全部。
+ * 与统一清单（ops/registry.mjs）同一组表面；桌面版永不在此列（asar + Electron 独管）。
+ */
+export const MANAGED_SURFACES = ['tui', 'web']
+
+/**
+ * 列出要管理的出口及其绑定的 profile（含 profile 目录是否存在的标记，调用方自行过滤）。
+ * @param {{ dshHome: string }} options
+ */
+export function managedSurfaces({ dshHome }) {
+  return MANAGED_SURFACES.map(surface => {
+    const profile = profileOfSurface(surface)
+    return { surface, profile, dir: path.join(dshHome, 'profiles', profile), exists: isDir(path.join(dshHome, 'profiles', profile)) }
+  })
+}
+
+/**
  * 列出一个 profile 的装载信息。
  * @param {{ dshHome: string, name: string }} options
  */

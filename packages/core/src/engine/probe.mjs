@@ -76,7 +76,13 @@ export function parsePatchRows(text) {
         }
       }
       // 整段 !!js 表达式里的覆盖项（"key": value）也算该行支持的键
-      for (const quoted of trimmed.matchAll(/"([A-Za-z0-9_$]+)"\s*:/g)) current.keys.add(quoted[1])
+      // 表达式里写成 "key": 字面值 的项，连值一起记下（dshc 托管段就是这种写法：
+      // return Object.assign({}, __dshcBase || {}, { "includeHarnessIdentity": false, ... })），
+      // 这样"值是否等于期望"才有依据；只看键在不在会把 includeRuntimeContext=true 误判成满足 P7
+      for (const quoted of trimmed.matchAll(/"([A-Za-z0-9_$]+)"\s*:\s*("[^"]*"|'[^']*'|[^,})\]\s]+)/g)) {
+        current.keys.add(quoted[1])
+        current.values.set(quoted[1], quoted[2].replace(/^['"]|['"]$/g, ''))
+      }
       continue
     }
     if (configIndent >= 0 && indent <= configIndent) configIndent = -1

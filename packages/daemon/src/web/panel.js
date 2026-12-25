@@ -4,6 +4,8 @@
 
   /** 面板不再有"安装到哪一端"：插件默认两端都装，作用域随时可改 */
   const currentProfile = () => 'dsh-tui'
+  /** 多出口 op：自己遍历 tui + web，不注入 profile（姿态 / 体检一处分管全部，没有"选哪一端"） */
+  const MULTI_SURFACE = new Set(['posture.show', 'posture.diff', 'posture.apply', 'posture.revert', 'posture.verify', 'engine.doctor', 'engine.probe'])
   /** op 表（契约唯一）：只在 op 真的声明了 profile 参数时才自动带上，避免多传参数被拒。 */
   let OP_ARGS = {}
   const schemaReady = fetch(DAEMON + '/api/schema')
@@ -15,7 +17,7 @@
     .catch(() => OP_ARGS)
   function withProfile(op, args) {
     const next = { ...(args || {}) }
-    if (next.profile === undefined && OP_ARGS[op] && 'profile' in OP_ARGS[op]) next.profile = currentProfile()
+    if (next.profile === undefined && !MULTI_SURFACE.has(op) && OP_ARGS[op] && 'profile' in OP_ARGS[op]) next.profile = currentProfile()
     return next
   }
   const $ = id => document.getElementById(id)
@@ -204,23 +206,35 @@
       if (prompt.includeRuntimeContext !== undefined) $('pCtx').value = String(prompt.includeRuntimeContext)
       $('pPersona').value = prompt.personaPrefix || ''
     }
-    // 顺带把"文件里写的"和"实际生效的"并排显示出来
+    // 顺带把"文件里写的"和"实际生效的"并排显示出来——按出口分组，tui / web 各看各的
     const fmt = value => (value === undefined || value === null || value === '' ? '—' : String(value).replace(/^'(.*)'$/, '$1'))
     if ($('postureOut')) {
       // 四项都要显示：dshc 自己把 system-prompt 写成整段 !!js，读不到就明说，别静默省略
-      const fields = [
-        ['approval', desired.approval, current.approval],
-        ['sandbox', desired.sandbox, current.sandbox],
-        ['官方身份', desired.prompt?.includeHarnessIdentity, current.prompt?.includeHarnessIdentity],
-        ['运行时上下文', desired.prompt?.includeRuntimeContext, current.prompt?.includeRuntimeContext],
+      const fields = have => [
+        ['approval', desired.approval, have.approval],
+        ['sandbox', desired.sandbox, have.sandbox],
+        ['官方身份', desired.prompt?.includeHarnessIdentity, have.prompt?.includeHarnessIdentity],
+        ['运行时上下文', desired.prompt?.includeRuntimeContext, have.prompt?.includeRuntimeContext],
       ]
-      const off = fields.filter(([, wanted, actual]) => String(wanted) !== String(actual))
-      $('postureOut').textContent = '姿态文件：' + (data.file || '—') + '\n'
-        + '期望（文件）：' + fields.map(([key, wanted]) => key + '=' + fmt(wanted)).join(' · ') + '\n'
-        + '实际（dump-config）：' + fields.map(([key, , actual]) => key + '=' + fmt(actual)).join(' · ') + '\n'
-        + (off.length
-          ? '结论：与文件不一致 —— ' + off.map(([key, wanted, actual]) => key + ' 期望 ' + fmt(wanted) + ' 实际 ' + fmt(actual)).join('；')
-          : '结论：四项与文件一致')
+      const verdict = have => {
+        const off = fields(have).filter(([, wanted, actual]) => String(wanted) !== String(actual))
+        return off.length
+          ? '与文件不一致 —— ' + off.map(([key, wanted, actual]) => key + ' 期望 ' + fmt(wanted) + ' 实际 ' + fmt(actual)).join('；')
+          : '与文件一致'
+      }
+      const lines = ['姿态文件：' + (data.file || '—'), '期望（文件）：' + fields({}).map(([key, wanted]) => key + '=' + fmt(wanted)).join(' · ')]
+      const surfaces = Object.values(data.surfaces || {})
+      if (surfaces.length) {
+        for (const item of surfaces) {
+          const have = item.current || {}
+          lines.push('实际 ' + String(item.surface || '').toUpperCase() + '（' + item.profile + '）：' + fields(have).map(([key, , actual]) => key + '=' + fmt(actual)).join(' · '))
+          lines.push('  ' + verdict(have))
+        }
+      } else {
+        lines.push('实际（dump-config）：' + fields(current).map(([key, , actual]) => key + '=' + fmt(actual)).join(' · '))
+        lines.push('结论：' + verdict(current))
+      }
+      $('postureOut').textContent = lines.join('\n')
     }
   }
 
@@ -233,8 +247,15 @@
 
   async function applyPosture() {
     const result = await api('posture.apply', posturePayload())
-    if (!result.ok) return toast((result.result && result.result.error) || result.error || '失败')
-    toast('已应用：' + ((result.result && result.result.rows) || []).join(', '))
+    const data = result.result || {}
+    const surfaces = Object.values(data.surfaces || {})
+    if (!result.ok || (data.ok === false && !surfaces.some(item => item.ok))) {
+      return toast((data.failures && data.failures.length ? data.failures.map(item => item.profile + '：' + item.error).join('；') : '') || data.error || result.error || '失败')
+    }
+    const applied = surfaces.filter(item => item.ok)
+    toast('已应用：' + (applied.length
+      ? applied.map(item => String(item.surface || '').toUpperCase() + ' ' + item.rows.join(',')).join(' ｜ ')
+      : (data.rows || []).join(', ')))
     await refresh()
   }
 
@@ -266,20 +287,44 @@
     const summary = data.summary || {}
     const caps = summary.capabilities || {}
     const levelBadge = level => badge(level === 'error' ? 'error' : level === 'warn' ? 'warn' : level === 'info' ? 'info' : 'ok')
-    const rows = (data.checks || []).map(check =>
+    const table = checks => wrap('<table><thead><tr><th style="width:92px">级别</th><th style="width:230px">检查项</th><th>结果</th><th style="width:280px">修复建议</th></tr></thead><tbody>'
+      + (checks || []).map(check =>
       '<tr><td class="ops" style="text-align:left">' + levelBadge(check.level) + '</td>'
       + '<td class="name" style="font-family:inherit">' + esc(check.title) + '</td>'
       + '<td class="wrap">' + clamp(check.detail, 3) + '</td>'
-      + '<td class="wrap muted">' + clamp(check.fix || '—', 3) + '</td></tr>').join('')
+      + '<td class="wrap muted">' + clamp(check.fix || '—', 3) + '</td></tr>').join('') + '</tbody></table>')
+    // 按出口分组：tui / web 各一张卡、一张表（没有分端数据就退回单表）
+    const surfaceTitle = item => '出口 ' + String(item.surface || item.name || '').toUpperCase() + '（' + item.profile + '）'
+    const surfaces = (data.surfaces || []).filter(item => Array.isArray(item.checks))
     $('doctorOut').innerHTML =
       '<div class="cards">'
-      + card('体检结果', (summary.error || 0) + ' error',
-        'ok ' + (summary.ok || 0) + ' · warn ' + (summary.warn || 0), (summary.error || 0) === 0)
+      + (surfaces.length
+        ? surfaces.map(item => { const s = item.summary || {}; return card(surfaceTitle(item), (s.error || 0) + ' error', 'ok ' + (s.ok || 0) + ' · warn ' + (s.warn || 0), (s.error || 0) === 0) }).join('')
+        : card('体检结果', (summary.error || 0) + ' error',
+        'ok ' + (summary.ok || 0) + ' · warn ' + (summary.warn || 0), (summary.error || 0) === 0))
       + card('解甲效果', (caps.full || 0) + ' / ' + ((caps.full || 0) + (caps.partial || 0) + (caps.none || 0)),
-        'partial ' + (caps.partial || 0) + ' · none ' + (caps.none || 0))
+        'partial ' + (caps.partial || 0) + ' · none ' + (caps.none || 0) + '（' + esc(data.host?.profile || '') + '）')
       + '</div>'
-      + wrap('<table><thead><tr><th style="width:92px">级别</th><th style="width:230px">检查项</th><th>结果</th><th style="width:280px">修复建议</th></tr></thead><tbody>'
-        + rows + '</tbody></table>')
+      + (surfaces.length > 1
+        ? surfaces.map(item => '<h4>' + esc(surfaceTitle(item)) + '</h4>' + table(item.checks)).join('')
+        : table(data.checks || []))
+  }
+
+  /** WEB 端（dsh web 进程）区块：状态、地址、启停按钮、日志尾。停止会杀掉所有浏览器会话，点按钮时再确认。 */
+  function webHtml(web) {
+    if (!web) return ''
+    const running = Boolean(web.running)
+    return '<div class="cards">'
+      + card('dsh web', stateBadge(running ? 'ok' : 'warn', running ? '运行中' : '已停止'),
+        running ? (web.managed ? '面板托管 · pid ' + web.pid : '外部启动（终端）· pid ' + web.pid) : '点「启动」开一个，不自动弹浏览器', running)
+      + card('地址', running ? '<a href="' + esc(web.url) + '" target="_blank" rel="noopener">' + esc(web.url) + '</a>' : '—', '端口 ' + (web.port || 3080))
+      + '</div>'
+      + '<p class="ops">'
+      + (running
+        ? '<button class="ghost" data-op="web.restart">重启</button> <button class="ghost danger" data-op="web.stop">停止</button>'
+        : '<button class="act" data-op="web.start">启动</button>')
+      + ' <span class="muted">停止会杀掉所有浏览器里的会话（包括正在进行的）</span></p>'
+      + (running && web.logTail && web.logTail.length ? '<pre class="clamp clamp-3" title="' + esc(web.logTail.join('\n')) + '">' + esc(web.logTail.join('\n')) + '</pre>' : '')
   }
 
   /* ── MCP 规范校验 / 修正 / 编辑 ─────────────────────── */
@@ -477,6 +522,19 @@
       if (!yes) return
     }
     if (op === 'plugins.update') { toast('正在更新 ' + name + '…') }
+    if (op === 'web.start' || op === 'web.restart' || op === 'web.stop') {
+      if (op === 'web.stop') {
+        const yes = await confirmDanger({ title: '停止 WEB 端', message: '会杀掉 dsh web 进程：所有浏览器里的会话（包括正在进行的）都会中断。\n\n下次点「启动」即可恢复；本面板由 daemon 提供，不受影响。', confirmText: '确认停止' })
+        if (!yes) return
+      }
+      toast(op === 'web.stop' ? '正在停止 dsh web…' : '正在启动 dsh web…')
+      const response = await api(op)
+      const data = response.result || {}
+      if (op === 'web.stop') toast(data.ok ? (data.already ? 'dsh web 本来就没在跑' : '已停止' + (data.forced ? '（超时强杀）' : '')) : '停止失败：' + (data.error || response.error))
+      else toast(data.ok ? (data.already ? 'dsh web 已在运行：' + data.url : '已启动：' + data.url + (data.listening === false ? '（端口还没就绪，稍候刷新）' : '')) : '失败：' + (data.error || response.error || '未知'))
+      await refresh()
+      return
+    }
 
     if (op === 'live.arm') return armProbe(button.dataset.id)
     if (op === 'sess.pick') {
@@ -894,7 +952,8 @@
         'partial ' + (eff.partial || 0) + ' · none ' + (eff.none || 0), true)
       + card('宿主', 'dsh ' + esc((state.hosts[0] && state.hosts[0].dshVersion) || '?'),
         esc(state.host.platform) + ' · ' + esc(state.host.node))
-      + card('Profile', esc(state.host.profile), (state.profiles || []).length + ' 个 profile')
+      + card('出口', (state.surfaces || []).map(s => String(s.surface || '').toUpperCase() + ' ' + ((s.effectsSummary || {}).full || 0) + '/' + ((s.effectsSummary || {}).total || 0)).join(' · ') || esc(state.host.profile),
+        (state.surfaces || []).length && state.surfaces.every(s => s.postureApplied) ? '解甲效果 full/总 · 姿态已写入各端' : '解甲效果 full/总 · 姿态未写全 → 「姿态设置」里应用')
       + card('MCP 服务器', (mcpData.enabled || 0) + ' / ' + (mcpData.total || 0), '已启用 / 总数')
       + card('技能', String(skillRows.length), archiveRows.length + ' 个已归档')
       + card('插件', String(pluginRows.length), pluginRows.filter(row => row.installed).length + ' 个已装')
@@ -906,6 +965,7 @@
           '<tr><td class="mono">' + esc(host.id) + '</td><td class="mono clip" title="' + esc(host.aiScope || '') + '">' + esc(host.aiScope || '-') + '</td>'
           + '<td>' + (host.editable ? badge('ok') : badge('warn')) + '</td></tr>').join('')
         + '</tbody></table>')
+      + '<h4>WEB 端</h4>' + webHtml(state.web)
 
     /* 解甲效果 */
     const caps = state.capabilities || {}

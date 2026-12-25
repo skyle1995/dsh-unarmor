@@ -9,7 +9,7 @@ import os from 'node:os'
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from 'node:fs'
 import { isDir, readJson } from '../util/json.mjs'
 import { discoverRoots } from '../registry/roots.mjs'
-import { listProfiles } from '../registry/profiles.mjs'
+import { listProfiles, managedSurfaces, surfaceOf } from '../registry/profiles.mjs'
 import { loadLayers, mergedRows } from './probe.mjs'
 import { resolveAll } from './contract.mjs'
 import { effectiveBlocks, readPosture, postureFile, MANAGED_START } from './posture.mjs'
@@ -149,18 +149,19 @@ export function readEffectiveValue(effective, row, key) {
 }
 
 /**
- * 体检。
- * @param {{ aiScope?:string, dshHome:string, profile?:string, home?:string, env?:object }} options
+ * 单端体检：对一个 profile 跑完整检查表（宿主 / 配置层 / 能力 / 姿态 / 技能 / 插件 / 补丁引擎）。
+ * 宿主级信息（scope / dshVersion / profiles）由外层算好传入，多端时不重复探测。
+ * @param {{ aiScope?:string, dshHome:string, profile?:string, home?:string, env?:object, scope?:string, dshVersion?:string, profiles?:object[] }} options
  */
-export function doctor({ aiScope, dshHome, profile = 'dsh-tui', home = os.homedir(), env = process.env } = {}) {
-  const roots = discoverRoots({ env, home })
-  const scope = aiScope || roots[0]?.aiScope || ''
-  const dshVersion = roots[0]?.dshVersion || String(readJson(path.join(scope, 'dsh', 'package.json'))?.version || '')
+export function doctorSurface({ aiScope, dshHome, profile = 'dsh-tui', home = os.homedir(), env = process.env, scope: knownScope, dshVersion: knownVersion, profiles: knownProfiles } = {}) {
+  const roots = knownScope === undefined ? discoverRoots({ env, home }) : []
+  const scope = knownScope ?? (aiScope || roots[0]?.aiScope || '')
+  const dshVersion = knownVersion ?? (roots[0]?.dshVersion || String(readJson(path.join(scope, 'dsh', 'package.json'))?.version || ''))
 
   const layers = loadLayers({ aiScope: scope, dshHome, profile })
   const rows = mergedRows(layers)
   const packages = new Set(scope && isDir(scope) ? readdirSync(scope) : [])
-  const profiles = listProfiles({ dshHome })
+  const profiles = knownProfiles ?? listProfiles({ dshHome })
   const checks = []
   const push = (id, title, lvl, detail, fix = '') => checks.push({ id, title, level: lvl, detail, fix })
 
@@ -185,9 +186,13 @@ export function doctor({ aiScope, dshHome, profile = 'dsh-tui', home = os.homedi
   const appliedPatches = new Set(patchRows.filter(item => item.state === 'applied').map(item => item.id))
   const capabilities = resolveAll({ rows, packages, patches: appliedPatches })
   for (const capability of capabilities) {
-    const level = capability.level === 'full' ? 'ok' : 'warn'
+    // 权衡项（如 P7 关运行时上下文代价太大）：按设计保留时报 ok 并写明原因，不当缺口；其余 partial 仍是 warn
+    const byDesign = capability.tradeoff === true && capability.level === 'partial' && capability.available
+    const level = capability.level === 'full' || byDesign ? 'ok' : 'warn'
     push(`capability.${capability.id}`, `${capability.effect} ${capability.title}`, level,
-      capability.available ? `走 ${capability.layer}（${capability.level}）：${capability.reason}` : `不可用：${capability.reason}`,
+      capability.available
+        ? `走 ${capability.layer}（${capability.level}）：${capability.reason}${byDesign ? ` —— 按设计：${capability.note}` : ''}`
+        : `不可用：${capability.reason}`,
       capability.available ? '' : '等 D5 补丁引擎，或换实现层')
   }
 
@@ -275,5 +280,35 @@ export function doctor({ aiScope, dshHome, profile = 'dsh-tui', home = os.homedi
     checks,
     summary,
     capabilities,
+  }
+}
+
+/**
+ * 体检（主入口）：按出口分组。指定 profile 就只看那一端；否则遍历全部受管出口（tui + web，见 MANAGED_SURFACES）。
+ * 顶层 checks / summary / capabilities 是第一端（默认 tui）的，兼容只认单端形状的调用方；分端结果看 surfaces。
+ * @param {{ aiScope?:string, dshHome:string, profile?:string, home?:string, env?:object }} options
+ */
+export function doctor({ aiScope, dshHome, profile, home = os.homedir(), env = process.env } = {}) {
+  const roots = discoverRoots({ env, home })
+  const scope = aiScope || roots[0]?.aiScope || ''
+  const dshVersion = roots[0]?.dshVersion || String(readJson(path.join(scope, 'dsh', 'package.json'))?.version || '')
+  const profiles = listProfiles({ dshHome })
+  const targets = profile
+    ? [{ surface: surfaceOf(profile), profile }]
+    : managedSurfaces({ dshHome }).filter(item => item.exists)
+  const shared = { aiScope, dshHome, home, env, scope, dshVersion, profiles }
+  const surfaces = targets.map(({ surface, profile: target }) => {
+    const result = doctorSurface({ ...shared, profile: target })
+    return { name: surface, surface, profile: target, ok: result.ok, checks: result.checks, summary: result.summary, capabilities: result.capabilities }
+  })
+  const first = surfaces[0]
+  return {
+    ok: surfaces.length > 0 && surfaces.every(item => item.ok),
+    generatedAt: new Date().toISOString(),
+    host: { dshVersion, aiScope: scope, dshHome, profile: first?.profile || profile || 'dsh-tui' },
+    checks: first ? first.checks : [],
+    summary: first ? first.summary : { ok: 0, warn: 0, error: 1, info: 0, capabilities: { full: 0, partial: 0, none: 0 } },
+    capabilities: first ? first.capabilities : [],
+    surfaces,
   }
 }

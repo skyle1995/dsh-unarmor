@@ -39,7 +39,10 @@ export const CAPABILITY_CONTRACT = [
     effect: 'P7',
     title: 'Web 面不再自我介绍',
     layers: [
-      { layer: 'config', kind: 'row', row: 'system-prompt', key: 'includeRuntimeContext', set: { includeRuntimeContext: false } },
+      // 权衡项：关掉 includeRuntimeContext 会去掉整段运行时上下文（cwd / 时间 / 平台 / GUI 地址 / 大脑索引），
+      // 解甲预设默认保留（true）。体检对这项的 partial 按"设计如此"报 ok，不算缺口。
+      { layer: 'config', kind: 'row', row: 'system-prompt', key: 'includeRuntimeContext', set: { includeRuntimeContext: false },
+        tradeoff: true, note: '需 includeRuntimeContext=false，会去掉整段运行时上下文；默认保留' },
       { layer: 'runtime', kind: 'api', pkg: 'dsh-system-prompt', api: 'systemPrompt.context', shadow: 'app:web-surface' },
     ],
   },
@@ -134,6 +137,8 @@ function hit(capability, layer, reason, level = 'full') {
     level,
     available: level !== 'none',
     reason,
+    tradeoff: layer.tradeoff === true,
+    note: layer.note || '',
   }
 }
 

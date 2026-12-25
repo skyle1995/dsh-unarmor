@@ -39,6 +39,11 @@ export const CAPABILITIES = {
   mcp: { title: 'MCP 服务器', tui: 'full', web: 'full', headless: 'full' },
   sessions: { title: '会话管理', tui: 'full', web: 'full', headless: 'partial' },
   'web.ui': { title: '浏览器界面', tui: 'none', web: 'full', headless: 'none' },
+  'web.process': {
+    title: '启动 / 停止 dsh web',
+    tui: 'full', web: 'full', headless: 'none',
+    hints: { headless: '一次性任务没有常驻进程可管', web: '停止会杀掉所有浏览器会话，面板先确认' },
+  },
 }
 
 /** 某个出口支持哪些能力（前端菜单直接遍历）。 */

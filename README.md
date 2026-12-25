@@ -110,6 +110,21 @@ dshc uninstall   # 还原到"无 dshc 改动"
 面板只连本机 daemon（`DSHC_DAEMON`，默认 127.0.0.1:7788），所以两边看到的是同一份状态。
 CLI 只是"装 / 修 / 卸 + 起服务"，其余走 `dshc serve` 的网页面板。
 
+### 按出口落地：一份姿态，同时管 tui 与 web
+
+面板里没有"选 profile"这回事（和插件"默认两端都装"同一思路）。姿态是**一份意图**（`posture.json`），
+「解甲：打开 / 回滚 / 复核」一次作用到全部受管出口（`tui → dsh-tui`、`web → web`，桌面版永不在此列）；
+`dshc doctor` / `dshc repair` 同样按出口各跑一遍、分组展示，某一端写后组装失败只回滚那一端。
+`dshc posture <子命令> profile=web` 可以只看单端（调试用）。
+
+**WEB 端启停**：总览页的「WEB 端」区块能直接启动 / 停止 / 重启 `dsh web`（默认 3080 端口，不自动弹浏览器），
+不用回终端。面板起的进程 pid 记在 `~/.dsh/dshc/web.pid`、日志在 `~/.dsh/dshc/logs/web.log`；
+终端手动起的也能认出来（按监听端口找），停止前会核对命令行确属 `dsh web`。
+**停止会杀掉所有浏览器里的会话（包括正在进行的）**，面板会先让你确认。
+
+P7「Web 面不再自我介绍」是**权衡项**：契约要 `includeRuntimeContext=false`，但那会去掉整段运行时上下文
+（cwd / 时间 / 平台 / GUI 地址 / 大脑索引），解甲预设默认保留（`true`），体检对它按"设计如此"报 ok。
+
 高级/调试命令仍可用（不在 help 里）：`status` `state` `purge status` `probe`
 `posture show|set|diff|apply|revert|verify` `skills *` `plugins *` `ops`
 
