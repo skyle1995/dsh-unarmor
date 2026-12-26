@@ -148,6 +148,7 @@ test('P7 权衡项：探针能从 !!js 托管段里读出字面值；保留运�
   assert.equal(identity.level, 'full', '表达式里的 false 应被读出来，P1 真正满足')
   assert.equal(p7.level, 'partial', '表达式里的 true 应被读出来，P7 不再假绿')
   assert.equal(p7.tradeoff, true)
+  assert.match(p7.reason, /按设计：/, '权衡项的 reason 应自带说明，面板不用再拼')
   const result = doctor({ aiScope, dshHome, home, env: {}, profile: 'dsh-tui' })
   const check = result.checks.find(item => item.id === 'capability.runtime-context.trim')
   assert.equal(check.level, 'ok', '权衡项按设计报 ok')

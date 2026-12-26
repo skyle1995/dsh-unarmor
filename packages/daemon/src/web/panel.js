@@ -973,7 +973,8 @@
       wrap('<table><thead><tr><th>效果</th><th>说明</th><th>级别</th><th>实现层</th><th>依据</th></tr></thead><tbody>'
         + (state.effects || []).map(item =>
           '<tr><td class="mono">' + esc(item.effect) + '</td><td class="wrap">' + esc(item.title) + '</td>'
-          + '<td>' + badge(item.level) + '</td><td class="meta">' + esc(item.layer || '-') + '</td>'
+          // 权衡项（如 P7 保留运行时上下文）的 partial 是设计如此：用中性色，文字仍是真实级别，不假绿
+          + '<td>' + stateBadge(item.tradeoff && item.level === 'partial' ? 'info' : item.level === 'full' ? 'ok' : 'warn', item.level) + '</td><td class="meta">' + esc(item.layer || '-') + '</td>'
           + '<td class="wrap muted">' + clamp(item.reason) + '</td></tr>').join('')
         + '</tbody></table>')
       + '<h4>前端能力矩阵</h4>'

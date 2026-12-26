@@ -191,7 +191,7 @@ export function doctorSurface({ aiScope, dshHome, profile = 'dsh-tui', home = os
     const level = capability.level === 'full' || byDesign ? 'ok' : 'warn'
     push(`capability.${capability.id}`, `${capability.effect} ${capability.title}`, level,
       capability.available
-        ? `走 ${capability.layer}（${capability.level}）：${capability.reason}${byDesign ? ` —— 按设计：${capability.note}` : ''}`
+        ? `走 ${capability.layer}（${capability.level}）：${capability.reason}`
         : `不可用：${capability.reason}`,
       capability.available ? '' : '等 D5 补丁引擎，或换实现层')
   }

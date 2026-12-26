@@ -129,6 +129,9 @@ export function resolveCapability(capability, env) {
 }
 
 function hit(capability, layer, reason, level = 'full') {
+  const tradeoff = layer.tradeoff === true
+  // 权衡项的 partial 是"设计如此"而非缺陷：reason 直接带说明，面板 / 体检 / CLI 不用各自再拼
+  const explained = tradeoff && level === 'partial' ? `${reason} —— 按设计：${layer.note}` : reason
   return {
     id: capability.id,
     effect: capability.effect,
@@ -136,8 +139,8 @@ function hit(capability, layer, reason, level = 'full') {
     layer: layer.layer,
     level,
     available: level !== 'none',
-    reason,
-    tradeoff: layer.tradeoff === true,
+    reason: explained,
+    tradeoff,
     note: layer.note || '',
   }
 }
