@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { chmodSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import { tmp } from './helpers.mjs'
 import * as sessions from '../packages/core/src/ops/sessions.mjs'
@@ -25,6 +25,29 @@ test('isHostProcess：终端直接 `dsh web` 起的宿主也要认出来（否�
     'grep dsh web',
     '',
   ]) assert.equal(sessions.isHostProcess(line), false, '不应识别为宿主：' + line)
+})
+
+test('冷写闸门：终端直接 dsh web 在跑又没桥 → archive 被拒；force 才放行且带警告（之前的缺口）', async () => {
+  const dshHome = path.join(tmp(), '.dsh')
+  makeSession({ dshHome })
+  writeWorkspace(dshHome, {
+    workspaces: { ws: { path: '/tmp/work', title: '工作区', sessionIds: ['session-abc'] } },
+    pinned: ['session-abc'],
+  })
+  // 假 ps：只报一条"终端手动起的 dsh web"（不带 --profile，老逻辑认不出）
+  const bin = tmp('dshc-ps-')
+  const ps = path.join(bin, 'ps')
+  writeFileSync(ps, '#!/bin/sh\necho "node /opt/homebrew/bin/dsh web"\n')
+  chmodSync(ps, 0o755)
+  const env = { DSHC_DISABLE_BRIDGE: '1', PATH: bin + path.delimiter + process.env.PATH }   // 故意不设 DSHC_SKIP_HOST_GUARD
+  const refused = await sessions.archive({ dshHome, env }, { id: 'session-abc' })
+  assert.equal(refused.ok, false)
+  assert.equal(refused.code, 'host-running-no-bridge')
+  assert.match(refused.error, /Web GUI/, 'web 会话应指引用户去 Web GUI 操作，而不是只说重启 dsh-tui')
+  assert.equal(listOf(dshHome).sessions.find(row => row.id === 'session-abc').archived, false, '没被闸门放行，不该写')
+  const forced = await sessions.archive({ dshHome, env }, { id: 'session-abc', force: true })
+  assert.equal(forced.ok, true, forced.error)
+  assert.ok(forced.warning, 'force 放行要带覆盖风险警告')
 })
 
 /** 测试里没有 dsh 在跑，但本机可能有——统一用 env 跳过闸门与占用探测。 */

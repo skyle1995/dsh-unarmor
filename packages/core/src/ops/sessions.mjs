@@ -333,7 +333,8 @@ export function isHostProcess(line) {
 export function runningHosts({ env = process.env } = {}) {
   if (env.DSHC_SKIP_HOST_GUARD === '1') return { running: false, processes: [] }   // 仅测试用
   try {
-    const out = execFileSync('ps', ['-eo', 'args'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    // env 透传给子进程（默认带本机 PATH）：测试可注入假 ps，复现"终端 dsh web 在跑"的场景
+    const out = execFileSync('ps', ['-eo', 'args'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: process.env.PATH, ...env } })
     const processes = out.split('\n').map(line => line.trim())
       .filter(line => !line.includes('dshc-daemon'))
       .filter(isHostProcess)
