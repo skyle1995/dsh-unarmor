@@ -311,17 +311,32 @@ export function messagesOf(events = []) {
 }
 
 /**
- * 有没有正在运行的 dsh 进程。
- * 只在没有官方会话桥时用来兜底判断能不能冷写 workspace.json。
- * @returns {{ running: boolean, processes: string[] }}
+ * 一行 ps args 是不是"会持有会话状态的 dsh 宿主"。
+ * 认三种：TUI 启动器（dsh-tui / host-entry.js）、带 `--profile dsh-tui|web` 的、终端直接 `dsh web` 起的。
+ * headless 是一次性任务不是常驻宿主，不算（沿用原约定）。
+ * 之前漏了第三种：终端 `dsh web` 起的宿主认不出 → 闸门误判没宿主在跑 → 允许冷写 → 可能被宿主内存里的旧状态覆盖。
+ * @param {string} line
  */
+export function isHostProcess(line) {
+  const text = String(line || '').trim()
+  if (!text || text.includes('grep')) return false
+  return /(?:^|\/)(dsh-tui|dsh-tui\.js|host-entry\.js)\b/.test(text)
+    || /--profile (?:dsh-tui|web)\b/.test(text)
+    || /\bdsh\s+web(?:\s|$)/.test(text)
+}
+
+/**
+* 有没有正在运行的 dsh 进程。
+* 只在没有官方会话桥时用来兜底判断能不能冷写 workspace.json。
+* @returns {{ running: boolean, processes: string[] }}
+*/
 export function runningHosts({ env = process.env } = {}) {
   if (env.DSHC_SKIP_HOST_GUARD === '1') return { running: false, processes: [] }   // 仅测试用
   try {
     const out = execFileSync('ps', ['-eo', 'args'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
     const processes = out.split('\n').map(line => line.trim())
-      .filter(line => line && !line.includes('dshc-daemon') && !line.includes('grep'))
-      .filter(line => /(?:^|\/)(dsh-tui|dsh-tui\.js|host-entry\.js)\b/.test(line) || /--profile (?:dsh-tui|web)\b/.test(line))
+      .filter(line => !line.includes('dshc-daemon'))
+      .filter(isHostProcess)
     return { running: processes.length > 0, processes: processes.slice(0, 3) }
   } catch { return { running: false, processes: [] } }
 }
@@ -340,7 +355,7 @@ function guardHosts(env = process.env, force = false) {
     ok: false,
     needsQuiet: true,
     code: 'host-running-no-bridge',
-    error: '有 dsh 正在运行，但官方会话桥还没加载：请重启 dsh-tui 让 dshc-tui 会话桥生效后再操作（或确认风险后强制操作）',
+    error: '有 dsh 正在运行，但没连上官方会话桥：dsh-tui 重启后桥会自动加载；web 会话请直接在 Web GUI 里改名 / 归档；或确认风险后强制操作',
   }
 }
 

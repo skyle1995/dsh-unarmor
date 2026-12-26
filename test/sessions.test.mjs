@@ -6,6 +6,27 @@ import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import { tmp } from './helpers.mjs'
 import * as sessions from '../packages/core/src/ops/sessions.mjs'
 
+test('isHostProcess：终端直接 `dsh web` 起的宿主也要认出来（否则冷写闸门失效）', () => {
+  // 认
+  for (const line of [
+    'node /opt/homebrew/bin/dsh web',                        // 终端手动起的（之前的缺口）
+    'dsh web',
+    'node /opt/homebrew/bin/dsh --profile web --no-open --port 3080',   // 面板起的
+    'dsh-tui',
+    'node /opt/homebrew/lib/node_modules/@deepseek-harness-tui/dsh-tui/bin/dsh-tui.js',
+    'node /x/host-entry.js --profile dsh-tui',
+  ]) assert.equal(sessions.isHostProcess(line), true, '应识别为宿主：' + line)
+  // 不认：一次性任务、守护进程、CLI、旁边看着的进程
+  for (const line of [
+    'dsh headless "任务"',
+    'node /Users/mac/work/projects/Nodejs/dsh-unarmor/packages/daemon/src/index.mjs --port 7788',
+    'node /Users/mac/.local/bin/dsh-quota-border-watch.mjs',
+    'node /x/packages/cli/bin/dshc.mjs posture show profile=web',
+    'grep dsh web',
+    '',
+  ]) assert.equal(sessions.isHostProcess(line), false, '不应识别为宿主：' + line)
+})
+
 /** 测试里没有 dsh 在跑，但本机可能有——统一用 env 跳过闸门与占用探测。 */
 const env = extra => ({ DSHC_SKIP_HOST_GUARD: '1', DSHC_DISABLE_BRIDGE: '1', ...extra })
 const ctx = (dshHome, extra = {}) => ({ dshHome, env: env(extra) })
