@@ -1,6 +1,6 @@
 {
   "name": "@local/dshc-redteam",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "卸甲红队模式插件：SQLite 资产库 + redteam_* 工具 + 指挥预设/五角色提示词注入；支持 dsh-tui 与 Web（Web 端附带演练台，不改宿主）",
   "type": "module",
   "main": "./lib/index.js",

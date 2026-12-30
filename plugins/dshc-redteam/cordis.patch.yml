@@ -203,12 +203,9 @@
                 config:
                   provider: fork
                   toolName: subagent_fork
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
+              # dsh 0.4.0-rc.2 没有 dsh-workflow-ptc / dsh-tool-workflow（npm latest 亦无；TUI 0.22.2 自己也只对
+              # tool-workflow 做 disabled）。预设里保留这两行会让 TUI 以「插件 never started」拒绝进入会话
+              # （2026-12-31 实测），故移除；上游发版含这两个包后再加回来。
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
